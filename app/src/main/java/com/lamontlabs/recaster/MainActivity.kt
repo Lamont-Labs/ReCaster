@@ -13,10 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.ble.*
-import com.lamontlabs.recaster.spell.SpellCatalog
+import com.lamontlabs.recaster.spell.*
 
 class MainActivity : ComponentActivity() {
  private lateinit var transport: AndroidBleTransport
+ private lateinit var training: Training
  private val devices = mutableStateListOf<DiscoveredDevice>()
  private var status by mutableStateOf("Ready to scan")
  private var battery by mutableStateOf<Int?>(null)
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  training=Training(LocalProgressStore(this))
   transport=AndroidBleTransport(this,{ device ->
    val index=devices.indexOfFirst { it.address==device.address }
    if(index<0) devices.add(device) else devices[index]=device
@@ -53,6 +55,16 @@ class MainActivity : ComponentActivity() {
            Text("Effect steps: ${entry.effects.size}")
            Text("Original gesture not yet verified")
            Text("Hardware playback not yet enabled")
+           var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
+           Text("Simulated practice: ${stats.successes}/${stats.attempts}")
+           Text("Mastery level: ${stats.mastery}")
+           Button(onClick={
+            val simulator=VirtualWand({ event ->
+             if(event is WandEvent.Spell) stats=training.record(entry.name,SpellMatch(event.name,1.0,true),PracticeSource.SIMULATED)
+            },{}, {})
+            simulator.connect(); simulator.cast(entry.name); simulator.disconnect()
+           }) { Text("Simulate successful cast") }
+           OutlinedButton(onClick={stats=training.record(entry.name,null,PracticeSource.SIMULATED)}) { Text("Simulate missed cast") }
           }
          } }
         }
