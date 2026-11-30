@@ -19,6 +19,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.ble.*
 import com.lamontlabs.recaster.spell.*
@@ -53,28 +58,49 @@ class MainActivity : ComponentActivity() {
    if(index<0) devices.add(device) else devices[index]=device
   },{ status=it; if(it.startsWith("Disconnected")) battery=null },{ battery=it })
   setContent {
-   MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF10101B),surface=Color(0xFF1C1B2A))) {
+   MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
     Surface(Modifier.fillMaxSize()) {
-     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-      Text("ReCaster",style=MaterialTheme.typography.headlineLarge)
-      var spellbook by remember { mutableStateOf(false) }
-      var duelScreen by remember { mutableStateOf(false) }
+     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF21192C),Color(0xFF090910)))).safeDrawingPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+      var page by rememberSaveable { mutableStateOf("Home") }
+      Text("RECASTER",style=MaterialTheme.typography.headlineLarge,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
+      Text("Your magical companion",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.secondary)
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
       val duel=remember(difficulty){Duel(difficulty)}
       var duelState by remember(difficulty){mutableStateOf(duel.state)}
-      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-       OutlinedButton(onClick={spellbook=false;duelScreen=false}) { Text("Devices") }
-       OutlinedButton(onClick={spellbook=true;duelScreen=false}) { Text("Spellbook") }
-       OutlinedButton(onClick={duelScreen=true}) { Text("Duel") }
+      NavigationBar(containerColor=Color(0xFF191622)) {
+       listOf("Home","Devices","Spells","Duel").forEach { destination ->
+        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)})
+       }
       }
-      if(duelScreen) {
+      if(page=="Home") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        item {
+         Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp)) {
+          Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+           Text("✦",style=MaterialTheme.typography.displayLarge,color=MaterialTheme.colorScheme.primary)
+           Text("Magic awaits",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+           Text("Connect your wand or explore offline.")
+           Button(onClick={page="Devices"},modifier=Modifier.fillMaxWidth()){Text("Connect a device")}
+          }
+         }
+        }
+        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent")) { (destination,description) ->
+         OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
+          Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
+         }
+        }
+        item { Text("Offline companion • Personal use",style=MaterialTheme.typography.bodySmall) }
+       }
+      } else if(page=="Duel") {
        Text("Practice duel",style=MaterialTheme.typography.titleLarge)
        Text("Simulated opponent • turn-based")
        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
         DuelDifficulty.entries.forEach { d -> TextButton(onClick={difficulty=d}) { Text(if(d==difficulty) "[${d.name}]" else d.name) } }
        }
        Text("Your health: ${duelState.health}")
+       LinearProgressIndicator(progress={duelState.health/100f},modifier=Modifier.fillMaxWidth())
        Text("Opponent health: ${duelState.opponent}")
+       LinearProgressIndicator(progress={duelState.opponent/100f},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD96577))
        Text("Turn ${duelState.turn} • ${duelState.outcome}")
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(listOf("Incendio","Wingardium Leviosa","Protego")) { name ->
@@ -83,7 +109,7 @@ class MainActivity : ComponentActivity() {
        }
        OutlinedButton(onClick={duelState=duel.cast(null)},enabled=duelState.outcome==DuelOutcome.ACTIVE) { Text("Miss cast") }
        Button(onClick={duel.reset();duelState=duel.state}) { Text("New duel") }
-      } else if(spellbook) {
+      } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text("Starter catalog • reconstructed effects")
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
