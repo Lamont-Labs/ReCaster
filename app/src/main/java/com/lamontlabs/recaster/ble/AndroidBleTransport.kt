@@ -23,6 +23,36 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private val writeUuid = UUID.fromString("57420002-587e-48a0-974c-544d6163c577")
  private val cccd = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
  private var subscribed = false
+ private val commands=CommandQueue()
+ private var kind=DeviceKind.UNKNOWN
+ private val writeTimeout=Runnable { status("BLE write timed out"); disconnect() }
+ @SuppressLint("MissingPermission")
+ private fun pump() {
+  val g=gatt ?: return
+  if(!subscribed) return
+  val bytes=commands.next() ?: return
+  try {
+   val w=g.getService(wandService)?.getCharacteristic(writeUuid)
+   val ok=if(w==null) false else if(Build.VERSION.SDK_INT>=33) g.writeCharacteristic(w,bytes,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)==BluetoothStatusCodes.SUCCESS
+   else { w.writeType=BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE; w.value=bytes; g.writeCharacteristic(w) }
+   if(ok) handler.postDelayed(writeTimeout,3000)
+   else { status("BLE command rejected"); disconnect() }
+  } catch(_: SecurityException) { disconnect() }
+ }
+ private fun enqueue(frames:List<ByteArray>):Boolean {
+  if(!subscribed || gatt==null || !commands.offer(frames)) return false
+  pump()
+  return true
+ }
+ fun playEffect(steps:List<EffectStep>):Boolean {
+  check(Looper.myLooper()==Looper.getMainLooper())
+  if(kind!=DeviceKind.WAND || steps.isEmpty() || steps.any{it is EffectStep.Buzz}) return false
+  return enqueue(listOf(EffectEncoder.prefix())+EffectEncoder.frames(steps,23))
+ }
+ fun clearLights():Boolean {
+  check(Looper.myLooper()==Looper.getMainLooper())
+  return kind==DeviceKind.WAND && enqueue(listOf(EffectEncoder.clear()))
+ }
  @SuppressLint("MissingPermission")
  private fun subscribe(g: BluetoothGatt) {
   if(g !== gatt) return
@@ -41,15 +71,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   val event=WandProtocol.decode(value)
   handler.post {
    if(g!==gatt) return@post
-   if(event==WandEvent.KeepAlive) {
-    try {
-     val w=g.getService(wandService)?.getCharacteristic(writeUuid)
-     val reply=byteArrayOf(1)
-     val ok=if(w==null) false else if(Build.VERSION.SDK_INT>=33) g.writeCharacteristic(w,reply,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)==BluetoothStatusCodes.SUCCESS
-     else { w.writeType=BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE; w.value=reply; g.writeCharacteristic(w) }
-     if(!ok) status("Keepalive reply could not start")
-    } catch(_: SecurityException) { disconnect() }
-   }
+   if(event==WandEvent.KeepAlive && !enqueue(listOf(byteArrayOf(1)))) status("Keepalive reply not queued")
    onEvent(event)
   }
  }
@@ -90,6 +112,14 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   status("Scan stopped")
  }
  private val callback = object: BluetoothGattCallback() {
+  override fun onCharacteristicWrite(g:BluetoothGatt,c:BluetoothGattCharacteristic,s:Int) {
+   handler.post {
+    if(g!==gatt || c.uuid!=writeUuid || !commands.active) return@post
+    handler.removeCallbacks(writeTimeout)
+    if(s!=BluetoothGatt.GATT_SUCCESS) { status("BLE write failed: $s"); disconnect() }
+    else { commands.complete(); pump() }
+   }
+  }
   @SuppressLint("MissingPermission")
   override fun onConnectionStateChange(g: BluetoothGatt,s: Int,newState: Int) {
    handler.post {
@@ -127,10 +157,10 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  @SuppressLint("MissingPermission")
  fun connect(device: DiscoveredDevice) {
   if(!hasPermissions() || device.kind==DeviceKind.UNKNOWN || classifyDevice(device.name)!=device.kind) { status("Connection rejected"); return }
-  stopScan(); disconnect()
+  stopScan(); disconnect(); kind=device.kind
   try { gatt=adapter?.getRemoteDevice(device.address)?.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE); status(if(gatt==null) "Connection unavailable" else "Connecting to ${device.name}") } catch(e: Exception) { status("Connection failed: ${e.javaClass.simpleName}") }
  }
  @SuppressLint("MissingPermission")
- fun disconnect() { val old=gatt; gatt=null; subscribed=false; try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} } }
+ fun disconnect() { val old=gatt; gatt=null; subscribed=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} } }
  override fun close() { stopScan(); disconnect() }
 }
