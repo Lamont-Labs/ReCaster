@@ -1,0 +1,3 @@
+# Owner directive: personal use only
+
+ReCaster is a private-use companion for personally owned Magic Caster Wand hardware. No commercial distribution, public APK releases, app-store publication, monetization or acquisition packaging is intended. Prioritize original functionality, offline operation, private sideloading and stable signing for updates. Preserve firmware. Investigate original resources for lawful local use; do not commit proprietary media or distribute third-party material without permission. The repository is currently public; keep personal information and restricted assets out of it. Hardware remains unopened until gift presentation. Physical compatibility remains unverified.
