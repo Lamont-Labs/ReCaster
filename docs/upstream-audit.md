@@ -1,0 +1,2 @@
+# Upstream audit
+MIT verified from LICENSE: https://github.com/TeamRECaster/magic-caster-ble and https://github.com/eigger/hass-magic-caster-wand. Preserve notices if reused. LICENSE lookup returned 404 for Blues-Hailfire/OpenCaster and Dakewlmancoding/OpenMagicCasterWand; reference only pending further review. No proprietary media or upstream code incorporated. Protocol documentation is evidence, not physical verification.
