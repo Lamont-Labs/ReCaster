@@ -47,6 +47,27 @@ class MainActivity : ComponentActivity() {
  private val devices = mutableStateListOf<DiscoveredDevice>()
  private var status by mutableStateOf("Ready to scan")
  private var battery by mutableStateOf<Int?>(null)
+ private var motionPackets by mutableStateOf(0L)
+ private var motionSamples by mutableStateOf(0L)
+ private var missingPackets by mutableStateOf(0L)
+ private var lastSequence:Int?=null
+ private var lastSpell by mutableStateOf("None")
+ private val gesture=GestureEngine(emptyList()){match->lastSpell=match.name}
+ private fun resetMotion(){motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;gesture.reset()}
+ private fun receiveEvent(event:WandEvent){
+  if(event is WandEvent.Motion){
+   val previous=lastSequence
+   if(previous!=null){
+    val delta=(event.sequence-previous) and 65535
+    if(delta==0 || delta>32768)return
+    missingPackets+=(delta-1).toLong()
+   }
+   lastSequence=event.sequence
+   motionPackets++
+   motionSamples+=event.samples.size.toLong()
+  }
+  gesture.accept(event)
+ }
  private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
   if(transport.hasPermissions()) transport.startScan() else status="Bluetooth permissions denied"
  }
@@ -56,7 +77,7 @@ class MainActivity : ComponentActivity() {
   transport=AndroidBleTransport(this,{ device ->
    val index=devices.indexOfFirst { it.address==device.address }
    if(index<0) devices.add(device) else devices[index]=device
-  },{ status=it; if(it.startsWith("Disconnected")) battery=null },{ battery=it })
+  },{ status=it; if(it.startsWith("Disconnected")) {battery=null;resetMotion()} },{ battery=it },{receiveEvent(it)})
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
     Surface(Modifier.fillMaxSize()) {
@@ -157,6 +178,13 @@ class MainActivity : ComponentActivity() {
        OutlinedButton(onClick={transport.stopScan()}) { Text("Stop") }
       }
       OutlinedButton(onClick={transport.disconnect();battery=null;status="Disconnected"},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
+      Text("Motion diagnostics",style=MaterialTheme.typography.titleMedium)
+      Text("Packets: $motionPackets • Samples: $motionSamples • Missing: $missingPackets")
+      Text("Last recognized spell: $lastSpell")
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+       OutlinedButton(onClick={if(transport.startMotion()){resetMotion();status="Motion start queued"}else status="Motion start unavailable"}){Text("Start motion")}
+       OutlinedButton(onClick={if(transport.stopMotion())status="Motion stop queued" else status="Motion stop unavailable"}){Text("Stop motion")}
+      }
       Text("Nearby Magic Caster devices",style=MaterialTheme.typography.titleMedium)
       if(devices.isEmpty()) Text("No matching devices discovered.")
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -168,7 +196,7 @@ class MainActivity : ComponentActivity() {
         } }
        }
       }
-      Text("Diagnostics and keepalive only. No firmware changes.",style=MaterialTheme.typography.bodySmall)
+      Text("Diagnostics and documented motion commands. No firmware changes.",style=MaterialTheme.typography.bodySmall)
       }
      }
     }
