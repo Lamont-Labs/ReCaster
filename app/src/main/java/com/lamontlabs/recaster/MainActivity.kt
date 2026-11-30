@@ -1,6 +1,14 @@
 package com.lamontlabs.recaster
 
 import android.os.Bundle
+import android.media.AudioTrack
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
+import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +26,19 @@ import com.lamontlabs.recaster.spell.*
 class MainActivity : ComponentActivity() {
  private lateinit var transport: AndroidBleTransport
  private lateinit var training: Training
+ private var audio: AudioTrack?=null
+ private fun playCue(name:String) {
+  audio?.release(); audio=null
+  val samples=SpellFeedback.pcm(SpellFeedback.cue(name))
+  try {
+   val track=AudioTrack.Builder()
+    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+    .setAudioFormat(AudioFormat.Builder().setSampleRate(22050).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+    .setBufferSizeInBytes(samples.size*2).setTransferMode(AudioTrack.MODE_STATIC).build()
+   audio=track
+   if(track.write(samples,0,samples.size)==samples.size) track.play() else {track.release();audio=null}
+  } catch(e:RuntimeException) {audio?.release();audio=null}
+ }
  private val devices = mutableStateListOf<DiscoveredDevice>()
  private var status by mutableStateOf("Ready to scan")
  private var battery by mutableStateOf<Int?>(null)
@@ -76,6 +97,15 @@ class MainActivity : ComponentActivity() {
            Text("Effect steps: ${entry.effects.size}")
            Text("Original gesture not yet verified")
            Text("Hardware playback not yet enabled")
+           var preview by remember { mutableStateOf(0) }
+           var glowing by remember { mutableStateOf(false) }
+           val cue=SpellFeedback.cue(entry.name)
+           val glow by animateFloatAsState(if(glowing) 1f else 0.15f,label="spell glow")
+           LaunchedEffect(preview) {
+            if(preview>0) { glowing=true; delay(cue.durationMs.toLong()); glowing=false }
+           }
+           Box(Modifier.size(44.dp).alpha(glow).background(Color(cue.color),CircleShape))
+           OutlinedButton(onClick={playCue(entry.name);preview++}) { Text("Preview sound and light") }
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Mastery level: ${stats.mastery}")
@@ -119,5 +149,5 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onDestroy() { if(::transport.isInitialized) transport.close(); super.onDestroy() }
+ override fun onDestroy() { audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); super.onDestroy() }
 }
