@@ -3,14 +3,62 @@ package com.lamontlabs.recaster
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.lamontlabs.recaster.ble.*
 
 class MainActivity : ComponentActivity() {
+ private lateinit var transport: AndroidBleTransport
+ private val devices = mutableStateListOf<DiscoveredDevice>()
+ private var status by mutableStateOf("Ready to scan")
+ private var battery by mutableStateOf<Int?>(null)
+ private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+  if(transport.hasPermissions()) transport.startScan() else status="Bluetooth permissions denied"
+ }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
-  setContent { MaterialTheme(colorScheme = darkColorScheme()) { Surface(modifier = Modifier.fillMaxSize()) { Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center) { Text("ReCaster", style = MaterialTheme.typography.headlineLarge); Spacer(Modifier.height(16.dp)); Text("Development foundation"); Text("Hardware connection is not implemented in this build.") } } } }
+  transport=AndroidBleTransport(this,{ device ->
+   val index=devices.indexOfFirst { it.address==device.address }
+   if(index<0) devices.add(device) else devices[index]=device
+  },{ status=it; if(it.startsWith("Disconnected")) battery=null },{ battery=it })
+  setContent {
+   MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF10101B),surface=Color(0xFF1C1B2A))) {
+    Surface(Modifier.fillMaxSize()) {
+     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+      Text("ReCaster",style=MaterialTheme.typography.headlineLarge)
+      Text("Wand & box diagnostics",style=MaterialTheme.typography.titleMedium)
+      Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+       Text(status)
+       Text(battery?.let { "Battery: $it%" } ?: "Battery: not available")
+      } }
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+       Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
+       OutlinedButton(onClick={transport.stopScan()}) { Text("Stop") }
+      }
+      OutlinedButton(onClick={transport.disconnect();battery=null;status="Disconnected"},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
+      Text("Nearby Magic Caster devices",style=MaterialTheme.typography.titleMedium)
+      if(devices.isEmpty()) Text("No matching devices discovered.")
+      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+       items(devices,key={it.address}) { device ->
+        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
+         Text(device.name,style=MaterialTheme.typography.titleMedium)
+         Text("${device.kind} • ${device.rssi} dBm")
+         Button(onClick={battery=null;transport.connect(device)}) { Text("Connect") }
+        } }
+       }
+      }
+      Text("Read-only diagnostics. No firmware changes.",style=MaterialTheme.typography.bodySmall)
+     }
+    }
+   }
+  }
  }
+ override fun onDestroy() { if(::transport.isInitialized) transport.close(); super.onDestroy() }
 }
