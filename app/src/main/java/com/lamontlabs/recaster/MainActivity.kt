@@ -37,11 +37,32 @@ class MainActivity : ComponentActivity() {
      Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
       Text("ReCaster",style=MaterialTheme.typography.headlineLarge)
       var spellbook by remember { mutableStateOf(false) }
+      var duelScreen by remember { mutableStateOf(false) }
+      var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
+      val duel=remember(difficulty){Duel(difficulty)}
+      var duelState by remember(difficulty){mutableStateOf(duel.state)}
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-       OutlinedButton(onClick={spellbook=false}) { Text("Devices") }
-       OutlinedButton(onClick={spellbook=true}) { Text("Spellbook") }
+       OutlinedButton(onClick={spellbook=false;duelScreen=false}) { Text("Devices") }
+       OutlinedButton(onClick={spellbook=true;duelScreen=false}) { Text("Spellbook") }
+       OutlinedButton(onClick={duelScreen=true}) { Text("Duel") }
       }
-      if(spellbook) {
+      if(duelScreen) {
+       Text("Practice duel",style=MaterialTheme.typography.titleLarge)
+       Text("Simulated opponent • turn-based")
+       Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        DuelDifficulty.entries.forEach { d -> TextButton(onClick={difficulty=d}) { Text(if(d==difficulty) "[${d.name}]" else d.name) } }
+       }
+       Text("Your health: ${duelState.health}")
+       Text("Opponent health: ${duelState.opponent}")
+       Text("Turn ${duelState.turn} • ${duelState.outcome}")
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        items(listOf("Incendio","Wingardium Leviosa","Protego")) { name ->
+         Button(onClick={duelState=duel.cast(name)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()) { Text(name) }
+        }
+       }
+       OutlinedButton(onClick={duelState=duel.cast(null)},enabled=duelState.outcome==DuelOutcome.ACTIVE) { Text("Miss cast") }
+       Button(onClick={duel.reset();duelState=duel.state}) { Text("New duel") }
+      } else if(spellbook) {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text("Starter catalog • reconstructed effects")
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
