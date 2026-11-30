@@ -1,0 +1,3 @@
+# Repository visibility policy
+
+Owner decision: keep Lamont-Labs/ReCaster public throughout development to preserve access to public GitHub Actions capacity. Owner will make it private after development and testing are complete. This supersedes any recommendation to privatize during development. Do not change visibility without explicit owner authorization. Personal-use-only scope remains in force. Do not publish APK releases publicly or commit proprietary assets, credentials, personal data or signing keys. Public CI artifacts may be accessible to others; avoid including restricted content and use private delivery for final personal builds.
