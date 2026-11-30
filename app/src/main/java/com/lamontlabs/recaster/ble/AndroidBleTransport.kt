@@ -23,6 +23,21 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private val writeUuid = UUID.fromString("57420002-587e-48a0-974c-544d6163c577")
  private val cccd = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
  private var subscribed = false
+ private var mtu=23
+ private var streaming=false
+ fun startMotion():Boolean {
+  check(Looper.myLooper()==Looper.getMainLooper())
+  if(kind!=DeviceKind.WAND || mtu<235 || streaming) return false
+  streaming=enqueue(listOf(byteArrayOf(0x31),byteArrayOf(0x30,0,0x80.toByte())))
+  return streaming
+ }
+ fun stopMotion():Boolean {
+  check(Looper.myLooper()==Looper.getMainLooper())
+  if(kind!=DeviceKind.WAND || !streaming) return false
+  val accepted=enqueue(listOf(byteArrayOf(0x31)))
+  if(accepted) streaming=false
+  return accepted
+ }
  private val commands=CommandQueue()
  private var kind=DeviceKind.UNKNOWN
  private val writeTimeout=Runnable { status("BLE write timed out"); disconnect() }
@@ -47,7 +62,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  fun playEffect(steps:List<EffectStep>):Boolean {
   check(Looper.myLooper()==Looper.getMainLooper())
   if(kind!=DeviceKind.WAND || steps.isEmpty() || steps.any{it is EffectStep.Buzz}) return false
-  return enqueue(listOf(EffectEncoder.prefix())+EffectEncoder.frames(steps,23))
+  return enqueue(listOf(EffectEncoder.prefix())+EffectEncoder.frames(steps,mtu))
  }
  fun clearLights():Boolean {
   check(Looper.myLooper()==Looper.getMainLooper())
@@ -111,7 +126,19 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   try { if(hasPermissions()) adapter?.bluetoothLeScanner?.stopScan(scanCallback) } catch(_: SecurityException) {}
   status("Scan stopped")
  }
+ @SuppressLint("MissingPermission")
+ private fun discover(g:BluetoothGatt) {
+  if(g!==gatt) return
+  try { if(!g.discoverServices()) {status("Service discovery could not start");disconnect()} } catch(_:SecurityException){disconnect()}
+ }
  private val callback = object: BluetoothGattCallback() {
+  override fun onMtuChanged(g:BluetoothGatt,value:Int,s:Int) {
+   handler.post {
+    if(g!==gatt) return@post
+    mtu=if(s==BluetoothGatt.GATT_SUCCESS) value.coerceIn(23,517) else 23
+    discover(g)
+   }
+  }
   override fun onCharacteristicWrite(g:BluetoothGatt,c:BluetoothGattCharacteristic,s:Int) {
    handler.post {
     if(g!==gatt || c.uuid!=writeUuid || !commands.active) return@post
@@ -126,7 +153,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
     if(g !== gatt) return@post
     if(s==BluetoothGatt.GATT_SUCCESS && newState==BluetoothProfile.STATE_CONNECTED) {
      status("Connected; discovering services")
-     try { if(!g.discoverServices()) status("Service discovery could not start") } catch(_: SecurityException) { disconnect() }
+     try { if(!g.requestMtu(247)) discover(g) } catch(_: SecurityException) { disconnect() }
     } else if(s!=BluetoothGatt.GATT_SUCCESS || newState==BluetoothProfile.STATE_DISCONNECTED) { disconnect(); status("Disconnected: $s") }
    }
   }
@@ -161,6 +188,6 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   try { gatt=adapter?.getRemoteDevice(device.address)?.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE); status(if(gatt==null) "Connection unavailable" else "Connecting to ${device.name}") } catch(e: Exception) { status("Connection failed: ${e.javaClass.simpleName}") }
  }
  @SuppressLint("MissingPermission")
- fun disconnect() { val old=gatt; gatt=null; subscribed=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} } }
+ fun disconnect() { val old=gatt; gatt=null; subscribed=false; mtu=23; streaming=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} } }
  override fun close() { stopScan(); disconnect() }
 }
