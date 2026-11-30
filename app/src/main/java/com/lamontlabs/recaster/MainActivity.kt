@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.ble.*
+import com.lamontlabs.recaster.spell.SpellCatalog
 
 class MainActivity : ComponentActivity() {
  private lateinit var transport: AndroidBleTransport
@@ -33,6 +34,30 @@ class MainActivity : ComponentActivity() {
     Surface(Modifier.fillMaxSize()) {
      Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
       Text("ReCaster",style=MaterialTheme.typography.headlineLarge)
+      var spellbook by remember { mutableStateOf(false) }
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+       OutlinedButton(onClick={spellbook=false}) { Text("Devices") }
+       OutlinedButton(onClick={spellbook=true}) { Text("Spellbook") }
+      }
+      if(spellbook) {
+       Text("Spellbook",style=MaterialTheme.typography.titleLarge)
+       Text("Starter catalog • reconstructed effects")
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        items(SpellCatalog.entries,key={it.name}) { entry ->
+         var expanded by remember { mutableStateOf(false) }
+         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
+          Text(entry.name,style=MaterialTheme.typography.titleLarge)
+          Text(entry.description)
+          TextButton(onClick={expanded=!expanded}) { Text(if(expanded) "Hide details" else "View details") }
+          if(expanded) {
+           Text("Effect steps: ${entry.effects.size}")
+           Text("Original gesture not yet verified")
+           Text("Hardware playback not yet enabled")
+          }
+         } }
+        }
+       }
+      } else {
       Text("Wand & box diagnostics",style=MaterialTheme.typography.titleMedium)
       Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
        Text(status)
@@ -54,7 +79,8 @@ class MainActivity : ComponentActivity() {
         } }
        }
       }
-      Text("Read-only diagnostics. No firmware changes.",style=MaterialTheme.typography.bodySmall)
+      Text("Diagnostics and keepalive only. No firmware changes.",style=MaterialTheme.typography.bodySmall)
+      }
      }
     }
    }
