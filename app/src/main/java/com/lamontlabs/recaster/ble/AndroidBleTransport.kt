@@ -21,7 +21,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private val batteryService = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
  private val batteryLevel = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
  private fun status(s: String) { handler.post { onStatus(s) } }
- fun requiredPermissions(): Array<String> = if(Build.VERSION.SDK_INT >=31) arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+ fun requiredPermissions(): Array<String> = if(Build.VERSION.SDK_INT >=31) arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT) else arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
  fun hasPermissions() = requiredPermissions().all { app.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED }
  private val stopTask = Runnable { stopScan() }
  private val scanCallback = object: ScanCallback() {
