@@ -5,13 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CompetitiveScoringIntegrationTest {
+    private var castingTime=0L
     private fun session(score: (String?) -> Unit) =
         CastingSession(DirectionalMatcher(GestureLibrary.load(emptyMap()))) { score(it.name) }
-            .also { it.onUnrecognized = { score(null) } }
+            .also { it.clock={castingTime}; it.onUnrecognized = { score(null) } }
 
     private fun cast(session: CastingSession, name: String) {
         repeat(2) { session.accept(WandEvent.Touch(15)) }
         repeat(3) { session.accept(WandEvent.Spell(name)) }
+        castingTime+=500
         repeat(3) { session.accept(WandEvent.Touch(0)); session.flush() }
     }
 
@@ -69,6 +71,7 @@ class CompetitiveScoringIntegrationTest {
         repeat(5) { wand.accept(WandEvent.Motion(it, List(19) { Sample(0,0,0,0,0,2048) })) }
         wand.accept(WandEvent.Touch(15))
         repeat(6) { wand.accept(WandEvent.Motion(it+6, List(19) { Sample(0,0,1600,0,0,2048) })) }
+        castingTime+=500
         wand.accept(WandEvent.Touch(0))
         wand.flush()
         assertEquals(0, challenge.index)
