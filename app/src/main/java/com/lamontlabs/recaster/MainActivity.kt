@@ -34,6 +34,17 @@ class MainActivity : ComponentActivity() {
  private var boxStatus by mutableStateOf("Box not connected")
  private var boxBattery by mutableStateOf<Int?>(null)
  private lateinit var training: Training
+ private lateinit var physicalPractice:PhysicalPractice
+ private var practiceTarget by mutableStateOf<String?>(null)
+ private var practiceStatus by mutableStateOf("")
+ private var progressRevision by mutableStateOf(0)
+ private fun finishPractice(match:SpellMatch?){
+  val result=physicalPractice.finish(match)?:return
+  practiceTarget=null;progressRevision++
+  practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • mastery "+result.stats.mastery
+  if(result.masteryAdvanced&&result.stats.mastery==4)playEvent(MagicEvent.CELEBRATION)
+  else if(!result.success)playEvent(MagicEvent.MISHAP)
+ }
  private lateinit var wizardStore:LocalWizardStore
  private var wizard by mutableStateOf(WizardProfile())
  private var wizardStatus by mutableStateOf("")
@@ -195,6 +206,7 @@ class MainActivity : ComponentActivity() {
    playCue(match.name)
    if(autoVideo)videoFile=(if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?:mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull() else mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull())?.absolutePath
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
+   finishPractice(match)
   }
  }
  private val referencePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -213,7 +225,7 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
   if(event is WandEvent.Touch){if(event.mask==15)startMovement() else stopMovement()}
   if(event is WandEvent.Motion){
@@ -236,6 +248,7 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   training=Training(LocalProgressStore(this))
+  physicalPractice=PhysicalPractice(training)
   wizardStore=LocalWizardStore(this);wizard=wizardStore.load()
   macroStore=LocalMacroStore(this)
   mediaStore=LocalMediaStore(this)
@@ -305,6 +318,9 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Wizard profile",style=MaterialTheme.typography.headlineMedium)
+         val totals=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
+         Text("Physical casts: "+totals.sumOf{it.successes.toLong()}+" / "+totals.sumOf{it.attempts.toLong()})
+         Text("Mastered spells: "+totals.count{it.mastery==4}+" / "+totals.size)
          OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
          Text("Choose your house")
         }
@@ -355,6 +371,8 @@ class MainActivity : ComponentActivity() {
        Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)}) { Text("New duel") }
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
+       Text(practiceStatus)
+       practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={physicalPractice.cancel();practiceTarget=null}){Text("Cancel practice")}}}
        Text("61 documented spells • 5 reconstructed effects")
        OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("audio/*","video/*"))}){Text("Import media pack files")}
        Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it});Text("Automatic payoff videos")}
@@ -395,6 +413,9 @@ class MainActivity : ComponentActivity() {
            Box(Modifier.size(44.dp).alpha(glow).background(Color(cue.color),CircleShape))
            OutlinedButton(enabled=entry.effects.isNotEmpty(),onClick={playCue(entry.name);preview++}) { Text("Preview sound and light") }
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
+           val physical=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL)}
+           Text("Physical practice: ${physical.successes}/${physical.attempts} • mastery ${physical.mastery}")
+           OutlinedButton(onClick={physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Mastery level: ${stats.mastery}")
            Button(onClick={
