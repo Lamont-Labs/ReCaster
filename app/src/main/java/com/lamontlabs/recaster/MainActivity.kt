@@ -41,9 +41,19 @@ class MainActivity : ComponentActivity() {
  private var mediaKind=SpellMediaKind.AUDIO
  private var mediaStatus by mutableStateOf("")
  private var videoFile by mutableStateOf<String?>(null)
+ private var autoVideo by mutableStateOf(false)
+ private var mediaBusy by mutableStateOf(false)
+ private val mediaWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
  private val mediaPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
   val name=mediaTarget
-  if(uri!=null&&name!=null)try{mediaStore.import(name,mediaKind,uri);mediaStatus="Imported "+name+" "+mediaKind.name}catch(e:Exception){mediaStatus="Media import rejected"}
+  val kind=mediaKind
+  if(uri!=null&&name!=null&&!mediaBusy){
+   mediaBusy=true;mediaStatus="Importing media"
+   mediaWorker.execute{
+    val result=try{mediaStore.import(name,kind,uri);"Imported "+name+" "+kind.name}catch(e:Exception){"Media import rejected"}
+    runOnUiThread{if(!isDestroyed){mediaBusy=false;mediaStatus=result}}
+   }
+  }
  }
  private fun playCue(name:String) {
   mediaPlayer?.release();mediaPlayer=null
@@ -54,11 +64,15 @@ class MainActivity : ComponentActivity() {
    mediaPlayer=player
    player.setDataSource(local.absolutePath)
    player.setOnPreparedListener{if(mediaPlayer===it)it.start()}
-   player.setOnErrorListener{p,_,_->if(mediaPlayer===p){p.release();mediaPlayer=null};true}
+   player.setOnErrorListener{p,_,_->if(mediaPlayer===p){p.release();mediaPlayer=null;playSynth(name)};true}
+   player.setOnCompletionListener{p->if(mediaPlayer===p){p.release();mediaPlayer=null}}
    player.prepareAsync()
    return
   }catch(e:Exception){mediaPlayer?.release();mediaPlayer=null}
 
+  playSynth(name)
+ }
+ private fun playSynth(name:String){
   audio?.release(); audio=null
   val samples=SpellFeedback.pcm(SpellFeedback.cue(name))
   try {
@@ -117,6 +131,7 @@ class MainActivity : ComponentActivity() {
   gesture=CastingSession(DirectionalMatcher(GestureLibrary.load(records.associate{it.name to it.path}))){match->
    lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
    playCue(match.name)
+   if(autoVideo)videoFile=mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
   }
  }
@@ -183,6 +198,21 @@ class MainActivity : ComponentActivity() {
         NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)})
        }
       }
+      videoFile?.let{file->
+       androidx.compose.ui.window.Dialog(onDismissRequest={videoFile=null}){
+        val context=androidx.compose.ui.platform.LocalContext.current
+        val view=remember(file){android.widget.VideoView(context).apply{
+         setVideoPath(file);setOnPreparedListener{it.setVolume(0f,0f);start()}
+         setOnCompletionListener{videoFile=null}
+         setOnErrorListener{_,_,_->mediaStatus="Video playback failed";videoFile=null;true}
+        }}
+        DisposableEffect(view){onDispose{view.stopPlayback()}}
+        Column{
+         androidx.compose.ui.viewinterop.AndroidView(factory={view},modifier=Modifier.fillMaxWidth().height(240.dp))
+         TextButton(onClick={videoFile=null}){Text("Close video")}
+        }
+       }
+      }
       if(page=="Home") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
@@ -223,6 +253,8 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text("61 documented spells • 5 reconstructed effects")
+       Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it});Text("Automatic payoff videos")}
+       if(mediaStatus.isNotEmpty())Text(mediaStatus)
        Text("Local gesture references: ${importedNames.size}/61")
        OutlinedButton(onClick={macroPicker.launch(arrayOf("application/json","text/plain","application/octet-stream"))}){Text("Import spellbook JSON")}
        macroFingerprint?.let{Text("Local effect library: "+it.take(12));TextButton(onClick={if(macroStore.clear()){macroFingerprint=null;macroStatus="Local effects removed"}}){Text("Remove imported effects")}}
@@ -246,19 +278,11 @@ class MainActivity : ComponentActivity() {
            OutlinedButton(enabled=hardwareEffects&&(entry.effects.isNotEmpty()||(macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.WAND)!=null)||(boxEffects&&macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.BOX)!=null)),onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play on wand")}
            var preview by remember { mutableStateOf(0) }
            var glowing by remember { mutableStateOf(false) }
-           OutlinedButton(onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
-           OutlinedButton(onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
+           OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
+           OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
            TextButton(onClick={videoFile=mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath;if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
-           TextButton(onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
+           TextButton(enabled=!mediaBusy,onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
            if(mediaStatus.isNotEmpty())Text(mediaStatus)
-           videoFile?.let{file->
-            androidx.compose.ui.window.Dialog(onDismissRequest={videoFile=null}){
-             Column{
-              androidx.compose.ui.viewinterop.AndroidView(factory={ctx->android.widget.VideoView(ctx).apply{setVideoPath(file);setOnPreparedListener{start()};setOnCompletionListener{videoFile=null}}},modifier=Modifier.fillMaxWidth().height(240.dp))
-              TextButton(onClick={videoFile=null}){Text("Close video")}
-             }
-            }
-           }
            val cue=SpellFeedback.cue(entry.name)
            val glow by animateFloatAsState(if(glowing) 1f else 0.15f,label="spell glow")
            LaunchedEffect(preview) {
@@ -326,5 +350,6 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onDestroy() { mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); super.onDestroy() }
+ override fun onStop(){videoFile=null;mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
+ override fun onDestroy() { mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); super.onDestroy() }
 }
