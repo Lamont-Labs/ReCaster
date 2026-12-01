@@ -19,5 +19,13 @@ class Training(private val store:ProgressStore) {
   store.write(entry.name,source,next)
   return next
  }
+ // A targeted success has already been recorded by PhysicalPractice.
+ fun creditRecognized(match:SpellMatch,alreadyCredited:String?=null):Boolean {
+  val name=SpellCatalog.find(match.name)?.name?:return false
+  if(name.equals(alreadyCredited,true))return false
+  val before=stats(name,PracticeSource.PHYSICAL)
+  val after=record(name,match,PracticeSource.PHYSICAL)
+  return !before.mastered&&after.mastered
+ }
  fun stats(target:String,source:PracticeSource)=store.read(requireNotNull(SpellCatalog.find(target)).name,source)
 }
