@@ -35,7 +35,30 @@ class MainActivity : ComponentActivity() {
  private var boxBattery by mutableStateOf<Int?>(null)
  private lateinit var training: Training
  private var audio: AudioTrack?=null
+ private lateinit var mediaStore:LocalMediaStore
+ private var mediaPlayer:android.media.MediaPlayer?=null
+ private var mediaTarget:String?=null
+ private var mediaKind=SpellMediaKind.AUDIO
+ private var mediaStatus by mutableStateOf("")
+ private var videoFile by mutableStateOf<String?>(null)
+ private val mediaPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  val name=mediaTarget
+  if(uri!=null&&name!=null)try{mediaStore.import(name,mediaKind,uri);mediaStatus="Imported "+name+" "+mediaKind.name}catch(e:Exception){mediaStatus="Media import rejected"}
+ }
  private fun playCue(name:String) {
+  mediaPlayer?.release();mediaPlayer=null
+  val local=mediaStore.files(name,SpellMediaKind.AUDIO).randomOrNull()
+  if(local!=null)try{
+   audio?.release();audio=null
+   val player=android.media.MediaPlayer()
+   mediaPlayer=player
+   player.setDataSource(local.absolutePath)
+   player.setOnPreparedListener{if(mediaPlayer===it)it.start()}
+   player.setOnErrorListener{p,_,_->if(mediaPlayer===p){p.release();mediaPlayer=null};true}
+   player.prepareAsync()
+   return
+  }catch(e:Exception){mediaPlayer?.release();mediaPlayer=null}
+
   audio?.release(); audio=null
   val samples=SpellFeedback.pcm(SpellFeedback.cue(name))
   try {
@@ -136,6 +159,7 @@ class MainActivity : ComponentActivity() {
   super.onCreate(savedInstanceState)
   training=Training(LocalProgressStore(this))
   macroStore=LocalMacroStore(this)
+  mediaStore=LocalMediaStore(this)
   macroFingerprint=macroStore.fingerprint()
   references=LocalReferenceStore(this)
   reloadReferences()
@@ -222,6 +246,19 @@ class MainActivity : ComponentActivity() {
            OutlinedButton(enabled=hardwareEffects&&(entry.effects.isNotEmpty()||(macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.WAND)!=null)||(boxEffects&&macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.BOX)!=null)),onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play on wand")}
            var preview by remember { mutableStateOf(0) }
            var glowing by remember { mutableStateOf(false) }
+           OutlinedButton(onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
+           OutlinedButton(onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
+           TextButton(onClick={videoFile=mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath;if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
+           TextButton(onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
+           if(mediaStatus.isNotEmpty())Text(mediaStatus)
+           videoFile?.let{file->
+            androidx.compose.ui.window.Dialog(onDismissRequest={videoFile=null}){
+             Column{
+              androidx.compose.ui.viewinterop.AndroidView(factory={ctx->android.widget.VideoView(ctx).apply{setVideoPath(file);setOnPreparedListener{start()};setOnCompletionListener{videoFile=null}}},modifier=Modifier.fillMaxWidth().height(240.dp))
+              TextButton(onClick={videoFile=null}){Text("Close video")}
+             }
+            }
+           }
            val cue=SpellFeedback.cue(entry.name)
            val glow by animateFloatAsState(if(glowing) 1f else 0.15f,label="spell glow")
            LaunchedEffect(preview) {
@@ -289,5 +326,5 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onDestroy() { handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); super.onDestroy() }
+ override fun onDestroy() { mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); super.onDestroy() }
 }
