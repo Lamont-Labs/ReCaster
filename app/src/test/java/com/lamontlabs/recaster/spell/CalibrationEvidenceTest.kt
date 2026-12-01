@@ -36,4 +36,17 @@ class CalibrationEvidenceTest {
         ), 2))
         assertTrue(report.getJSONArray("perSpell").getJSONObject(0).isNull("latestDeltaPercentagePoints"))
     }
+    @Test fun checksumDetectsPayloadChanges() {
+        val payload = CalibrationEvidence.encode(emptyList(), 1)
+        val sealed = CalibrationEvidence.seal(payload)
+        assertTrue(CalibrationEvidence.verify(sealed))
+        val altered = JSONObject(sealed).put("payload", payload + " ")
+        assertFalse(CalibrationEvidence.verify(altered.toString()))
+    }
+
+    @Test fun rejectsInvalidEnvelopeAndAlgorithm() {
+        assertFalse(CalibrationEvidence.verify("broken"))
+        val sealed = JSONObject(CalibrationEvidence.seal("test"))
+        assertFalse(CalibrationEvidence.verify(sealed.put("algorithm", "MD5").toString()))
+    }
 }
