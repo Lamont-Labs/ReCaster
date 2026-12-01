@@ -408,8 +408,8 @@ class MainActivity : ComponentActivity() {
  }
  private fun failedCastLight(target:AndroidBleTransport){
   if(!hardwareEffects)return
-  val flash=(0..3).map{EffectStep.Light(it,64,0,0,100)}+
-   EffectStep.Delay(250)+(0..3).map{EffectStep.Light(it,0,0,0,150)}
+  val flash=listOf(EffectStep.Light(0,0,0,0,150))+(1..3).map{EffectStep.Light(it,45,0,0,150)}+
+   EffectStep.Delay(180)+(0..3).map{EffectStep.Light(it,0,0,0,500)}
   target.playEffect(flash)
  }
  private fun playHardware(name:String,target:AndroidBleTransport=transport){
