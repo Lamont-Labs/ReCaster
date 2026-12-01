@@ -64,6 +64,18 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private var effectWait=0L
  private var effectBatch=false
  private var effectActive=false
+ private var welcomeActive=false
+ fun playWelcome():Boolean {
+  if(kind!=DeviceKind.WAND||castingGlow)return false
+  val accepted=playEffect(ConnectionLighting.steps())
+  welcomeActive=accepted
+  return accepted
+ }
+ fun interruptWelcome(){
+  if(!welcomeActive)return
+  cancelEffect()
+  glowCleanup=enqueue(EffectEncoder.packets((0..3).map{EffectStep.Light(it,0,0,0,0)},mtu))
+ }
  private var castingGlow=false
  private var glowCleanup=false
  private var glowBright=false
@@ -79,6 +91,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   }
  }
  fun startCastingGlow(){
+  interruptWelcome()
   if(kind!=DeviceKind.WAND||!subscribed||effectActive||castingGlow)return
   castingGlow=true;glowBright=false;handler.post(glowTick)
  }
@@ -88,7 +101,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   glowCleanup=enqueue(EffectEncoder.packets((0..3).map{EffectStep.Light(it,0,0,0,0)},mtu))
  }
  private val advanceEffect=Runnable{sendEffectFrame()}
- private fun cancelEffect(){handler.removeCallbacks(advanceEffect);effectFrames.clear();effectActive=false;effectWait=0;effectBatch=false}
+ private fun cancelEffect(){welcomeActive=false;handler.removeCallbacks(advanceEffect);effectFrames.clear();effectActive=false;effectWait=0;effectBatch=false}
  private fun sendEffectFrame(){
   if(!effectActive)return
   if(commands.active){handler.postDelayed(advanceEffect,20);return}
@@ -122,6 +135,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   check(Looper.myLooper()==Looper.getMainLooper())
   if(kind==DeviceKind.UNKNOWN || steps.isEmpty() || steps.any{it is EffectStep.Buzz}) return false
   if(kind==DeviceKind.BOX && !BoxEffects.supports(steps))return false
+  interruptWelcome()
   if(!subscribed||gatt==null||effectActive||(commands.active&&!glowCleanup))return false
   val frames=EffectEncoder.timedFrames(steps,mtu)
   glowCleanup=false;effectFrames.addAll(frames);effectActive=true;sendEffectFrame();return true
