@@ -59,13 +59,29 @@ class MainActivity : ComponentActivity() {
  private lateinit var gesture:CastingSession
  private val handler=android.os.Handler(android.os.Looper.getMainLooper())
  private val flushCast=Runnable{gesture.flush()}
+ private lateinit var macroStore:LocalMacroStore
+ private var macroFingerprint by mutableStateOf<String?>(null)
+ private var macroStatus by mutableStateOf("")
+ private val macroPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null)try{
+   val bytes=contentResolver.openInputStream(uri)?.use{input->
+    val output=java.io.ByteArrayOutputStream()
+    val buffer=ByteArray(8192)
+    while(true){val n=input.read(buffer);if(n<0)break;require(output.size()+n<=2097152);output.write(buffer,0,n)}
+    output.toByteArray()
+   }?:error("Cannot read file")
+   val report=macroStore.importBook(bytes.toString(Charsets.UTF_8))
+   macroFingerprint=report.sha256
+   macroStatus="Imported "+report.spells+" spells, "+report.variants+" variants; rejected "+report.rejected
+  }catch(e:Exception){macroStatus="Import failed; previous library retained"}
+ }
  private var boxEffects by mutableStateOf(false)
  private var hardwareEffects by mutableStateOf(false)
  private var effectStatus by mutableStateOf("Hardware playback disabled")
  private fun playHardware(name:String){
-  val steps=SpellCatalog.find(name)?.effects.orEmpty()
+  val steps=macroStore.effect(name,DeviceKind.WAND)?:SpellCatalog.find(name)?.effects.orEmpty()
   effectStatus=if(steps.isEmpty()) "No reconstructed effect" else if(transport.playEffect(steps)) "Lighting commands queued: "+name else "Wand unavailable or queue busy"
-  if(boxEffects){val box=BoxEffects.fromWand(steps);effectStatus+=" • Box: "+(if(box.isNotEmpty()&&boxTransport.playEffect(box))"queued" else "unavailable")}
+  if(boxEffects){val box=macroStore.effect(name,DeviceKind.BOX)?:BoxEffects.fromWand(steps);effectStatus+=" • Box: "+(if(box.isNotEmpty()&&boxTransport.playEffect(box))"queued" else "unavailable")}
  }
  private var importedNames by mutableStateOf(setOf<String>())
  private var importStatus by mutableStateOf("")
@@ -119,6 +135,8 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   training=Training(LocalProgressStore(this))
+  macroStore=LocalMacroStore(this)
+  macroFingerprint=macroStore.fingerprint()
   references=LocalReferenceStore(this)
   reloadReferences()
   transport=AndroidBleTransport(this,{ device ->
@@ -182,6 +200,9 @@ class MainActivity : ComponentActivity() {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text("61 documented spells • 5 reconstructed effects")
        Text("Local gesture references: ${importedNames.size}/61")
+       OutlinedButton(onClick={macroPicker.launch(arrayOf("application/json","text/plain","application/octet-stream"))}){Text("Import spellbook JSON")}
+       macroFingerprint?.let{Text("Local effect library: "+it.take(12));TextButton(onClick={if(macroStore.clear()){macroFingerprint=null;macroStatus="Local effects removed"}}){Text("Remove imported effects")}}
+       if(macroStatus.isNotEmpty())Text(macroStatus)
        if(importStatus.isNotEmpty())Text(importStatus)
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(SpellCatalog.entries,key={it.name}) { entry ->
@@ -198,7 +219,7 @@ class MainActivity : ComponentActivity() {
            OutlinedButton(onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
            if(entry.name in importedNames)TextButton(onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
            Text("Reconstructed lighting • hardware unverified")
-           OutlinedButton(enabled=entry.effects.isNotEmpty()&&hardwareEffects,onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play on wand")}
+           OutlinedButton(enabled=hardwareEffects&&(entry.effects.isNotEmpty()||(macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.WAND)!=null)||(boxEffects&&macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.BOX)!=null)),onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play on wand")}
            var preview by remember { mutableStateOf(0) }
            var glowing by remember { mutableStateOf(false) }
            val cue=SpellFeedback.cue(entry.name)
