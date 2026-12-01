@@ -3,7 +3,8 @@ package com.lamontlabs.recaster.spell
 enum class PracticeSource { SIMULATED, PHYSICAL }
 data class PracticeStats(val attempts:Int=0,val successes:Int=0) {
  init { require(attempts>=0 && successes in 0..attempts) }
- val mastery:Int get()=when { successes>=50 -> 4; successes>=20 -> 3; successes>=5 -> 2; successes>=1 -> 1; else -> 0 }
+ val mastered:Boolean get()=successes>=10
+ val mastery:Int get()=when { mastered -> 4; successes>=7 -> 3; successes>=4 -> 2; successes>=1 -> 1; else -> 0 }
 }
 interface ProgressStore {
  fun read(spell:String,source:PracticeSource):PracticeStats
