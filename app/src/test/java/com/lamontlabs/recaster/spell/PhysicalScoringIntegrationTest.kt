@@ -20,19 +20,23 @@ class PhysicalScoringIntegrationTest {
             if (guided.record(result) && guided.state == CalibrationSessionState.ACTIVE) practice.arm(guided.target)
         }
         val casting = CastingSession(DirectionalMatcher(GestureLibrary.load(emptyMap()))) { score(it) }
+        private var castingTime=0L
         init {
+            casting.clock={castingTime}
             practice.arm("Lumos")
             casting.onUnrecognized = { score(null) }
         }
         fun firmwareCycle(name: String) {
             casting.accept(WandEvent.Touch(15))
             repeat(3) { casting.accept(WandEvent.Spell(name)) }
+            castingTime+=500
             repeat(3) { casting.accept(WandEvent.Touch(0)); casting.flush() }
         }
         fun motionCycle(gap: Boolean) {
             repeat(5) { casting.accept(WandEvent.Motion(it, List(19) { Sample(0,0,0,0,0,2048) })) }
             casting.accept(WandEvent.Touch(15))
             repeat(6) { casting.accept(WandEvent.Motion(it + if (gap) 6 else 5, List(19) { Sample(0,0,1600,0,0,2048) })) }
+            castingTime+=500
             casting.accept(WandEvent.Touch(0))
             casting.flush()
             casting.flush()
