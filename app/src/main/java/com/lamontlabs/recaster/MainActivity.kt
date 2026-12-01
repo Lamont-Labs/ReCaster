@@ -1025,7 +1025,8 @@ class MainActivity : ComponentActivity() {
        if(macroStatus.isNotEmpty())Text(macroStatus)
        if(importStatus.isNotEmpty())Text(importStatus)
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        items(SpellCatalog.entries,key={it.name}) { entry ->
+        val orderedSpells=SpellCatalog.entries.sortedWith(compareBy({macroStore.information(it.name)["required_level"]?.toIntOrNull()?.takeIf{level->level>0}?:it.referenceLevel},{it.name}))
+        items(orderedSpells,key={it.name}) { entry ->
          var expanded by remember { mutableStateOf(false) }
          Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
           Text(entry.name,style=MaterialTheme.typography.titleLarge)
