@@ -79,22 +79,27 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  }
  private var castingGlow=false
  private var glowCleanup=false
- private var glowBright=false
+ private var glowPhase=0
  private val glowTick=object:Runnable{
   override fun run(){
    if(!castingGlow||!subscribed||kind!=DeviceKind.WAND)return
+   var nextDelay=20L
    if(!commands.active&&!effectActive){
-    val intensity=if(glowBright)24 else 96
-    val steps=listOf(EffectStep.Light(0,0,0,0,0))+(1..3).map{EffectStep.Light(it,((ambientColor shr 16) and 255)*intensity/96,((ambientColor shr 8) and 255)*intensity/96,(ambientColor and 255)*intensity/96,450)}
-    if(enqueue(EffectEncoder.packets(steps,mtu)))glowBright=!glowBright
+    val intensity=if(glowPhase==1)35 else 100
+    val fade=if(glowPhase==0)150 else 800
+    val steps=listOf(EffectStep.Light(0,0,0,0,fade))+(1..3).map{EffectStep.Light(it,((ambientColor shr 16) and 255)*intensity/100,((ambientColor shr 8) and 255)*intensity/100,(ambientColor and 255)*intensity/100,fade)}
+    if(enqueue(EffectEncoder.packets(steps,mtu))){
+     nextDelay=if(glowPhase==0)250L else 800L
+     glowPhase=if(glowPhase==1)2 else 1
+    }
    }
-   if(castingGlow)handler.postDelayed(this,500)
+   if(castingGlow)handler.postDelayed(this,nextDelay)
   }
  }
  fun startCastingGlow(){
   interruptWelcome()
   if(kind!=DeviceKind.WAND||!subscribed||effectActive||castingGlow)return
-  castingGlow=true;glowBright=false;handler.post(glowTick)
+  castingGlow=true;glowPhase=0;handler.post(glowTick)
  }
  fun stopCastingGlow(){
   if(!castingGlow)return
