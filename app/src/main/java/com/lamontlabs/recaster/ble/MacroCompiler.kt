@@ -24,7 +24,7 @@ object MacroCompiler {
     }
     "delay"->append(listOf(EffectStep.Delay(ms(c.duration))))
     "clearleds"->append(groups.map{EffectStep.Light(it,0,0,0,0)})
-    "buzz"->{ms(c.duration);skipped++}
+    "buzz"->{val duration=ms(c.duration);if(duration>0)append(listOf(EffectStep.Delay(duration)));skipped++}
     "turnonsmartlights"->skipped++
     else->throw IllegalArgumentException("Unsupported macro command")
    }
