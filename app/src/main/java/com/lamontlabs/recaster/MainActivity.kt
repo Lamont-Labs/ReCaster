@@ -951,6 +951,10 @@ class MainActivity : ComponentActivity() {
             val summary=remember(session,revision){session.summary}
             Text("Guided calibration: ${summary.attempts}/${session.goal} • ${session.state.name.lowercase()}")
             Text("Successful: ${summary.successes} • Missed: ${summary.misses}")
+            val rate=summary.observedSuccessRate
+            Text(if(rate==null) "Session success rate: no scored attempts" else "Session success rate: ${kotlin.math.round(rate*100).toInt()}%")
+            Text(session.recommendation)
+            Text("Observed practice outcomes, not guaranteed recognition accuracy.")
             if(session.state==CalibrationSessionState.ACTIVE) TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel calibration")}
            }
            OutlinedButton(enabled=wandReady&&entry.name in importedNames&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Start guided calibration")}
