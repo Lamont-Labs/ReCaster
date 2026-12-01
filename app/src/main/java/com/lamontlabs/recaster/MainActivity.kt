@@ -133,6 +133,15 @@ class MainActivity : ComponentActivity() {
  private var calibrationHistoryStatus by mutableStateOf("")
  private val calibrationSaveRecovery by lazy { CalibrationCheckpoint(getSharedPreferences("calibration_checkpoint", MODE_PRIVATE), calibrationHistory) }
  private var calibrationSavePending by mutableStateOf(false)
+ private val activeCalibrationCheckpoint by lazy { ActiveCalibrationCheckpoint(getSharedPreferences("calibration_active", MODE_PRIVATE)) }
+ private var interruptedCalibration by mutableStateOf(false)
+ private fun resumeInterruptedCalibration(){
+  val session=guidedCalibration ?: return
+  if(!interruptedCalibration || calibrationSavePending || session.state!=CalibrationSessionState.ACTIVE) return
+  physicalPractice.arm(session.target);practiceTarget=session.target
+  capturedTrace=emptyList();capturedTarget=null
+  interruptedCalibration=false;progressRevision++
+ }
  private fun retryCalibrationSave(){
   val saved=calibrationSaveRecovery.retry()
   calibrationSavePending=calibrationSaveRecovery.hasPending
@@ -153,12 +162,15 @@ class MainActivity : ComponentActivity() {
  }
  private fun cancelCalibrationPractice(){
   guidedCalibration?.cancel()
+  interruptedCalibration=false
+  if(!activeCalibrationCheckpoint.clear()) calibrationHistoryStatus="Active checkpoint cleanup failed"
   physicalPractice.cancel();practiceTarget=null;progressRevision++
  }
  private fun startGuidedCalibration(name:String){
   if(calibrationSavePending) return
   cancelCalibrationPractice()
   guidedCalibration=CalibrationSession.start(name)
+  if(!activeCalibrationCheckpoint.save(requireNotNull(guidedCalibration))) calibrationHistoryStatus="Active checkpoint save failed"
   physicalPractice.arm(name);practiceTarget=name
   capturedTrace=emptyList();capturedTarget=null
   recognitionDetail="Awaiting cast";practiceStatus="Guided calibration started"
@@ -171,9 +183,11 @@ class MainActivity : ComponentActivity() {
   guidedCalibration?.let{session->
    if(session.record(result)){
     if(session.state==CalibrationSessionState.ACTIVE){
+     if(!activeCalibrationCheckpoint.save(session)) calibrationHistoryStatus="Active checkpoint save failed"
      physicalPractice.arm(session.target);practiceTarget=session.target
     } else if(session.state==CalibrationSessionState.COMPLETED){
      val saved=calibrationSaveRecovery.submit(session,System.currentTimeMillis())
+     if(saved || calibrationSaveRecovery.hasPending) activeCalibrationCheckpoint.clear()
      calibrationSavePending=calibrationSaveRecovery.hasPending
      calibrationHistoryStatus=if(saved) "Calibration saved locally" else "Calibration history save failed; retry available"
     }
@@ -491,6 +505,10 @@ class MainActivity : ComponentActivity() {
   super.onCreate(savedInstanceState)
   calibrationSavePending=calibrationSaveRecovery.hasPending
   if(calibrationSavePending) retryCalibrationSave()
+  if(!calibrationSavePending){
+   guidedCalibration=activeCalibrationCheckpoint.restore()
+   interruptedCalibration=guidedCalibration!=null
+  }
   settings=LocalSettings(this);autoVideo=settings.autoVideo
   secureLighting=SecureLightingStore(this)
   runCatching{secureLighting.load()}.onSuccess{saved->if(saved!=null){gatewayEndpoint=saved.endpoint;gatewayEntity=saved.entity;gatewayToken=saved.token;savedLightingStatus="Encrypted configuration loaded; verification required"}}.onFailure{savedLightingStatus="Saved configuration unavailable; clear and re-enter credentials"}
@@ -873,6 +891,12 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text(practiceStatus)
+       if(interruptedCalibration){
+        Text("Interrupted calibration: "+(guidedCalibration?.target?:""))
+        TextButton(enabled=wandReady,onClick={resumeInterruptedCalibration()}){Text("Resume calibration")}
+        TextButton(onClick={cancelCalibrationPractice()}){Text("Discard interrupted calibration")}
+       }
+       if(calibrationHistoryStatus.isNotEmpty()) Text(calibrationHistoryStatus)
        if(calibrationSavePending){
         Text("Completed calibration awaiting save")
         TextButton(onClick={retryCalibrationSave()}){Text("Retry calibration save")}
@@ -1017,7 +1041,7 @@ class MainActivity : ComponentActivity() {
             Text("Observed practice outcomes, not guaranteed recognition accuracy.")
             if(session.state==CalibrationSessionState.ACTIVE) TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel calibration")}
            }
-           OutlinedButton(enabled=!calibrationSavePending&&wandReady&&entry.name in importedNames&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Start guided calibration")}
+           OutlinedButton(enabled=!interruptedCalibration&&!calibrationSavePending&&wandReady&&entry.name in importedNames&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Start guided calibration")}
            OutlinedButton(enabled=wandReady,onClick={cancelCalibrationPractice();capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Simulated mastery: ${stats.successes.coerceAtMost(10)}/10")
