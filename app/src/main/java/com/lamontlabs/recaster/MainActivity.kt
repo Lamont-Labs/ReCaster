@@ -417,6 +417,11 @@ class MainActivity : ComponentActivity() {
   gesture.onInvalidCapture={if(traceArmed){traceArmed=false;traceStatus="Invalid capture; arm again"};recognitionDetail="Insufficient or interrupted motion; no penalty"}
   gesture.onUnrecognized={
    recognitionDetail="Valid motion; no matching spell"
+   if(hardwareEffects&&wandReady){
+    val flash=(0..3).map{EffectStep.Light(it,64,0,0,100)}+
+     EffectStep.Delay(250)+(0..3).map{EffectStep.Light(it,0,0,0,150)}
+    transport.playEffect(flash)
+   }
    if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.ONE,null)
    if(quickPhysical)quickCast(null)
    if(challengePhysical)submitChallenge(null)
