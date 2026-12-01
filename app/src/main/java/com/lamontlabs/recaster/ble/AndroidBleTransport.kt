@@ -39,6 +39,21 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   return accepted
  }
  private val commands=CommandQueue()
+ private val effectFrames=ArrayDeque<TimedEffectFrame>()
+ private var effectWait=0L
+ private var effectBatch=false
+ private var effectActive=false
+ private val advanceEffect=Runnable{sendEffectFrame()}
+ private fun cancelEffect(){handler.removeCallbacks(advanceEffect);effectFrames.clear();effectActive=false;effectWait=0;effectBatch=false}
+ private fun sendEffectFrame(){
+  if(!effectActive)return
+  if(commands.active){handler.postDelayed(advanceEffect,20);return}
+  val frame=effectFrames.removeFirstOrNull()
+  if(frame==null){cancelEffect();return}
+  effectWait=frame.waitMs;effectBatch=true
+  if(!enqueue(listOf(EffectEncoder.prefix(),frame.bytes))){cancelEffect();status("Effect queue unavailable")}
+ }
+
  private var kind=DeviceKind.UNKNOWN
  private val writeTimeout=Runnable { status("BLE write timed out"); disconnect() }
  @SuppressLint("MissingPermission")
@@ -63,10 +78,13 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   check(Looper.myLooper()==Looper.getMainLooper())
   if(kind==DeviceKind.UNKNOWN || steps.isEmpty() || steps.any{it is EffectStep.Buzz}) return false
   if(kind==DeviceKind.BOX && !BoxEffects.supports(steps))return false
-  return enqueue(EffectEncoder.packets(steps,mtu))
+  if(!subscribed||gatt==null||effectActive||commands.active)return false
+  val frames=EffectEncoder.timedFrames(steps,mtu)
+  effectFrames.addAll(frames);effectActive=true;sendEffectFrame();return true
  }
  fun clearLights():Boolean {
   check(Looper.myLooper()==Looper.getMainLooper())
+  cancelEffect()
   return kind==DeviceKind.WAND && enqueue(listOf(EffectEncoder.clear()))
  }
  @SuppressLint("MissingPermission")
@@ -145,7 +163,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
     if(g!==gatt || c.uuid!=writeUuid || !commands.active) return@post
     handler.removeCallbacks(writeTimeout)
     if(s!=BluetoothGatt.GATT_SUCCESS) { status("BLE write failed: $s"); disconnect() }
-    else { commands.complete(); pump() }
+    else { commands.complete(); pump(); if(effectActive&&effectBatch&&!commands.active){effectBatch=false;handler.postDelayed(advanceEffect,effectWait);effectWait=0} }
    }
   }
   @SuppressLint("MissingPermission")
@@ -189,6 +207,6 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   try { gatt=adapter?.getRemoteDevice(device.address)?.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE); status(if(gatt==null) "Connection unavailable" else "Connecting to ${device.name}") } catch(e: Exception) { status("Connection failed: ${e.javaClass.simpleName}") }
  }
  @SuppressLint("MissingPermission")
- fun disconnect() { val old=gatt; gatt=null; subscribed=false; mtu=23; streaming=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} } }
+ fun disconnect() { val old=gatt; gatt=null; subscribed=false; mtu=23; streaming=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); cancelEffect(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} } }
  override fun close() { stopScan(); disconnect() }
 }
