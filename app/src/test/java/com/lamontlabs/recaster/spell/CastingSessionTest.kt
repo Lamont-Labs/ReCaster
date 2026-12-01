@@ -14,4 +14,10 @@ class CastingSessionTest{
  @Test fun gap(){val out=mutableListOf<SpellMatch>();val s=session(out);cast(s,true);s.flush();assertTrue(out.isEmpty())}
  @Test fun firmwarePriority(){val out=mutableListOf<SpellMatch>();val s=session(out);cast(s);s.accept(WandEvent.Spell("Lumos"));s.flush();assertTrue(out.single().firmware)}
  @Test fun reset(){val out=mutableListOf<SpellMatch>();val s=session(out);cast(s);s.reset();s.flush();assertTrue(out.isEmpty())}
+ @Test fun delayedFirmware(){val out=mutableListOf<SpellMatch>();val s=session(out);cast(s);s.flush();s.accept(WandEvent.Spell("Lumos"));assertEquals(1,out.size);assertFalse(out.single().firmware)}
+ @Test fun duplicateFirmware(){val out=mutableListOf<SpellMatch>();val s=session(out);cast(s);repeat(3){s.accept(WandEvent.Spell("Lumos"))};s.flush();assertEquals(1,out.size)}
+ @Test fun nextCycle(){val out=mutableListOf<SpellMatch>();val s=session(out);repeat(2){s.accept(WandEvent.Touch(15));s.accept(WandEvent.Spell("Lumos"));s.accept(WandEvent.Touch(0));s.flush()};assertEquals(2,out.size)}
+ @Test fun invalidCapture(){val out=mutableListOf<SpellMatch>();val s=session(out);var invalid=0;var misses=0;s.onInvalidCapture={invalid++};s.onUnrecognized={misses++};cast(s,true);s.flush();assertEquals(1,invalid);assertEquals(0,misses)}
+ @Test fun unmatchedOnce(){val out=mutableListOf<SpellMatch>();val s=CastingSession(DirectionalMatcher(GestureLibrary.load(emptyMap()))){out.add(it)};var misses=0;s.onUnrecognized={misses++};cast(s);s.flush();s.flush();s.accept(WandEvent.Spell("Lumos"));assertEquals(1,misses);assertTrue(out.isEmpty())}
+ @Test fun firmwareOnly(){val out=mutableListOf<SpellMatch>();val s=session(out);s.accept(WandEvent.Spell("Lumos"));s.accept(WandEvent.Spell("Nox"));assertEquals(2,out.size)}
 }
