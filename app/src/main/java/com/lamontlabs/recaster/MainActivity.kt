@@ -216,6 +216,9 @@ class MainActivity : ComponentActivity() {
  private var mediaKind=SpellMediaKind.AUDIO
  private var mediaStatus by mutableStateOf("")
  private var videoFile by mutableStateOf<String?>(null)
+ private var nextPayoff:String?=null
+ private fun closePayoff(){nextPayoff=null;videoFile=null}
+ private fun advancePayoff(){val next=nextPayoff;nextPayoff=null;videoFile=next}
  private var autoVideo by mutableStateOf(false)
  private var mediaBusy by mutableStateOf(false)
  private val mediaWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -255,6 +258,7 @@ class MainActivity : ComponentActivity() {
  private fun stopMovement(){movementPlayer?.release();movementPlayer=null;castingTouch=false}
  private fun startMovement(){
   if(castingTouch||!wandReady||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))return
+  closePayoff()
   castingTouch=true
   val file=mediaStore.eventFile(MagicEvent.WAND_MOVEMENT)?:return
   try{
@@ -278,7 +282,7 @@ class MainActivity : ComponentActivity() {
  }
  private fun playEvent(event:MagicEvent){
   val file=mediaStore.eventFile(event)?:return
-  if(event.kind==SpellMediaKind.VIDEO){if(autoVideo)videoFile=file.absolutePath;return}
+  if(event.kind==SpellMediaKind.VIDEO){if(autoVideo){nextPayoff=null;videoFile=file.absolutePath};return}
   mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null
   try{
    val player=android.media.MediaPlayer();mediaPlayer=player
@@ -394,7 +398,12 @@ class MainActivity : ComponentActivity() {
    playCue(match.name)
    previewLighting(match.name)
    if(gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))LightingRules.defaults(true).action(match.name)?.let{gatewayRequest(it)}
-   if(autoVideo)videoFile=(if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?:mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull() else mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull())?.absolutePath
+   if(autoVideo){
+    val payoff=mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath
+    val patronus=if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?.absolutePath else null
+    nextPayoff=if(payoff!=null)patronus?.takeUnless{it==payoff} else null
+    videoFile=payoff?:patronus
+   }
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    if(quickPhysical)quickCast(match.name)
    if(challengePhysical)submitChallenge(match.name)
@@ -412,7 +421,7 @@ class MainActivity : ComponentActivity() {
    if(quickPhysical)quickCast(null)
    if(challengePhysical)submitChallenge(null)
    if(practiceTarget!=null&&practiceTarget in importedNames)finishPractice(null)
-   else practiceStatus="No target reference available; attempt not scored"
+   else {practiceStatus="No target reference available; attempt not scored";playEvent(MagicEvent.MISHAP)}
   }
  }
  private var archiveStatus by mutableStateOf("")
@@ -577,17 +586,17 @@ class MainActivity : ComponentActivity() {
        }
       }
       videoFile?.let{file->
-       androidx.compose.ui.window.Dialog(onDismissRequest={videoFile=null}){
+       androidx.compose.ui.window.Dialog(onDismissRequest={closePayoff()}){
         val context=androidx.compose.ui.platform.LocalContext.current
         val view=remember(file){android.widget.VideoView(context).apply{
          setVideoPath(file);setOnPreparedListener{it.setVolume(0f,0f);start()}
-         setOnCompletionListener{videoFile=null}
-         setOnErrorListener{_,_,_->mediaStatus="Video playback failed";videoFile=null;true}
+         setOnCompletionListener{if(videoFile==file)advancePayoff()}
+         setOnErrorListener{_,_,_->mediaStatus="Video playback failed";closePayoff();true}
         }}
         DisposableEffect(view){onDispose{view.stopPlayback()}}
         Column{
-         androidx.compose.ui.viewinterop.AndroidView(factory={view},modifier=Modifier.fillMaxWidth().height(240.dp))
-         TextButton(onClick={videoFile=null}){Text("Close video")}
+         key(file){androidx.compose.ui.viewinterop.AndroidView(factory={view},modifier=Modifier.fillMaxWidth().height(240.dp))}
+         TextButton(onClick={closePayoff()}){Text("Close video")}
         }
        }
       }
@@ -1157,6 +1166,6 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onStop(){gatewayEnabled=false;stopMovement();videoFile=null;mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
+ override fun onStop(){gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
  override fun onDestroy() { gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }
