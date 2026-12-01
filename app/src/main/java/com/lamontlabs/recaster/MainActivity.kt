@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     for(uri in uris.take(512)){
      try{
       val filename=contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{cursor->if(cursor.moveToFirst())cursor.getString(0) else null}
+      if(filename!=null&&EventMedia.match(filename)!=null){mediaStore.importEvent(filename,uri);accepted++;continue}
       if(filename!=null&&PatronusMedia.guardian(filename)!=null){mediaStore.importPatronus(filename,uri);accepted++;continue}
       val match=filename?.let{MediaFilename.match(it)}
       if(match==null){unmatched++;continue}
@@ -75,6 +76,19 @@ class MainActivity : ComponentActivity() {
     runOnUiThread{if(!isDestroyed){mediaBusy=false;mediaStatus="Imported "+accepted+"; unmatched "+unmatched+"; rejected "+rejected+"; beyond limit "+(uris.size-512).coerceAtLeast(0)}}
    }
   }
+ }
+ private fun playEvent(event:MagicEvent){
+  val file=mediaStore.eventFile(event)?:return
+  if(event.kind==SpellMediaKind.VIDEO){if(autoVideo)videoFile=file.absolutePath;return}
+  mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null
+  try{
+   val player=android.media.MediaPlayer();mediaPlayer=player
+   player.setDataSource(file.absolutePath)
+   player.setOnPreparedListener{if(mediaPlayer===it)it.start()}
+   player.setOnCompletionListener{if(mediaPlayer===it){it.release();mediaPlayer=null}}
+   player.setOnErrorListener{p,_,_->if(mediaPlayer===p){p.release();mediaPlayer=null};true}
+   player.prepareAsync()
+  }catch(e:Exception){mediaPlayer?.release();mediaPlayer=null}
  }
  private fun playCue(name:String) {
   mediaPlayer?.release();mediaPlayer=null
@@ -267,7 +281,7 @@ class MainActivity : ComponentActivity() {
          Text("Choose your house")
         }
         items(WizardHouse.entries){house->
-         OutlinedCard(onClick={wizard=wizard.copy(house=house)},modifier=Modifier.fillMaxWidth()){
+         OutlinedCard(onClick={wizard=wizard.copy(house=house);MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}},modifier=Modifier.fillMaxWidth()){
           Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
            Box(Modifier.size(24.dp).background(Color(android.graphics.Color.parseColor("#"+house.color)),CircleShape))
            Text(house.name.lowercase().replaceFirstChar{it.uppercase()},Modifier.padding(start=12.dp))
@@ -306,11 +320,11 @@ class MainActivity : ComponentActivity() {
        Text("Turn ${duelState.turn} • ${duelState.outcome}")
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(listOf("Incendio","Wingardium Leviosa","Protego")) { name ->
-         Button(onClick={duelState=duel.cast(name)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()) { Text(name) }
+         Button(onClick={duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()) { Text(name) }
         }
        }
-       OutlinedButton(onClick={duelState=duel.cast(null)},enabled=duelState.outcome==DuelOutcome.ACTIVE) { Text("Miss cast") }
-       Button(onClick={duel.reset();duelState=duel.state}) { Text("New duel") }
+       OutlinedButton(onClick={duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE) { Text("Miss cast") }
+       Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)}) { Text("New duel") }
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text("61 documented spells • 5 reconstructed effects")
@@ -361,7 +375,7 @@ class MainActivity : ComponentActivity() {
             },{}, {})
             simulator.connect(); simulator.cast(entry.name); simulator.disconnect()
            }) { Text("Simulate successful cast") }
-           OutlinedButton(onClick={stats=training.record(entry.name,null,PracticeSource.SIMULATED)}) { Text("Simulate missed cast") }
+           OutlinedButton(onClick={stats=training.record(entry.name,null,PracticeSource.SIMULATED);playEvent(MagicEvent.MISHAP)}) { Text("Simulate missed cast") }
           }
          } }
         }
