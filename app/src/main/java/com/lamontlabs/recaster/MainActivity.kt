@@ -136,12 +136,10 @@ class MainActivity : ComponentActivity() {
  private val activeCalibrationCheckpoint by lazy { ActiveCalibrationCheckpoint(getSharedPreferences("calibration_active", MODE_PRIVATE)) }
  private var interruptedCalibration by mutableStateOf(false)
  private var activeCheckpointBlocked by mutableStateOf(false)
- private var activeCheckpointBlocked by mutableStateOf(false)
  private fun resumeInterruptedCalibration(){
   val session=guidedCalibration ?: return
-  if(!interruptedCalibration || calibrationSavePending || session.state!=CalibrationSessionState.ACTIVE) return
+  if(!interruptedCalibration || activeCheckpointBlocked || calibrationSavePending || session.state!=CalibrationSessionState.ACTIVE) return
   if(!activeCalibrationCheckpoint.save(session)){calibrationHistoryStatus="Checkpoint save failed; retry resume";return}
-  if(!activeCalibrationCheckpoint.save(session)){calibrationHistoryStatus="Checkpoint save failed; resume blocked";return}
   physicalPractice.arm(session.target);practiceTarget=session.target
   capturedTrace=emptyList();capturedTarget=null
   interruptedCalibration=false;progressRevision++
@@ -164,7 +162,10 @@ class MainActivity : ComponentActivity() {
   }.getOrElse{"Calibration export failed: "+(it.message?:"unknown error")}
   else calibrationExportStatus="Calibration export cancelled"
  }
- private fun cancelCalibrationPractice(){
+ private fun cancelCalibrationPractice(explicitDiscard:Boolean=false){
+  if(!explicitDiscard && (activeCheckpointBlocked || interruptedCalibration || calibrationSavePending)){
+   physicalPractice.cancel();practiceTarget=null;progressRevision++;return
+  }
   guidedCalibration?.cancel()
   interruptedCalibration=false
   activeCheckpointBlocked=!activeCalibrationCheckpoint.clear()
@@ -517,7 +518,9 @@ class MainActivity : ComponentActivity() {
   if(calibrationSavePending) retryCalibrationSave()
   if(!calibrationSavePending){
    val restored=activeCalibrationCheckpoint.restore()
-   if(restored!=null && calibrationHistory.read().any{it.id==restored.id}){
+   if(restored!=null && calibrationHistory.integrityStatus()!="valid"){
+    activeCheckpointBlocked=true
+   }else if(restored!=null && calibrationHistory.read().any{it.id==restored.id}){
     activeCheckpointBlocked=!activeCalibrationCheckpoint.clear()
    }else{
     guidedCalibration=restored
@@ -910,12 +913,12 @@ class MainActivity : ComponentActivity() {
        Text(practiceStatus)
        if(activeCheckpointBlocked){
         Text("Active checkpoint blocked")
-        TextButton(onClick={cancelCalibrationPractice()}){Text("Discard blocked checkpoint")}
+        TextButton(onClick={cancelCalibrationPractice(true)}){Text("Discard blocked checkpoint")}
        }
        if(interruptedCalibration){
         Text("Interrupted calibration: "+(guidedCalibration?.target?:""))
         TextButton(enabled=wandReady,onClick={resumeInterruptedCalibration()}){Text("Resume calibration")}
-        TextButton(onClick={cancelCalibrationPractice()}){Text("Discard interrupted calibration")}
+        TextButton(onClick={cancelCalibrationPractice(true)}){Text("Discard interrupted calibration")}
        }
        if(calibrationHistoryStatus.isNotEmpty()) Text(calibrationHistoryStatus)
        if(calibrationSavePending){
