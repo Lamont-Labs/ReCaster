@@ -131,6 +131,15 @@ class MainActivity : ComponentActivity() {
  private var guidedCalibration by mutableStateOf<CalibrationSession?>(null)
  private val calibrationHistory by lazy { CalibrationHistory(getSharedPreferences("calibration_history", MODE_PRIVATE)) }
  private var calibrationHistoryStatus by mutableStateOf("")
+ private var calibrationExportStatus by mutableStateOf("")
+ private val calibrationExporter=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
+  if(uri!=null) calibrationExportStatus=runCatching{
+   val report=CalibrationEvidence.encode(calibrationHistory.read(),System.currentTimeMillis())
+   contentResolver.openOutputStream(uri,"wt")?.use{it.write(report.toByteArray(Charsets.UTF_8))}?:error("Export unavailable")
+   "Calibration evidence exported"
+  }.getOrElse{"Calibration export failed"}
+  else calibrationExportStatus="Calibration export cancelled"
+ }
  private fun cancelCalibrationPractice(){
   guidedCalibration?.cancel()
   physicalPractice.cancel();practiceTarget=null;progressRevision++
@@ -848,6 +857,8 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text(practiceStatus)
+       OutlinedButton(onClick={calibrationExporter.launch("recaster-calibration.json")}){Text("Export calibration evidence")}
+       if(calibrationExportStatus.isNotEmpty()) Text(calibrationExportStatus)
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
        Text("61 documented spells • 5 reconstructed effects")
        OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("audio/*","video/*"))}){Text("Import media pack files")}
