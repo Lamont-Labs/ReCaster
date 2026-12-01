@@ -18,13 +18,16 @@ class LocalMediaStore(private val context:Context){
  fun import(name:String,kind:SpellMediaKind,uri:Uri):File{
   val resolver=context.contentResolver
   require(resolver.getType(uri)?.startsWith(kind.mimePrefix)==true)
+  return importStream(name,kind){resolver.openInputStream(uri)}
+ }
+ fun importStream(name:String,kind:SpellMediaKind,open:()->java.io.InputStream?):File{
   require(files(name,kind).size < if(kind==SpellMediaKind.AUDIO) 8 else 2)
   val dir=directory(name,kind).apply{mkdirs()}
   val temp=File.createTempFile("import-", ".tmp",dir)
   try{
    val existing=root.walkTopDown().filter{it.isFile&&it!=temp}.sumOf{it.length()}
    var total=0L
-   resolver.openInputStream(uri)?.use{input->temp.outputStream().use{output->
+   open()?.use{input->temp.outputStream().use{output->
     val buffer=ByteArray(8192)
     while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=kind.maxBytes&&existing+total<=512L*1024*1024);output.write(buffer,0,n)}
    }}?:error("Media unavailable")
@@ -40,13 +43,17 @@ class LocalMediaStore(private val context:Context){
  fun importPatronus(filename:String,uri:Uri){
   val name=requireNotNull(PatronusMedia.guardian(filename))
   require(context.contentResolver.getType(uri)?.startsWith("video/")==true)
+  importPatronusStream(filename){context.contentResolver.openInputStream(uri)}
+ }
+ fun importPatronusStream(filename:String,open:()->java.io.InputStream?){
+  val name=requireNotNull(PatronusMedia.guardian(filename))
   val target=File(guardians,name+".mp4")
   require(!target.exists()&&patronusNames().size<100)
   val temp=File.createTempFile("import-",".tmp",guardians)
   try{
    val existing=root.walkTopDown().filter{it.isFile&&it!=temp}.sumOf{it.length()}
    var total=0L
-   context.contentResolver.openInputStream(uri)?.use{input->temp.outputStream().use{output->
+   open()?.use{input->temp.outputStream().use{output->
     val buffer=ByteArray(8192)
     while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=SpellMediaKind.VIDEO.maxBytes&&existing+total<=512L*1024*1024);output.write(buffer,0,n)}
    }}?:error("Media unavailable")
@@ -58,6 +65,10 @@ class LocalMediaStore(private val context:Context){
  fun importEvent(filename:String,uri:Uri){
   val event=requireNotNull(EventMedia.match(filename))
   require(context.contentResolver.getType(uri)?.startsWith(event.kind.mimePrefix)==true)
+  importEventStream(filename){context.contentResolver.openInputStream(uri)}
+ }
+ fun importEventStream(filename:String,open:()->java.io.InputStream?){
+  val event=requireNotNull(EventMedia.match(filename))
   val dir=eventDir(event)
   val target=File(dir,filename.lowercase(java.util.Locale.ROOT).substringBeforeLast('.')+"."+event.kind.extension)
   require(!target.exists()&&(dir.listFiles()?.size?:0)<32)
@@ -65,7 +76,7 @@ class LocalMediaStore(private val context:Context){
   try{
    val existing=root.walkTopDown().filter{it.isFile&&it!=temp}.sumOf{it.length()}
    var total=0L
-   context.contentResolver.openInputStream(uri)?.use{input->temp.outputStream().use{output->
+   open()?.use{input->temp.outputStream().use{output->
     val buffer=ByteArray(8192)
     while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=event.kind.maxBytes&&existing+total<=512L*1024*1024);output.write(buffer,0,n)}
    }}?:error("Media unavailable")
