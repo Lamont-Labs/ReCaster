@@ -162,7 +162,8 @@ class MainActivity : ComponentActivity() {
    wandReady=true
    if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))playEvent(MagicEvent.WAND_AWAKE)
   }
-  if(value.startsWith("Disconnected")||value.startsWith("BLE write")||value=="BLE command rejected"){
+  if(value.startsWith("Motion interrupted"))resetMotion()
+  if(value.startsWith("Disconnected")||value.startsWith("BLE write")||value=="BLE command rejected"||value.startsWith("Connection failed")||value=="Connection unavailable"||value=="Connection rejected"){
    wandReady=false;primaryMotion=false;battery=null;resetMotion()
   }
  }
@@ -396,7 +397,7 @@ class MainActivity : ComponentActivity() {
    if(index<0) devices.add(device) else devices[index]=device
   },{ wandStatus(it) },{ battery=it },{playerWands.route(WandPlayer.ONE,it)})
   boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
-  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it.startsWith("Disconnected")){if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null;playerWands.remove(WandPlayer.TWO)}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
+  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it.startsWith("Motion interrupted")){resetSecond();if(localPhysical){localDuel=null;localPhysical=false}};if(it.startsWith("Disconnected")||it.startsWith("Connection failed")||it=="Connection unavailable"||it=="Connection rejected"){if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null;playerWands.remove(WandPlayer.TWO)}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
     Surface(Modifier.fillMaxSize()) {
