@@ -937,10 +937,17 @@ class MainActivity : ComponentActivity() {
          var expanded by remember { mutableStateOf(false) }
          Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
           Text(entry.name,style=MaterialTheme.typography.titleLarge)
-          Text(entry.description)
+          val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
+          Text(originalInfo["description"]?:entry.description)
           TextButton(onClick={expanded=!expanded}) { Text(if(expanded) "Hide details" else "View details") }
           if(expanded) {
-           Text("Category: ${entry.category} • Reference level: ${entry.referenceLevel}")
+           Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
+           originalInfo["incantation_name"]?.let{Text(it)}
+           originalInfo["pronunciation"]?.let{Text("Pronunciation: "+it)}
+           originalInfo["difficulty"]?.let{Text("Difficulty: "+it)}
+           originalInfo["notable_uses"]?.let{Text(it)}
+           originalInfo["spell_active"]?.let{Text("Manifest availability: "+if(it=="true")"Active" else "Inactive")}
+           originalInfo["compatible_devices"]?.takeIf{it!="[]"}?.let{Text("Documented devices: "+it)}
            Text(if(entry.gestureReferenceAvailable) "Gesture reference located upstream" else "Gesture reference not located")
            Text(if(entry.effects.isEmpty()) "Effect not reconstructed" else "Effect steps: ${entry.effects.size}")
            Text(if(entry.name in importedNames) "Local reference imported • physical accuracy unverified" else "No local gesture reference")
