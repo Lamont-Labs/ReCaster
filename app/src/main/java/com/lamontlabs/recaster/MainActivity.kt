@@ -545,6 +545,7 @@ class MainActivity : ComponentActivity() {
          Text(recognitionDetail)
          recognitionReport?.let{report->
           Text("Motion decision: "+report.decision.name.replace('_',' '))
+          Text("Recognition computation: "+String.format(java.util.Locale.US,"%.2f",report.elapsedNanos/1000000.0)+" ms • "+report.candidates.size+" references")
           report.candidates.take(3).forEach{candidate->Text(candidate.name+" • distance "+String.format(java.util.Locale.US,"%.3f",candidate.distance)+" • correction "+candidate.rotationDegrees+"°")}
           Text("Lower distance is better; these scores are not probabilities.")
          }
