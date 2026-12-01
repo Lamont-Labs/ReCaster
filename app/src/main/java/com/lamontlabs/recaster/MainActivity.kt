@@ -784,6 +784,7 @@ class MainActivity : ComponentActivity() {
         item{
          OutlinedTextField(value=wizard.patronus,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(patronus=v)},label={Text("Patronus preference")},singleLine=true)
          Text("Imported guardians: "+mediaStore.patronusNames().size)
+         Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wizard.patronus.isBlank()||PatronusMedia.key(wizard.patronus)=="random",onClick={wizard=wizard.copy(patronus="Random")});Text("Random")}
          mediaStore.patronusNames().forEach{guardian->
           Row(verticalAlignment=Alignment.CenterVertically){
            RadioButton(selected=PatronusMedia.key(wizard.patronus)==PatronusMedia.key(guardian),onClick={wizard=wizard.copy(patronus=guardian)})
@@ -1020,6 +1021,10 @@ class MainActivity : ComponentActivity() {
            }
            if(entry.name.equals("Expecto Patronum",true)){
             Text("Choose your Patronus")
+            Row(verticalAlignment=Alignment.CenterVertically){
+             RadioButton(selected=wizard.patronus.isBlank()||PatronusMedia.key(wizard.patronus)=="random",onClick={val updated=wizard.copy(patronus="Random");if(wizardStore.save(updated)){wizard=updated;wizardStatus="Profile saved"}else wizardStatus="Save failed"})
+             Text("Random")
+            }
             mediaStore.patronusNames().forEach{guardian->
              Row(verticalAlignment=Alignment.CenterVertically){
               RadioButton(selected=PatronusMedia.key(wizard.patronus)==PatronusMedia.key(guardian),onClick={
