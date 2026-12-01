@@ -52,8 +52,40 @@ class MainActivity : ComponentActivity() {
  private var missingPackets by mutableStateOf(0L)
  private var lastSequence:Int?=null
  private var lastSpell by mutableStateOf("None")
- private val gesture=GestureEngine(emptyList()){match->lastSpell=match.name}
- private fun resetMotion(){motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;gesture.reset()}
+ private lateinit var references:LocalReferenceStore
+ private lateinit var gesture:CastingSession
+ private val handler=android.os.Handler(android.os.Looper.getMainLooper())
+ private val flushCast=Runnable{gesture.flush()}
+ private var importedNames by mutableStateOf(setOf<String>())
+ private var importStatus by mutableStateOf("")
+ private var importTarget:String?=null
+ private fun reloadReferences(){
+  handler.removeCallbacks(flushCast)
+  if(::gesture.isInitialized)gesture.reset()
+  val records=references.records()
+  importedNames=records.map{it.name}.toSet()
+  gesture=CastingSession(DirectionalMatcher(GestureLibrary.load(records.associate{it.name to it.path}))){match->
+   lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
+   playCue(match.name)
+  }
+ }
+ private val referencePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  val target=importTarget
+  importTarget=null
+  if(uri!=null&&target!=null){
+   try{
+    val bytes=contentResolver.openInputStream(uri)?.use{input->
+     val output=java.io.ByteArrayOutputStream()
+     val buffer=ByteArray(4096)
+     while(true){val n=input.read(buffer);if(n<0)break;require(output.size()+n<=131072);output.write(buffer,0,n)}
+     output.toByteArray()
+    }?:error("Cannot read file")
+    references.importSvg(target,bytes.toString(Charsets.UTF_8),"User-selected local SVG")
+    reloadReferences();importStatus="Imported "+target
+   }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
+  }
+ }
+ private fun resetMotion(){motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
   if(event is WandEvent.Motion){
    val previous=lastSequence
@@ -67,6 +99,7 @@ class MainActivity : ComponentActivity() {
    motionSamples+=event.samples.size.toLong()
   }
   gesture.accept(event)
+  if(event is WandEvent.Touch){handler.removeCallbacks(flushCast);if(event.mask!=15)handler.postDelayed(flushCast,350)}
  }
  private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
   if(transport.hasPermissions()) transport.startScan() else status="Bluetooth permissions denied"
@@ -74,6 +107,8 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   training=Training(LocalProgressStore(this))
+  references=LocalReferenceStore(this)
+  reloadReferences()
   transport=AndroidBleTransport(this,{ device ->
    val index=devices.indexOfFirst { it.address==device.address }
    if(index<0) devices.add(device) else devices[index]=device
@@ -133,6 +168,8 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text("61 documented spells • 5 reconstructed effects")
+       Text("Local gesture references: ${importedNames.size}/61")
+       if(importStatus.isNotEmpty())Text(importStatus)
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(SpellCatalog.entries,key={it.name}) { entry ->
          var expanded by remember { mutableStateOf(false) }
@@ -144,7 +181,9 @@ class MainActivity : ComponentActivity() {
            Text("Category: ${entry.category} • Reference level: ${entry.referenceLevel}")
            Text(if(entry.gestureReferenceAvailable) "Gesture reference located upstream" else "Gesture reference not located")
            Text(if(entry.effects.isEmpty()) "Effect not reconstructed" else "Effect steps: ${entry.effects.size}")
-           Text("Original gesture not yet verified")
+           Text(if(entry.name in importedNames) "Local reference imported • physical accuracy unverified" else "No local gesture reference")
+           OutlinedButton(onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
+           if(entry.name in importedNames)TextButton(onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
            Text("Hardware playback not yet enabled")
            var preview by remember { mutableStateOf(0) }
            var glowing by remember { mutableStateOf(false) }
@@ -185,7 +224,7 @@ class MainActivity : ComponentActivity() {
       Text("Last recognized spell: $lastSpell")
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
        OutlinedButton(onClick={if(transport.startMotion()){resetMotion();status="Motion start queued"}else status="Motion start unavailable"}){Text("Start motion")}
-       OutlinedButton(onClick={if(transport.stopMotion())status="Motion stop queued" else status="Motion stop unavailable"}){Text("Stop motion")}
+       OutlinedButton(onClick={if(transport.stopMotion()){resetMotion();status="Motion stop queued"} else status="Motion stop unavailable"}){Text("Stop motion")}
       }
       Text("Nearby Magic Caster devices",style=MaterialTheme.typography.titleMedium)
       if(devices.isEmpty()) Text("No matching devices discovered.")
@@ -194,7 +233,7 @@ class MainActivity : ComponentActivity() {
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
          Text(device.name,style=MaterialTheme.typography.titleMedium)
          Text("${device.kind} • ${device.rssi} dBm")
-         Button(onClick={battery=null;transport.connect(device)}) { Text("Connect") }
+         Button(onClick={battery=null;resetMotion();transport.connect(device)}) { Text("Connect") }
         } }
        }
       }
@@ -205,5 +244,5 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onDestroy() { audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); super.onDestroy() }
+ override fun onDestroy() { handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); super.onDestroy() }
 }
