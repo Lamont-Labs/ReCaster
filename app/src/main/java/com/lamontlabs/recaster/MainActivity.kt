@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
  private var guidedCalibration by mutableStateOf<CalibrationSession?>(null)
  private val calibrationHistory by lazy { CalibrationHistory(getSharedPreferences("calibration_history", MODE_PRIVATE)) }
  private var calibrationHistoryStatus by mutableStateOf("")
- private val calibrationSaveRecovery=CalibrationSaveRecovery{session,time->calibrationHistory.append(session,time)}
+ private val calibrationSaveRecovery by lazy { CalibrationCheckpoint(getSharedPreferences("calibration_checkpoint", MODE_PRIVATE), calibrationHistory) }
  private var calibrationSavePending by mutableStateOf(false)
  private fun retryCalibrationSave(){
   val saved=calibrationSaveRecovery.retry()
@@ -489,6 +489,8 @@ class MainActivity : ComponentActivity() {
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  calibrationSavePending=calibrationSaveRecovery.hasPending
+  if(calibrationSavePending) retryCalibrationSave()
   settings=LocalSettings(this);autoVideo=settings.autoVideo
   secureLighting=SecureLightingStore(this)
   runCatching{secureLighting.load()}.onSuccess{saved->if(saved!=null){gatewayEndpoint=saved.endpoint;gatewayEntity=saved.entity;gatewayToken=saved.token;savedLightingStatus="Encrypted configuration loaded; verification required"}}.onFailure{savedLightingStatus="Saved configuration unavailable; clear and re-enter credentials"}
