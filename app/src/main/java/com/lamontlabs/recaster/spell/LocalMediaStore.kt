@@ -8,6 +8,9 @@ enum class SpellMediaKind(val mimePrefix:String,val maxBytes:Long,val extension:
  AUDIO("audio/",16L*1024*1024,"audio"), VIDEO("video/",64L*1024*1024,"video")
 }
 class LocalMediaStore(private val context:Context){
+ companion object { const val MEDIA_QUOTA=768L*1024*1024 }
+ fun usedBytes():Long=root.walkTopDown().filter{it.isFile}.sumOf{it.length()}
+ fun availableBytes():Long=minOf((MEDIA_QUOTA-usedBytes()).coerceAtLeast(0),root.usableSpace)
  private val root=File(context.filesDir,"spell_media_v1").apply{mkdirs()}
  private fun directory(name:String,kind:SpellMediaKind):File{
   val canonical=requireNotNull(SpellCatalog.find(name)).name
@@ -29,7 +32,7 @@ class LocalMediaStore(private val context:Context){
    var total=0L
    open()?.use{input->temp.outputStream().use{output->
     val buffer=ByteArray(8192)
-    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=kind.maxBytes&&existing+total<=512L*1024*1024);output.write(buffer,0,n)}
+    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=kind.maxBytes&&existing+total<=MEDIA_QUOTA);output.write(buffer,0,n)}
    }}?:error("Media unavailable")
    require(total>0)
    val target=File(dir,UUID.randomUUID().toString()+"."+kind.extension)
@@ -55,7 +58,7 @@ class LocalMediaStore(private val context:Context){
    var total=0L
    open()?.use{input->temp.outputStream().use{output->
     val buffer=ByteArray(8192)
-    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=SpellMediaKind.VIDEO.maxBytes&&existing+total<=512L*1024*1024);output.write(buffer,0,n)}
+    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=SpellMediaKind.VIDEO.maxBytes&&existing+total<=MEDIA_QUOTA);output.write(buffer,0,n)}
    }}?:error("Media unavailable")
    require(total>0);check(temp.renameTo(target))
   }finally{temp.delete()}
@@ -78,7 +81,7 @@ class LocalMediaStore(private val context:Context){
    var total=0L
    open()?.use{input->temp.outputStream().use{output->
     val buffer=ByteArray(8192)
-    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=event.kind.maxBytes&&existing+total<=512L*1024*1024);output.write(buffer,0,n)}
+    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=event.kind.maxBytes&&existing+total<=MEDIA_QUOTA);output.write(buffer,0,n)}
    }}?:error("Media unavailable")
    require(total>0);check(temp.renameTo(target))
   }finally{temp.delete()}
