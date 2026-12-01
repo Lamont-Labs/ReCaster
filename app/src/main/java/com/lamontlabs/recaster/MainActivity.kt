@@ -415,7 +415,12 @@ class MainActivity : ComponentActivity() {
  private fun playHardware(name:String,target:AndroidBleTransport=transport){
   val steps=macroStore.effect(name,DeviceKind.WAND,wizard.variables())?:SpellCatalog.find(name)?.effects.orEmpty()
   effectStatus=if(steps.isEmpty()) "No reconstructed effect" else if(target.playEffect(steps)) "Lighting commands queued: "+name else "Wand unavailable or queue busy"
-  if(boxEffects){val box=macroStore.effect(name,DeviceKind.BOX,wizard.variables())?:BoxEffects.fromWand(steps);effectStatus+=" • Box: "+(if(box.isNotEmpty()&&boxTransport.playEffect(box))"queued" else "unavailable")}
+  if(boxEffects)effectStatus+=" • Box: "+playBoxEffect(name)
+ }
+ private fun playBoxEffect(name:String):String{
+  val variables=wizard.variables()
+  val box=macroStore.effect(name,DeviceKind.BOX,variables)?:BoxEffects.fromWand(macroStore.effect(name,DeviceKind.WAND,variables)?:SpellCatalog.find(name)?.effects.orEmpty())
+  return if(BoxEffects.supports(box)&&boxTransport.playEffect(box))"queued" else "unavailable"
  }
  private var importedNames by mutableStateOf(setOf<String>())
  private var importStatus by mutableStateOf("")
@@ -433,6 +438,7 @@ class MainActivity : ComponentActivity() {
    playCue(match.name)
    playSpellPayoff(match.name)
    if(hardwareEffects&&!match.firmware)playHardware(match.name,secondTransport)
+   else if(boxEffects)effectStatus="Box: "+playBoxEffect(match.name)
    val newlyMastered=training.creditRecognized(match);progressRevision++
    if(newlyMastered)queueCelebration()
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.TWO,match.name)
@@ -447,6 +453,7 @@ class MainActivity : ComponentActivity() {
    if(gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))LightingRules.defaults(true).action(match.name)?.let{gatewayRequest(it)}
    playSpellPayoff(match.name)
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
+   else if(boxEffects)effectStatus="Box: "+playBoxEffect(match.name)
    if(quickPhysical)quickCast(match.name)
    if(challengePhysical)submitChallenge(match.name)
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.ONE,match.name)
