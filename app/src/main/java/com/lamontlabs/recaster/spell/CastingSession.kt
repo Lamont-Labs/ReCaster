@@ -3,6 +3,7 @@ import com.lamontlabs.recaster.ble.*
 
 class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:(SpellMatch)->Unit){
  var onUnrecognized:()->Unit={}
+ var onLiveTrace:(List<ReferencePoint>)->Unit={}
  var onTrace:(List<ReferencePoint>)->Unit={}
  var onInvalidCapture:()->Unit={}
  private var validUnmatched=false
@@ -22,7 +23,7 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
   if(result!=null&&!resolved){resolved=true;onMatch(SpellMatch(result.name,(1-result.distance).coerceIn(0.0,1.0),false))}
   else if(miss&&!resolved){resolved=true;onUnrecognized()}
  }
- fun reset(){projector.cancel();idle.clear();held=false;capturing=false;sequence=null;firmwareSeen=false;resolved=false;touchCycle=false;pending=null;validUnmatched=false}
+ fun reset(){onLiveTrace(emptyList());projector.cancel();idle.clear();held=false;capturing=false;sequence=null;firmwareSeen=false;resolved=false;touchCycle=false;pending=null;validUnmatched=false}
  fun accept(event:WandEvent){
   when(event){
    is WandEvent.Touch->{
@@ -30,7 +31,7 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
     if(next&&!held){
      flush();firmwareSeen=false;resolved=false;touchCycle=true
      capturing=projector.calibrate(idle.toList())&&projector.begin()
-     idle.clear()
+     idle.clear();onLiveTrace(emptyList())
     }
     if(!next&&held){
      if(capturing&&!firmwareSeen){val trace=projector.finish();if(trace!=null)onTrace(trace.toList()) else onInvalidCapture();pending=trace?.let(matcher::match);validUnmatched=trace!=null&&pending==null}else {projector.cancel();if(!firmwareSeen)onInvalidCapture()}
@@ -44,7 +45,7 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
      projector.cancel();capturing=false;idle.clear()
     }
     sequence=event.sequence
-    if(held){if(capturing)event.samples.forEach(projector::accept)}
+    if(held){if(capturing){event.samples.forEach(projector::accept);onLiveTrace(projector.snapshot())}else onLiveTrace(emptyList())}
     else event.samples.forEach{if(idle.size==100)idle.removeFirst();idle.addLast(it)}
    }
    is WandEvent.Spell->{
