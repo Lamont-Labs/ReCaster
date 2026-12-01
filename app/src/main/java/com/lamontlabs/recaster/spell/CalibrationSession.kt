@@ -10,6 +10,14 @@ class CalibrationSession private constructor(val target: String, val goal: Int) 
     val summary: PhysicalCalibrationSummary
         get() = PhysicalCalibrationSummary(attempts, successes)
     val remaining: Int get() = goal - attempts
+    val recommendation: String
+        get() = when {
+            state == CalibrationSessionState.CANCELLED -> "Session cancelled; partial results only."
+            state == CalibrationSessionState.ACTIVE -> "Complete the remaining scored attempts."
+            successes == 0 -> "Review the reference and captured traces before repeating calibration."
+            successes < attempts -> "Review missed casts and repeat calibration with consistent technique."
+            else -> "Repeat at varied casting speeds to assess consistency."
+        }
 
     /** Call only for a scored physical attempt associated with this session's target. */
     fun record(result: PhysicalPracticeResult): Boolean {
