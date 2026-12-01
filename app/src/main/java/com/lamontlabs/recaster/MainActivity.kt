@@ -163,7 +163,7 @@ class MainActivity : ComponentActivity() {
   else calibrationExportStatus="Calibration export cancelled"
  }
  private fun cancelCalibrationPractice(explicitDiscard:Boolean=false){
-  if(!explicitDiscard && (activeCheckpointBlocked || interruptedCalibration || calibrationSavePending)){
+  if(!CalibrationLifecyclePolicy.mayDiscard(explicitDiscard,activeCheckpointBlocked,interruptedCalibration,calibrationSavePending)){
    physicalPractice.cancel();practiceTarget=null;progressRevision++;return
   }
   guidedCalibration?.cancel()
@@ -518,14 +518,12 @@ class MainActivity : ComponentActivity() {
   if(calibrationSavePending) retryCalibrationSave()
   if(!calibrationSavePending){
    val restored=activeCalibrationCheckpoint.restore()
-   if(restored!=null && calibrationHistory.integrityStatus()!="valid"){
-    activeCheckpointBlocked=true
-   }else if(restored!=null && calibrationHistory.read().any{it.id==restored.id}){
-    activeCheckpointBlocked=!activeCalibrationCheckpoint.clear()
-   }else{
-    guidedCalibration=restored
-    interruptedCalibration=restored!=null
-    activeCheckpointBlocked=restored==null&&activeCalibrationCheckpoint.exists
+   when(CalibrationLifecyclePolicy.recovery(activeCalibrationCheckpoint.exists,restored?.id,
+    calibrationHistory.integrityStatus()=="valid",calibrationHistory.read().map{it.id}.toSet(),calibrationSavePending)){
+    ActiveRecoveryDecision.NONE -> Unit
+    ActiveRecoveryDecision.BLOCK -> activeCheckpointBlocked=true
+    ActiveRecoveryDecision.CLEAR_STALE -> activeCheckpointBlocked=!activeCalibrationCheckpoint.clear()
+    ActiveRecoveryDecision.RESTORE -> {guidedCalibration=restored;interruptedCalibration=true}
    }
    if(activeCheckpointBlocked) calibrationHistoryStatus="Active checkpoint unavailable; explicit discard required"
   }
