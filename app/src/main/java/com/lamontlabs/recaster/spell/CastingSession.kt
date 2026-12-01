@@ -1,0 +1,52 @@
+package com.lamontlabs.recaster.spell
+import com.lamontlabs.recaster.ble.*
+
+class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:(SpellMatch)->Unit){
+ private val projector=MotionProjector()
+ private val idle=ArrayDeque<Sample>()
+ private var held=false
+ private var capturing=false
+ private var sequence:Int?=null
+ private var firmwareSeen=false
+ private var pending:DirectionalResult?=null
+ // Call flush after the firmware notification grace period, or before the next cast.
+ fun flush(){
+  val result=pending;pending=null
+  if(result!=null&&!firmwareSeen)onMatch(SpellMatch(result.name,(1-result.distance).coerceIn(0.0,1.0),false))
+ }
+ fun reset(){projector.cancel();idle.clear();held=false;capturing=false;sequence=null;firmwareSeen=false;pending=null}
+ fun accept(event:WandEvent){
+  when(event){
+   is WandEvent.Touch->{
+    val next=event.mask==15
+    if(next&&!held){
+     flush();firmwareSeen=false
+     capturing=projector.calibrate(idle.toList())&&projector.begin()
+     idle.clear()
+    }
+    if(!next&&held){
+     if(capturing&&!firmwareSeen)pending=projector.finish()?.let(matcher::match) else projector.cancel()
+     capturing=false;idle.clear()
+    }
+    held=next
+   }
+   is WandEvent.Motion->{
+    val previous=sequence
+    if(previous!=null&&event.sequence!=((previous+1) and 65535)){
+     projector.cancel();capturing=false;idle.clear()
+    }
+    sequence=event.sequence
+    if(held){if(capturing)event.samples.forEach(projector::accept)}
+    else event.samples.forEach{if(idle.size==100)idle.removeFirst();idle.addLast(it)}
+   }
+   is WandEvent.Spell->{
+    pending=null
+    if(!firmwareSeen||!held){
+     onMatch(SpellMatch(event.name,1.0,true))
+    }
+    firmwareSeen=true;projector.cancel();capturing=false
+   }
+   else->Unit
+  }
+ }
+}
