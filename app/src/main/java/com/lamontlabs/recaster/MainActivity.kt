@@ -412,8 +412,15 @@ class MainActivity : ComponentActivity() {
    EffectStep.Delay(180)+(0..3).map{EffectStep.Light(it,0,0,0,500)}
   target.playEffect(flash)
  }
+ private fun genericSuccessLighting():List<EffectStep>{
+  val sweep=(0..3).flatMap{listOf(EffectStep.Light(it,255,180,0,120),EffectStep.Delay(70))}
+  return sweep+(0..3).map{EffectStep.Light(it,255,180,0,100)}+EffectStep.Delay(150)+
+   (0..3).map{EffectStep.Light(it,255,255,255,150)}+EffectStep.Delay(200)+
+   (0..3).map{EffectStep.Light(it,0,0,0,600)}
+ }
  private fun playHardware(name:String,target:AndroidBleTransport=transport){
-  val steps=macroStore.effect(name,DeviceKind.WAND,wizard.variables())?:SpellCatalog.find(name)?.effects.orEmpty()
+  val steps=macroStore.effect(name,DeviceKind.WAND,wizard.variables())?.takeIf{it.isNotEmpty()}
+   ?:SpellCatalog.find(name)?.let{entry->entry.effects.ifEmpty{genericSuccessLighting()}}.orEmpty()
   effectStatus=if(steps.isEmpty()) "No reconstructed effect" else if(target.playEffect(steps)) "Lighting commands queued: "+name else "Wand unavailable or queue busy"
   if(boxEffects)effectStatus+=" • Box: "+playBoxEffect(name)
  }
