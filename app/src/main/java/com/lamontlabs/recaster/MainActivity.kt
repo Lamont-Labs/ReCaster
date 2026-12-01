@@ -56,6 +56,12 @@ class MainActivity : ComponentActivity() {
  private lateinit var gesture:CastingSession
  private val handler=android.os.Handler(android.os.Looper.getMainLooper())
  private val flushCast=Runnable{gesture.flush()}
+ private var hardwareEffects by mutableStateOf(false)
+ private var effectStatus by mutableStateOf("Hardware playback disabled")
+ private fun playHardware(name:String){
+  val steps=SpellCatalog.find(name)?.effects.orEmpty()
+  effectStatus=if(steps.isEmpty()) "No reconstructed effect" else if(transport.playEffect(steps)) "Lighting commands queued: "+name else "Wand unavailable or queue busy"
+ }
  private var importedNames by mutableStateOf(setOf<String>())
  private var importStatus by mutableStateOf("")
  private var importTarget:String?=null
@@ -67,6 +73,7 @@ class MainActivity : ComponentActivity() {
   gesture=CastingSession(DirectionalMatcher(GestureLibrary.load(records.associate{it.name to it.path}))){match->
    lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
    playCue(match.name)
+   if(hardwareEffects&&!match.firmware)playHardware(match.name)
   }
  }
  private val referencePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
@@ -184,7 +191,8 @@ class MainActivity : ComponentActivity() {
            Text(if(entry.name in importedNames) "Local reference imported • physical accuracy unverified" else "No local gesture reference")
            OutlinedButton(onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
            if(entry.name in importedNames)TextButton(onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
-           Text("Hardware playback not yet enabled")
+           Text("Reconstructed lighting • hardware unverified")
+           OutlinedButton(enabled=entry.effects.isNotEmpty()&&hardwareEffects,onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play on wand")}
            var preview by remember { mutableStateOf(0) }
            var glowing by remember { mutableStateOf(false) }
            val cue=SpellFeedback.cue(entry.name)
@@ -219,6 +227,12 @@ class MainActivity : ComponentActivity() {
        OutlinedButton(onClick={transport.stopScan()}) { Text("Stop") }
       }
       OutlinedButton(onClick={transport.disconnect();battery=null;status="Disconnected"},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
+      Row(verticalAlignment=Alignment.CenterVertically){
+       Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it})
+       Text("Enable experimental wand lighting")
+      }
+      Text(effectStatus)
+      OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
       Text("Motion diagnostics",style=MaterialTheme.typography.titleMedium)
       Text("Packets: $motionPackets • Samples: $motionSamples • Missing: $missingPackets")
       Text("Last recognized spell: $lastSpell")
