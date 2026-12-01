@@ -397,9 +397,24 @@ class MainActivity : ComponentActivity() {
  private var boxEffects by mutableStateOf(false)
  private var hardwareEffects by mutableStateOf(false)
  private var effectStatus by mutableStateOf("Hardware playback disabled")
- private fun playHardware(name:String){
+ private fun playSpellPayoff(name:String){
+   if(autoVideo){
+    val payoff=mediaStore.files(name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath
+    val patronus=if(name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?.absolutePath else null
+    closePayoff()
+    if(payoff!=null&&patronus!=null&&patronus!=payoff)pendingPayoffs.addLast(patronus)
+    showPayoff(payoff?:patronus)
+   }
+ }
+ private fun failedCastLight(target:AndroidBleTransport){
+  if(!hardwareEffects)return
+  val flash=(0..3).map{EffectStep.Light(it,64,0,0,100)}+
+   EffectStep.Delay(250)+(0..3).map{EffectStep.Light(it,0,0,0,150)}
+  target.playEffect(flash)
+ }
+ private fun playHardware(name:String,target:AndroidBleTransport=transport){
   val steps=macroStore.effect(name,DeviceKind.WAND,wizard.variables())?:SpellCatalog.find(name)?.effects.orEmpty()
-  effectStatus=if(steps.isEmpty()) "No reconstructed effect" else if(transport.playEffect(steps)) "Lighting commands queued: "+name else "Wand unavailable or queue busy"
+  effectStatus=if(steps.isEmpty()) "No reconstructed effect" else if(target.playEffect(steps)) "Lighting commands queued: "+name else "Wand unavailable or queue busy"
   if(boxEffects){val box=macroStore.effect(name,DeviceKind.BOX,wizard.variables())?:BoxEffects.fromWand(steps);effectStatus+=" • Box: "+(if(box.isNotEmpty()&&boxTransport.playEffect(box))"queued" else "unavailable")}
  }
  private var importedNames by mutableStateOf(setOf<String>())
@@ -415,11 +430,14 @@ class MainActivity : ComponentActivity() {
   secondGesture=CastingSession(DirectionalMatcher(library)){match->
    secondTransport.stopCastingGlow()
    secondSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
+   playCue(match.name)
+   playSpellPayoff(match.name)
+   if(hardwareEffects&&!match.firmware)playHardware(match.name,secondTransport)
    val newlyMastered=training.creditRecognized(match);progressRevision++
    if(newlyMastered)queueCelebration()
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.TWO,match.name)
   }
-  secondGesture.onUnrecognized={if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
+  secondGesture.onUnrecognized={secondTransport.stopCastingGlow();failedCastLight(secondTransport);playEvent(MagicEvent.MISHAP);if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
   gesture=CastingSession(DirectionalMatcher(library)){match->
    recognitionDetail=if(match.firmware)"Firmware recognition" else "Motion similarity: "+(match.similarity*100).toInt()+" / 100 (not probability)"
    lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
@@ -427,13 +445,7 @@ class MainActivity : ComponentActivity() {
    playCue(match.name)
    previewLighting(match.name)
    if(gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))LightingRules.defaults(true).action(match.name)?.let{gatewayRequest(it)}
-   if(autoVideo){
-    val payoff=mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath
-    val patronus=if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?.absolutePath else null
-    closePayoff()
-    if(payoff!=null&&patronus!=null&&patronus!=payoff)pendingPayoffs.addLast(patronus)
-    showPayoff(payoff?:patronus)
-   }
+   playSpellPayoff(match.name)
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    if(quickPhysical)quickCast(match.name)
    if(challengePhysical)submitChallenge(match.name)
@@ -447,11 +459,7 @@ class MainActivity : ComponentActivity() {
   gesture.onInvalidCapture={if(traceArmed){traceArmed=false;traceStatus="Invalid capture; arm again"};recognitionDetail="Insufficient or interrupted motion; no penalty"}
   gesture.onUnrecognized={
    recognitionDetail="Valid motion; no matching spell"
-   if(hardwareEffects&&wandReady){
-    val flash=(0..3).map{EffectStep.Light(it,64,0,0,100)}+
-     EffectStep.Delay(250)+(0..3).map{EffectStep.Light(it,0,0,0,150)}
-    transport.playEffect(flash)
-   }
+   if(wandReady)failedCastLight(transport)
    if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.ONE,null)
    if(quickPhysical)quickCast(null)
    if(challengePhysical)submitChallenge(null)
