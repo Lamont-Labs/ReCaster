@@ -524,15 +524,46 @@ class MainActivity : ComponentActivity() {
            Text(if(entry.name in importedNames) "Local reference imported • physical accuracy unverified" else "No local gesture reference")
            val trace=remember(entry.name,importedNames,importStatus){references.records().firstOrNull{it.name==entry.name}?.let{GestureNormalization.normalize(GestureReferenceParser.parse(it.name,it.path).points)}}
            if(trace!=null){
+            var demoSpeed by remember(entry.name){mutableStateOf(1f)}
+            var demoRun by remember(entry.name){mutableStateOf(0)}
+            var demoPlaying by remember(entry.name){mutableStateOf(false)}
+            val demoProgress=remember(entry.name){androidx.compose.animation.core.Animatable(0f)}
+            LaunchedEffect(trace,demoRun,demoPlaying,demoSpeed){
+             if(demoPlaying){
+              demoProgress.snapTo(0f)
+              demoProgress.animateTo(1f,androidx.compose.animation.core.tween(durationMillis=(2400/demoSpeed).toInt(),easing=androidx.compose.animation.core.LinearEasing))
+              demoPlaying=false
+             }
+            }
             androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(160.dp).background(Color(0xFF100D19))){
              val scale=minOf(size.width,size.height)*0.78f
              fun point(p:ReferencePoint)=androidx.compose.ui.geometry.Offset(size.width/2+p.x.toFloat()*scale,size.height/2+p.y.toFloat()*scale)
              trace.zipWithNext().forEach{(a,b)->drawLine(Color(0xFFE9C77B),point(a),point(b),strokeWidth=4.dp.toPx())}
              drawCircle(Color(0xFF72B8A4),radius=6.dp.toPx(),center=point(trace.first()))
              drawCircle(Color(0xFFD96577),radius=5.dp.toPx(),center=point(trace.last()))
+             if(demoPlaying){
+              val position=demoProgress.value*(trace.size-1)
+              val index=position.toInt().coerceIn(0,trace.size-2)
+              val fraction=(position-index).coerceIn(0f,1f)
+              val a=point(trace[index]);val b=point(trace[index+1])
+              val tip=a+(b-a)*fraction
+              for(i in 0 until index)drawLine(Color(0xFFFFF0B0),point(trace[i]),point(trace[i+1]),strokeWidth=5.dp.toPx())
+              drawLine(Color(0xFFFFF0B0),a,tip,strokeWidth=5.dp.toPx())
+              drawCircle(Color(0xFFE9C77B).copy(alpha=0.25f),radius=13.dp.toPx(),center=tip)
+              drawCircle(Color.White,radius=5.dp.toPx(),center=tip)
+             }
              if(capturedTarget==entry.name)capturedTrace.zipWithNext().forEach{(a,b)->drawLine(Color(0xFF83CFFF),point(a),point(b),strokeWidth=2.dp.toPx())}
             }
             Text("Green: start • Red: finish • Blue: last captured gesture")
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+             listOf(0.5f,1f,1.5f).forEach{speed->
+              FilterChip(selected=demoSpeed==speed,onClick={demoSpeed=speed},label={Text("${speed}x")})
+             }
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+             Button(onClick={demoRun++;demoPlaying=true}){Text(if(demoPlaying)"Replay" else "Demonstrate")}
+             if(demoPlaying)TextButton(onClick={demoPlaying=false}){Text("Stop")}
+            }
             if(capturedTarget==entry.name)Text(recognitionDetail)
            }
            OutlinedButton(enabled=!referenceBusy,onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
