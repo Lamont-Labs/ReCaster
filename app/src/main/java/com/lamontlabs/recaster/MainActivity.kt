@@ -97,17 +97,17 @@ class MainActivity : ComponentActivity() {
  private var secondPackets by mutableStateOf(0L)
  private var secondMotion by mutableStateOf(false)
  private var primaryMotion by mutableStateOf(false)
- private val secondTimeout=Runnable{if(::secondGesture.isInitialized)secondGesture.timeout()}
+ private val secondTimeout=Runnable{if(::secondTransport.isInitialized)secondTransport.stopCastingGlow();if(::secondGesture.isInitialized)secondGesture.timeout()}
  private var secondHeld=false
  private val secondFlush=Runnable{if(::secondGesture.isInitialized)secondGesture.flush()}
- private fun resetSecond(){handler.removeCallbacks(secondTimeout);secondHeld=false;handler.removeCallbacks(secondFlush);if(::secondGesture.isInitialized)secondGesture.reset();secondSequence.reset();secondPackets=0}
+ private fun resetSecond(){if(::secondTransport.isInitialized)secondTransport.stopCastingGlow();handler.removeCallbacks(secondTimeout);secondHeld=false;handler.removeCallbacks(secondFlush);if(::secondGesture.isInitialized)secondGesture.reset();secondSequence.reset();secondPackets=0}
  private fun receiveSecond(event:WandEvent){
   if(event is WandEvent.Motion){
    if(secondSequence.accept(event.sequence)==null)return
    secondPackets++
   }
   secondGesture.accept(event)
-  if(event is WandEvent.Touch){if(event.mask==15&&!secondHeld){secondTransport.interruptWelcome();secondHeld=true;handler.postDelayed(secondTimeout,8000)}else if(event.mask!=15){secondHeld=false;handler.removeCallbacks(secondTimeout)};handler.removeCallbacks(secondFlush);if(event.mask!=15)handler.postDelayed(secondFlush,350)}
+  if(event is WandEvent.Touch){if(event.mask==15&&!secondHeld){secondTransport.interruptWelcome();secondHeld=true;if(hardwareEffects&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))secondTransport.startCastingGlow();handler.postDelayed(secondTimeout,8000)}else if(event.mask!=15){secondHeld=false;secondTransport.stopCastingGlow();handler.removeCallbacks(secondTimeout)};handler.removeCallbacks(secondFlush);if(event.mask!=15)handler.postDelayed(secondFlush,350)}
  }
  private val playerWands=PlayerWands{player,event->
   if(player==WandPlayer.ONE)receiveEvent(event)
@@ -413,6 +413,7 @@ class MainActivity : ComponentActivity() {
   importedNames=records.map{it.name}.toSet()
   val library=GestureLibrary.load(records.associate{it.name to it.path})
   secondGesture=CastingSession(DirectionalMatcher(library)){match->
+   secondTransport.stopCastingGlow()
    secondSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
    val newlyMastered=training.creditRecognized(match);progressRevision++
    if(newlyMastered)queueCelebration()
@@ -1210,7 +1211,7 @@ class MainActivity : ComponentActivity() {
       }
       OutlinedButton(onClick={forgetConnection("primary");transport.disconnect();playerWands.remove(WandPlayer.ONE);applyWandColor(wandColor);wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
-       Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it;if(!it){transport.stopCastingGlow();transport.interruptWelcome();secondTransport.interruptWelcome()}})
+       Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it;if(!it){transport.stopCastingGlow();secondTransport.stopCastingGlow();transport.interruptWelcome();secondTransport.interruptWelcome()}})
        Text("Enable experimental wand lighting")
       }
       Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=boxEffects,onCheckedChange={boxEffects=it});Text("Include experimental box lighting")}
