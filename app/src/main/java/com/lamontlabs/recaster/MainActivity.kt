@@ -164,6 +164,9 @@ class MainActivity : ComponentActivity() {
  private var missingPackets by mutableStateOf(0L)
  private var lastSequence:Int?=null
  private var lastSpell by mutableStateOf("None")
+ private var capturedTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
+ private var capturedTarget by mutableStateOf<String?>(null)
+ private var recognitionDetail by mutableStateOf("Awaiting cast")
  private lateinit var references:LocalReferenceStore
  private lateinit var gesture:CastingSession
  private val handler=android.os.Handler(android.os.Looper.getMainLooper())
@@ -201,6 +204,7 @@ class MainActivity : ComponentActivity() {
   val records=references.records()
   importedNames=records.map{it.name}.toSet()
   gesture=CastingSession(DirectionalMatcher(GestureLibrary.load(records.associate{it.name to it.path}))){match->
+   recognitionDetail=if(match.firmware)"Firmware recognition" else "Motion similarity: "+(match.similarity*100).toInt()+" / 100 (not probability)"
    lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
    stopMovement()
    playCue(match.name)
@@ -208,7 +212,13 @@ class MainActivity : ComponentActivity() {
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    finishPractice(match)
   }
-  gesture.onUnrecognized={practiceStatus="Valid motion captured; no matching spell";finishPractice(null)}
+  gesture.onTrace={points->capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
+  gesture.onInvalidCapture={recognitionDetail="Insufficient or interrupted motion; no penalty"}
+  gesture.onUnrecognized={
+   recognitionDetail="Valid motion; no matching spell"
+   if(practiceTarget!=null&&practiceTarget in importedNames)finishPractice(null)
+   else practiceStatus="No target reference available; attempt not scored"
+  }
  }
  private val referencePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
   val target=importTarget
@@ -403,8 +413,10 @@ class MainActivity : ComponentActivity() {
              trace.zipWithNext().forEach{(a,b)->drawLine(Color(0xFFE9C77B),point(a),point(b),strokeWidth=4.dp.toPx())}
              drawCircle(Color(0xFF72B8A4),radius=6.dp.toPx(),center=point(trace.first()))
              drawCircle(Color(0xFFD96577),radius=5.dp.toPx(),center=point(trace.last()))
+             if(capturedTarget==entry.name)capturedTrace.zipWithNext().forEach{(a,b)->drawLine(Color(0xFF83CFFF),point(a),point(b),strokeWidth=2.dp.toPx())}
             }
-            Text("Green: start • Red: finish")
+            Text("Green: start • Red: finish • Blue: last captured gesture")
+            if(capturedTarget==entry.name)Text(recognitionDetail)
            }
            OutlinedButton(onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
            if(entry.name in importedNames)TextButton(onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
@@ -427,7 +439,7 @@ class MainActivity : ComponentActivity() {
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
            val physical=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL)}
            Text("Physical practice: ${physical.successes}/${physical.attempts} • mastery ${physical.mastery}")
-           OutlinedButton(enabled=wandReady,onClick={physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
+           OutlinedButton(enabled=wandReady,onClick={capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Mastery level: ${stats.mastery}")
            Button(onClick={
@@ -465,6 +477,7 @@ class MainActivity : ComponentActivity() {
       Text("Motion diagnostics",style=MaterialTheme.typography.titleMedium)
       Text("Packets: $motionPackets • Samples: $motionSamples • Missing: $missingPackets")
       Text("Last recognized spell: $lastSpell")
+      Text(recognitionDetail)
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
        OutlinedButton(onClick={if(transport.startMotion()){resetMotion();status="Motion start queued"}else status="Motion start unavailable"}){Text("Start motion")}
        OutlinedButton(onClick={if(transport.stopMotion()){resetMotion();status="Motion stop queued"} else status="Motion stop unavailable"}){Text("Stop motion")}
