@@ -31,10 +31,15 @@ class CalibrationHistory(private val preferences: SharedPreferences) {
 
     fun append(session: CalibrationSession, completedAt: Long): Boolean {
         if (session.state != CalibrationSessionState.COMPLETED) return false
-        if (completedAt < 0 || integrityStatus() != "valid") return false
+        return appendRecord(CalibrationRecord(session.target, completedAt, session.summary, session.id))
+    }
+
+    fun appendRecord(record: CalibrationRecord): Boolean {
+        if (record.id.isBlank() || record.completedAt < 0 || record.summary.attempts !in 1..100 ||
+            SpellCatalog.find(record.target) == null || integrityStatus() != "valid") return false
         val existing = read()
-        if (existing.any { it.id == session.id }) return true
-        val records = (existing + CalibrationRecord(session.target, completedAt, session.summary, session.id)).takeLast(200)
+        existing.firstOrNull { it.id == record.id }?.let { return it == record }
+        val records = (existing + record).takeLast(200)
         val array = JSONArray()
         records.forEach { record ->
             array.put(JSONObject().put("target", record.target).put("completedAt", record.completedAt)
