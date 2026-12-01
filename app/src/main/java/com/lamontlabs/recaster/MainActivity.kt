@@ -128,11 +128,28 @@ class MainActivity : ComponentActivity() {
  private fun submitChallenge(name:String?){challenge=challenge?.submit(name,challengeNow());recordChallenge(challengeNow())}
  private var practiceTarget by mutableStateOf<String?>(null)
  private var practiceStatus by mutableStateOf("")
+ private var guidedCalibration by mutableStateOf<CalibrationSession?>(null)
+ private fun cancelCalibrationPractice(){
+  guidedCalibration?.cancel()
+  physicalPractice.cancel();practiceTarget=null;progressRevision++
+ }
+ private fun startGuidedCalibration(name:String){
+  cancelCalibrationPractice()
+  guidedCalibration=CalibrationSession.start(name)
+  physicalPractice.arm(name);practiceTarget=name
+  capturedTrace=emptyList();capturedTarget=null
+  recognitionDetail="Awaiting cast";practiceStatus="Guided calibration started"
+ }
  private var progressRevision by mutableStateOf(0)
  private fun finishPractice(match:SpellMatch?){
   val result=physicalPractice.finish(match)?:return
   practiceTarget=null;progressRevision++
   practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • mastery "+result.stats.successes.coerceAtMost(10)+"/10"
+  guidedCalibration?.let{session->
+   if(session.record(result)&&session.state==CalibrationSessionState.ACTIVE){
+    physicalPractice.arm(session.target);practiceTarget=session.target
+   }
+  }
   if(result.masteryAdvanced&&result.stats.mastered)playEvent(MagicEvent.CELEBRATION)
   else if(!result.success)playEvent(MagicEvent.MISHAP)
  }
@@ -421,7 +438,7 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
   if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15)startMovement() else stopMovement()}
   if(event is WandEvent.Motion){
@@ -737,7 +754,7 @@ class MainActivity : ComponentActivity() {
          if(round==null||round.finished){
           if(round!=null)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins";WandPlayer.TWO->"Player 2 wins";null->"No winner"})
           Button(enabled=!localMatchFinished,onClick={localPhysical=false;localDuel=LocalDuel.start(listOf("Lumos","Nox"),challengeNow())}){Text("Simulated round")}
-          Button(enabled=!localMatchFinished&&wandReady&&secondStatus=="Live notifications enabled",onClick={physicalPractice.cancel();practiceTarget=null;localPhysical=true;localDuel=LocalDuel.start(if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())importedNames.sorted() else listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
+          Button(enabled=!localMatchFinished&&wandReady&&secondStatus=="Live notifications enabled",onClick={cancelCalibrationPractice();localPhysical=true;localDuel=LocalDuel.start(if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())importedNames.sorted() else listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
           Text("Start motion on both wands to use imported spell references; otherwise rounds use Lumos firmware recognition.")
           TextButton(onClick={localOne=0;localTwo=0;localRounds=0;localDuel=null;localPhysical=false}){Text("New match / rematch")}
          }else{
@@ -769,7 +786,7 @@ class MainActivity : ComponentActivity() {
            listOf("Easy" to 6000L,"Normal" to 4000L,"Hard" to 2500L).forEach{(label,ms)->FilterChip(selected=difficulty==ms,onClick={difficulty=ms},label={Text(label)})}
           }
           Button(onClick={quickPhysical=false;quickDraw=QuickDraw.start(SpellCatalog.entries.map{it.name},challengeNow(),difficulty)}){Text("Simulated duel")}
-          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={physicalPractice.cancel();practiceTarget=null;quickPhysical=true;quickDraw=QuickDraw.start(importedNames.sorted(),challengeNow(),difficulty)}){Text("Wand duel")}
+          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={cancelCalibrationPractice();quickPhysical=true;quickDraw=QuickDraw.start(importedNames.sorted(),challengeNow(),difficulty)}){Text("Wand duel")}
          }else{
           Text(round.spell,style=MaterialTheme.typography.headlineLarge)
           Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium,color=if(now<round.readyAt)Color(0xFFD96577) else Color(0xFF72B8A4))
@@ -791,7 +808,7 @@ class MainActivity : ComponentActivity() {
          if(current==null||current.finished(now)){
           if(current!=null){Text("Result: ${current.correct} / ${current.targets.size}");Text("Attempted: ${current.index} • Best streak: ${current.bestStreak}")}
           Button(onClick={challengePhysical=false;challengeRecorded=false;challenge=CastingChallenge.start(SpellCatalog.entries.map{it.name},challengeNow())}){Text("Start simulated challenge")}
-          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={physicalPractice.cancel();practiceTarget=null;challengePhysical=true;challengeRecorded=false;challenge=CastingChallenge.start(importedNames.sorted(),challengeNow())}){Text("Start wand challenge")}
+          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={cancelCalibrationPractice();challengePhysical=true;challengeRecorded=false;challenge=CastingChallenge.start(importedNames.sorted(),challengeNow())}){Text("Start wand challenge")}
          }else{
           Text(if(challengePhysical)"Physical wand" else "Simulation")
           Text("Time remaining: "+((current.remaining(now)+999)/1000)+" s")
@@ -825,7 +842,7 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text(practiceStatus)
-       practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={physicalPractice.cancel();practiceTarget=null}){Text("Cancel practice")}}}
+       practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
        Text("61 documented spells • 5 reconstructed effects")
        OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("audio/*","video/*"))}){Text("Import media pack files")}
        Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it});Text("Automatic payoff videos")}
@@ -929,7 +946,15 @@ class MainActivity : ComponentActivity() {
             calibration.misses > 0 -> "Next step: review missed casts and compare your trace with the reference before adjusting your technique."
             else -> "Next step: repeat practice at varied casting speeds to check consistency."
            })
-           OutlinedButton(enabled=wandReady,onClick={capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
+           guidedCalibration?.takeIf{it.target==entry.name}?.let{session->
+            val revision=progressRevision
+            val summary=remember(session,revision){session.summary}
+            Text("Guided calibration: ${summary.attempts}/${session.goal} • ${session.state.name.lowercase()}")
+            Text("Successful: ${summary.successes} • Missed: ${summary.misses}")
+            if(session.state==CalibrationSessionState.ACTIVE) TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel calibration")}
+           }
+           OutlinedButton(enabled=wandReady&&entry.name in importedNames&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Start guided calibration")}
+           OutlinedButton(enabled=wandReady,onClick={cancelCalibrationPractice();capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Simulated mastery: ${stats.successes.coerceAtMost(10)}/10")
            LinearProgressIndicator(progress={physical.successes.coerceAtMost(10)/10f},modifier=Modifier.fillMaxWidth())
