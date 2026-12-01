@@ -34,5 +34,24 @@ class LocalMediaStore(private val context:Context){
    return target
   }finally{temp.delete()}
  }
+ private val guardians get()=File(root,"patronus").apply{mkdirs()}
+ fun patronusNames():List<String> = guardians.listFiles()?.filter{it.isFile&&it.extension=="mp4"}?.map{it.nameWithoutExtension}?.sorted().orEmpty()
+ fun patronusVideo(preference:String):File?=PatronusMedia.select(preference,patronusNames())?.let{File(guardians,it+".mp4")}
+ fun importPatronus(filename:String,uri:Uri){
+  val name=requireNotNull(PatronusMedia.guardian(filename))
+  require(context.contentResolver.getType(uri)?.startsWith("video/")==true)
+  val target=File(guardians,name+".mp4")
+  require(!target.exists()&&patronusNames().size<100)
+  val temp=File.createTempFile("import-",".tmp",guardians)
+  try{
+   val existing=root.walkTopDown().filter{it.isFile&&it!=temp}.sumOf{it.length()}
+   var total=0L
+   context.contentResolver.openInputStream(uri)?.use{input->temp.outputStream().use{output->
+    val buffer=ByteArray(8192)
+    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=SpellMediaKind.VIDEO.maxBytes&&existing+total<=512L*1024*1024);output.write(buffer,0,n)}
+   }}?:error("Media unavailable")
+   require(total>0);check(temp.renameTo(target))
+  }finally{temp.delete()}
+ }
  fun clear(name:String,kind:SpellMediaKind):Boolean=directory(name,kind).deleteRecursively()
 }
