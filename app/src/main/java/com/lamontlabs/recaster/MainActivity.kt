@@ -915,6 +915,10 @@ class MainActivity : ComponentActivity() {
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
            val physical=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL)}
            Text("Physical practice: ${physical.successes}/${physical.attempts} • mastery ${physical.successes.coerceAtMost(10)}/10")
+           val calibration=remember(progressRevision,entry.name){PhysicalCalibrationSummary.read(training,entry.name)}
+           val observedRate=calibration.observedSuccessRate
+           Text(if(observedRate==null) "Physical success rate: no scored attempts" else "Physical success rate: ${kotlin.math.round(observedRate*100).toInt()}% • ${calibration.misses} misses")
+           Text(if(calibration.hasMinimumSamples()) "Practice sample target reached • not an accuracy guarantee" else "Preliminary evidence: ${calibration.attempts}/10 scored physical attempts")
            OutlinedButton(enabled=wandReady,onClick={capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Simulated mastery: ${stats.successes.coerceAtMost(10)}/10")
