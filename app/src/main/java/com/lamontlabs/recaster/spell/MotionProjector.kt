@@ -55,6 +55,7 @@ class MotionProjector {
   x+=dx;y+=dy;distance+=hypot(dx,dy)
   points.add(ReferencePoint(x,y))
  }
+ fun snapshot():List<ReferencePoint> = if(active&&!invalid)points.toList() else emptyList()
  fun finish():List<ReferencePoint>? {
   if(!active)return null
   active=false;calibrated=false
