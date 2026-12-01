@@ -955,6 +955,18 @@ class MainActivity : ComponentActivity() {
            val history=remember(progressRevision,entry.name){calibrationHistory.read().filter{it.target==entry.name}}
            if(history.isNotEmpty()){
             Text("Completed calibration sessions: ${history.size}")
+            val analytics=remember(history){CalibrationAnalytics(history.map{it.summary})}
+            val weighted=analytics.total.observedSuccessRate
+            val best=analytics.bestRate
+            val delta=analytics.latestDelta
+            Text("Historical scored attempts: ${analytics.total.attempts}")
+            if(weighted!=null) Text("Historical success rate: ${kotlin.math.round(weighted*100).toInt()}%")
+            if(best!=null) Text("Personal best session: ${kotlin.math.round(best*100).toInt()}%")
+            if(delta!=null){
+             val change=kotlin.math.round(delta*100).toInt()
+             Text("Latest session change: ${if(change>0) "+" else ""}$change percentage points")
+            }
+            Text("Based on retained completed sessions; not a recognition accuracy guarantee.")
             val latest=history.last().summary
             Text("Latest saved session: ${latest.successes}/${latest.attempts} successful")
             if(history.size>=2){
