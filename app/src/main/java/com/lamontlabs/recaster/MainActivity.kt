@@ -44,9 +44,25 @@ class MainActivity : ComponentActivity() {
  private var secondStatus by mutableStateOf("Second wand not connected")
  private var secondBattery by mutableStateOf<Int?>(null)
  private var secondSpell by mutableStateOf("None")
+ private lateinit var secondGesture:CastingSession
+ private var secondSequence:Int?=null
+ private var secondPackets by mutableStateOf(0L)
+ private var secondMotion by mutableStateOf(false)
+ private var primaryMotion by mutableStateOf(false)
+ private val secondFlush=Runnable{if(::secondGesture.isInitialized)secondGesture.flush()}
+ private fun resetSecond(){handler.removeCallbacks(secondFlush);if(::secondGesture.isInitialized)secondGesture.reset();secondSequence=null;secondPackets=0}
+ private fun receiveSecond(event:WandEvent){
+  if(event is WandEvent.Motion){
+   val previous=secondSequence
+   if(previous!=null){val delta=(event.sequence-previous) and 65535;if(delta==0||delta>32768)return}
+   secondSequence=event.sequence;secondPackets++
+  }
+  secondGesture.accept(event)
+  if(event is WandEvent.Touch){handler.removeCallbacks(secondFlush);if(event.mask!=15)handler.postDelayed(secondFlush,350)}
+ }
  private val playerWands=PlayerWands{player,event->
   if(player==WandPlayer.ONE)receiveEvent(event)
-  else if(event is WandEvent.Spell){secondSpell=event.name;if(localPhysical)localCast(WandPlayer.TWO,event.name)}
+  else receiveSecond(event)
  }
  private lateinit var boxTransport: AndroidBleTransport
  private var boxStatus by mutableStateOf("Box not connected")
@@ -147,7 +163,7 @@ class MainActivity : ComponentActivity() {
    if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))playEvent(MagicEvent.WAND_AWAKE)
   }
   if(value.startsWith("Disconnected")||value.startsWith("BLE write")||value=="BLE command rejected"){
-   wandReady=false;battery=null;resetMotion()
+   wandReady=false;primaryMotion=false;battery=null;resetMotion()
   }
  }
  private fun playEvent(event:MagicEvent){
@@ -237,9 +253,16 @@ class MainActivity : ComponentActivity() {
  private fun reloadReferences(){
   handler.removeCallbacks(flushCast)
   if(::gesture.isInitialized)gesture.reset()
+  resetSecond()
   val records=references.records()
   importedNames=records.map{it.name}.toSet()
-  gesture=CastingSession(DirectionalMatcher(GestureLibrary.load(records.associate{it.name to it.path}))){match->
+  val library=GestureLibrary.load(records.associate{it.name to it.path})
+  secondGesture=CastingSession(DirectionalMatcher(library)){match->
+   secondSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
+   if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.TWO,match.name)
+  }
+  secondGesture.onUnrecognized={if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
+  gesture=CastingSession(DirectionalMatcher(library)){match->
    recognitionDetail=if(match.firmware)"Firmware recognition" else "Motion similarity: "+(match.similarity*100).toInt()+" / 100 (not probability)"
    lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
    stopMovement()
@@ -248,13 +271,14 @@ class MainActivity : ComponentActivity() {
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    if(quickPhysical)quickCast(match.name)
    if(challengePhysical)submitChallenge(match.name)
-   if(localPhysical&&match.firmware)localCast(WandPlayer.ONE,match.name)
+   if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.ONE,match.name)
    finishPractice(match)
   }
   gesture.onTrace={points->capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
   gesture.onInvalidCapture={recognitionDetail="Insufficient or interrupted motion; no penalty"}
   gesture.onUnrecognized={
    recognitionDetail="Valid motion; no matching spell"
+   if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.ONE,null)
    if(quickPhysical)quickCast(null)
    if(challengePhysical)submitChallenge(null)
    if(practiceTarget!=null&&practiceTarget in importedNames)finishPractice(null)
@@ -372,7 +396,7 @@ class MainActivity : ComponentActivity() {
    if(index<0) devices.add(device) else devices[index]=device
   },{ wandStatus(it) },{ battery=it },{playerWands.route(WandPlayer.ONE,it)})
   boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
-  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it.startsWith("Disconnected")){if(localPhysical){localDuel=null;localPhysical=false};secondBattery=null;playerWands.remove(WandPlayer.TWO)}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
+  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it.startsWith("Disconnected")){if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null;playerWands.remove(WandPlayer.TWO)}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
     Surface(Modifier.fillMaxSize()) {
@@ -546,8 +570,8 @@ class MainActivity : ComponentActivity() {
          if(round==null||round.finished){
           if(round!=null)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins";WandPlayer.TWO->"Player 2 wins";null->"No winner"})
           Button(onClick={localPhysical=false;localDuel=LocalDuel.start(listOf("Lumos","Nox"),challengeNow())}){Text("Simulated round")}
-          Button(enabled=wandReady&&secondStatus=="Live notifications enabled",onClick={physicalPractice.cancel();practiceTarget=null;localPhysical=true;localDuel=LocalDuel.start(listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
-          Text("Physical rounds currently use Lumos firmware recognition.")
+          Button(enabled=wandReady&&secondStatus=="Live notifications enabled",onClick={physicalPractice.cancel();practiceTarget=null;localPhysical=true;localDuel=LocalDuel.start(if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())importedNames.sorted() else listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
+          Text("Start motion on both wands to use imported spell references; otherwise rounds use Lumos firmware recognition.")
           TextButton(onClick={localOne=0;localTwo=0}){Text("Reset scores")}
          }else{
           Text(round.spell,style=MaterialTheme.typography.headlineLarge)
@@ -759,15 +783,19 @@ class MainActivity : ComponentActivity() {
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
       OutlinedButton(onClick={boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
       Text("Player 2: $secondStatus • Battery: "+(secondBattery?.let{"$it%"}?:"Unknown"))
-      Text("Player 2 last firmware spell: $secondSpell")
-      OutlinedButton(onClick={secondTransport.disconnect();playerWands.remove(WandPlayer.TWO);secondBattery=null;secondSpell="None";secondStatus="Disconnected"}){Text("Disconnect player 2")}
+      Text("Player 2 last spell: $secondSpell • Motion packets: $secondPackets")
+      Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+       OutlinedButton(onClick={if(secondTransport.startMotion()){resetSecond();secondMotion=true}}){Text("Start P2 motion")}
+       OutlinedButton(onClick={if(secondTransport.stopMotion()){secondMotion=false;resetSecond()}}){Text("Stop P2 motion")}
+      }
+      OutlinedButton(onClick={secondTransport.disconnect();secondMotion=false;resetSecond();playerWands.remove(WandPlayer.TWO);secondBattery=null;secondSpell="None";secondStatus="Disconnected"}){Text("Disconnect player 2")}
       Text("Motion diagnostics",style=MaterialTheme.typography.titleMedium)
       Text("Packets: $motionPackets • Samples: $motionSamples • Missing: $missingPackets")
       Text("Last recognized spell: $lastSpell")
       Text(recognitionDetail)
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-       OutlinedButton(onClick={if(transport.startMotion()){resetMotion();status="Motion start queued"}else status="Motion start unavailable"}){Text("Start motion")}
-       OutlinedButton(onClick={if(transport.stopMotion()){resetMotion();status="Motion stop queued"} else status="Motion stop unavailable"}){Text("Stop motion")}
+       OutlinedButton(onClick={if(transport.startMotion()){resetMotion();primaryMotion=true;status="Motion start queued"}else status="Motion start unavailable"}){Text("Start motion")}
+       OutlinedButton(onClick={if(transport.stopMotion()){resetMotion();primaryMotion=false;status="Motion stop queued"} else status="Motion stop unavailable"}){Text("Stop motion")}
       }
       Text("Nearby Magic Caster devices",style=MaterialTheme.typography.titleMedium)
       if(devices.isEmpty()) Text("No matching devices discovered.")
@@ -777,7 +805,7 @@ class MainActivity : ComponentActivity() {
          Text(device.name,style=MaterialTheme.typography.titleMedium)
          Text("${device.kind} • ${device.rssi} dBm")
          Button(onClick={if(device.kind==DeviceKind.BOX){transport.stopScan();boxBattery=null;boxTransport.connect(device)}else if(playerWands.assign(WandPlayer.ONE,device)){wandReady=false;battery=null;resetMotion();transport.connect(device)}else status="Wand assigned to player 2"}) { Text(if(device.kind==DeviceKind.WAND)"Connect player 1" else "Connect box") }
-         if(device.kind==DeviceKind.WAND)OutlinedButton(onClick={if(playerWands.assign(WandPlayer.TWO,device)){transport.stopScan();secondBattery=null;secondSpell="None";secondTransport.connect(device)}else secondStatus="Wand assigned to player 1"}){Text("Connect player 2")}
+         if(device.kind==DeviceKind.WAND)OutlinedButton(onClick={if(playerWands.assign(WandPlayer.TWO,device)){transport.stopScan();secondMotion=false;resetSecond();secondBattery=null;secondSpell="None";secondTransport.connect(device)}else secondStatus="Wand assigned to player 1"}){Text("Connect player 2")}
         } }
        }
       }
@@ -789,5 +817,5 @@ class MainActivity : ComponentActivity() {
   }
  }
  override fun onStop(){stopMovement();videoFile=null;mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
+ override fun onDestroy() { resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }
