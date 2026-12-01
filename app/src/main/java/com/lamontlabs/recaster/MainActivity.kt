@@ -130,8 +130,8 @@ class MainActivity : ComponentActivity() {
  private fun finishPractice(match:SpellMatch?){
   val result=physicalPractice.finish(match)?:return
   practiceTarget=null;progressRevision++
-  practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • mastery "+result.stats.mastery
-  if(result.masteryAdvanced&&result.stats.mastery==4)playEvent(MagicEvent.CELEBRATION)
+  practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • mastery "+result.stats.successes.coerceAtMost(10)+"/10"
+  if(result.masteryAdvanced&&result.stats.mastered)playEvent(MagicEvent.CELEBRATION)
   else if(!result.success)playEvent(MagicEvent.MISHAP)
  }
  private lateinit var wizardStore:LocalWizardStore
@@ -556,7 +556,7 @@ class MainActivity : ComponentActivity() {
          Text("Wizard profile",style=MaterialTheme.typography.headlineMedium)
          val totals=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
          Text("Physical casts: "+totals.sumOf{it.successes.toLong()}+" / "+totals.sumOf{it.attempts.toLong()})
-         Text("Mastered spells: "+totals.count{it.mastery==4}+" / "+totals.size)
+         Text("Mastered spells: "+totals.count{it.mastered}+" / "+totals.size)
          OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
          Text("Choose your house")
         }
@@ -835,10 +835,11 @@ class MainActivity : ComponentActivity() {
            OutlinedButton(enabled=entry.effects.isNotEmpty(),onClick={playCue(entry.name);preview++}) { Text("Preview sound and light") }
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
            val physical=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL)}
-           Text("Physical practice: ${physical.successes}/${physical.attempts} • mastery ${physical.mastery}")
+           Text("Physical practice: ${physical.successes}/${physical.attempts} • mastery ${physical.successes.coerceAtMost(10)}/10")
            OutlinedButton(enabled=wandReady,onClick={capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
-           Text("Mastery level: ${stats.mastery}")
+           Text("Simulated mastery: ${stats.successes.coerceAtMost(10)}/10")
+           LinearProgressIndicator(progress={physical.successes.coerceAtMost(10)/10f},modifier=Modifier.fillMaxWidth())
            Button(onClick={
             val simulator=VirtualWand({ event ->
              if(event is WandEvent.Spell) stats=training.record(entry.name,SpellMatch(event.name,1.0,true),PracticeSource.SIMULATED)
