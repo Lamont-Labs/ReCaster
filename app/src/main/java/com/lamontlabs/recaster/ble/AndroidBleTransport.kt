@@ -18,6 +18,13 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private val handler = Handler(Looper.getMainLooper())
  private var scanning = false
  private var gatt: BluetoothGatt? = null
+ private var reconnectDevice: DiscoveredDevice? = null
+ private val reconnectTask=Runnable{reconnectDevice?.let{openConnection(it)}}
+ private fun recoverConnection(){
+  releaseConnection()
+  handler.removeCallbacks(reconnectTask)
+  if(reconnectDevice!=null){status("Disconnected; reconnecting");handler.postDelayed(reconnectTask,10000)}
+ }
  private val wandService = UUID.fromString("57420001-587e-48a0-974c-544d6163c577")
  private val notifyUuid = UUID.fromString("57420003-587e-48a0-974c-544d6163c577")
  private val writeUuid = UUID.fromString("57420002-587e-48a0-974c-544d6163c577")
@@ -26,14 +33,14 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private var mtu=23
  private var streaming=false
  private val watchdog=MotionWatchdog()
- private val connectionTimeout=Runnable{status("Connection setup timed out");disconnect()}
+ private val connectionTimeout=Runnable{status("Connection setup timed out");recoverConnection()}
  private val motionCheck=object:Runnable{
   override fun run(){
    if(!streaming)return
    when(watchdog.check(android.os.SystemClock.elapsedRealtime())){
     MotionRecovery.WAIT->Unit
-    MotionRecovery.RESTART->{status("Motion interrupted; restarting stream");if(!enqueue(listOf(byteArrayOf(0x31),byteArrayOf(0x30,0,0x80.toByte())))){disconnect();return}}
-    MotionRecovery.DISCONNECT->{status("Motion recovery exhausted");disconnect();return}
+    MotionRecovery.RESTART->{status("Motion interrupted; restarting stream");if(!enqueue(listOf(byteArrayOf(0x31),byteArrayOf(0x30,0,0x80.toByte())))){recoverConnection();return}}
+    MotionRecovery.DISCONNECT->{status("Motion recovery exhausted");recoverConnection();return}
    }
    if(streaming)handler.postDelayed(this,500)
   }
@@ -69,7 +76,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  }
 
  private var kind=DeviceKind.UNKNOWN
- private val writeTimeout=Runnable { status("BLE write timed out"); disconnect() }
+ private val writeTimeout=Runnable { status("BLE write timed out"); recoverConnection() }
  @SuppressLint("MissingPermission")
  private fun pump() {
   val g=gatt ?: return
@@ -80,8 +87,8 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
    val ok=if(w==null) false else if(Build.VERSION.SDK_INT>=33) g.writeCharacteristic(w,bytes,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)==BluetoothStatusCodes.SUCCESS
    else { w.writeType=BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE; w.value=bytes; g.writeCharacteristic(w) }
    if(ok) handler.postDelayed(writeTimeout,3000)
-   else { status("BLE command rejected"); disconnect() }
-  } catch(_: SecurityException) { disconnect() }
+   else { status("BLE command rejected"); recoverConnection() }
+  } catch(_: SecurityException) { recoverConnection() }
  }
  private fun enqueue(frames:List<ByteArray>):Boolean {
   if(!subscribed || gatt==null || !commands.offer(frames)) return false
@@ -111,7 +118,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
    val ok=if(Build.VERSION.SDK_INT>=33) g.writeDescriptor(d,BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)==BluetoothStatusCodes.SUCCESS
    else { d.value=BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE; g.writeDescriptor(d) }
    if(!ok) status("Notification subscription could not start")
-  } catch(_: SecurityException) { disconnect() }
+  } catch(_: SecurityException) { recoverConnection() }
  }
  @SuppressLint("MissingPermission")
  private fun receive(g: BluetoothGatt,c: BluetoothGattCharacteristic,value: ByteArray) {
@@ -163,7 +170,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  @SuppressLint("MissingPermission")
  private fun discover(g:BluetoothGatt) {
   if(g!==gatt) return
-  try { if(!g.discoverServices()) {status("Service discovery could not start");disconnect()} } catch(_:SecurityException){disconnect()}
+  try { if(!g.discoverServices()) {status("Service discovery could not start");recoverConnection()} } catch(_:SecurityException){recoverConnection()}
  }
  private val callback = object: BluetoothGattCallback() {
   override fun onMtuChanged(g:BluetoothGatt,value:Int,s:Int) {
@@ -177,7 +184,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
    handler.post {
     if(g!==gatt || c.uuid!=writeUuid || !commands.active) return@post
     handler.removeCallbacks(writeTimeout)
-    if(s!=BluetoothGatt.GATT_SUCCESS) { status("BLE write failed: $s"); disconnect() }
+    if(s!=BluetoothGatt.GATT_SUCCESS) { status("BLE write failed: $s"); recoverConnection() }
     else { commands.complete(); pump(); if(effectActive&&effectBatch&&!commands.active){effectBatch=false;handler.postDelayed(advanceEffect,effectWait);effectWait=0} }
    }
   }
@@ -187,8 +194,8 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
     if(g !== gatt) return@post
     if(s==BluetoothGatt.GATT_SUCCESS && newState==BluetoothProfile.STATE_CONNECTED) {
      status("Connected; discovering services")
-     try { if(!g.requestMtu(247)) discover(g) } catch(_: SecurityException) { disconnect() }
-    } else if(s!=BluetoothGatt.GATT_SUCCESS || newState==BluetoothProfile.STATE_DISCONNECTED) { disconnect(); status("Disconnected: $s") }
+     try { if(!g.requestMtu(247)) discover(g) } catch(_: SecurityException) { recoverConnection() }
+    } else if(s!=BluetoothGatt.GATT_SUCCESS || newState==BluetoothProfile.STATE_DISCONNECTED) { recoverConnection(); status("Disconnected: $s") }
    }
   }
   @SuppressLint("MissingPermission")
@@ -198,7 +205,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
     if(s!=BluetoothGatt.GATT_SUCCESS) { status("Service discovery failed: $s"); return@post }
     status("Discovered ${g.services.size} services")
     val c=g.getService(batteryService)?.getCharacteristic(batteryLevel)
-    if(c!=null) try { if(!g.readCharacteristic(c)) subscribe(g) } catch(_: SecurityException) { disconnect() } else subscribe(g)
+    if(c!=null) try { if(!g.readCharacteristic(c)) subscribe(g) } catch(_: SecurityException) { recoverConnection() } else subscribe(g)
    }
   }
   private fun battery(g: BluetoothGatt,c: BluetoothGattCharacteristic,value: ByteArray,s: Int) {
@@ -218,10 +225,17 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  @SuppressLint("MissingPermission")
  fun connect(device: DiscoveredDevice) {
   if(!hasPermissions() || device.kind==DeviceKind.UNKNOWN || classifyDevice(device.name)!=device.kind) { status("Connection rejected"); return }
-  stopScan(); disconnect(); kind=device.kind
-  try { gatt=adapter?.getRemoteDevice(device.address)?.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE); status(if(gatt==null) "Connection unavailable" else "Connecting to ${device.name}");if(gatt!=null)handler.postDelayed(connectionTimeout,20000) } catch(e: Exception) { status("Connection failed: ${e.javaClass.simpleName}") }
+  stopScan(); disconnect(); reconnectDevice=device; openConnection(device)
  }
  @SuppressLint("MissingPermission")
- fun disconnect() { val old=gatt; gatt=null; handler.removeCallbacks(connectionTimeout);handler.removeCallbacks(motionCheck);watchdog.stop(); subscribed=false; mtu=23; streaming=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); cancelEffect(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} };if(old!=null)status("Disconnected") }
+ private fun openConnection(device:DiscoveredDevice){
+  if(!hasPermissions()){recoverConnection();return}
+  kind=device.kind
+  try { gatt=adapter?.getRemoteDevice(device.address)?.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE); status(if(gatt==null) "Connection unavailable" else "Connecting to ${device.name}");if(gatt!=null)handler.postDelayed(connectionTimeout,20000) else recoverConnection() } catch(e: Exception) { status("Connection failed: ${e.javaClass.simpleName}");recoverConnection() }
+ }
+ @SuppressLint("MissingPermission")
+ fun disconnect() { reconnectDevice=null;handler.removeCallbacks(reconnectTask);releaseConnection() }
+ @SuppressLint("MissingPermission")
+ private fun releaseConnection() { val old=gatt; gatt=null; handler.removeCallbacks(connectionTimeout);handler.removeCallbacks(motionCheck);watchdog.stop(); subscribed=false; mtu=23; streaming=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); cancelEffect(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} };if(old!=null)status("Disconnected") }
  override fun close() { stopScan(); disconnect() }
 }
