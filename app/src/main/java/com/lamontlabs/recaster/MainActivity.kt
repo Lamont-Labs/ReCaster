@@ -220,6 +220,34 @@ class MainActivity : ComponentActivity() {
    else practiceStatus="No target reference available; attempt not scored"
   }
  }
+ private var referenceBusy by mutableStateOf(false)
+ private val bulkReferencePicker=registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+  if(uris.isNotEmpty()&&!referenceBusy){
+   referenceBusy=true
+   mediaWorker.execute{
+    var accepted=0;var rejected=0;var unmatched=0
+    val seen=mutableSetOf<String>()
+    for(uri in uris.take(128)){
+     try{
+      val filename=contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else null}
+      val name=filename?.let{GestureFilename.match(it)}
+      if(name==null){unmatched++;continue}
+      require(seen.add(name))
+      val bytes=contentResolver.openInputStream(uri)?.use{input->
+       val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
+       while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=131072);out.write(buffer,0,n)}
+       out.toByteArray()
+      }?:error("Unreadable reference")
+      references.importSvg(name,bytes.toString(Charsets.UTF_8),"Local file: "+filename)
+      accepted++
+     }catch(e:Exception){rejected++}
+    }
+    handler.post{
+     if(!isDestroyed){reloadReferences();referenceBusy=false;importStatus="Imported $accepted • unmatched $unmatched • rejected $rejected • beyond limit "+(uris.size-128).coerceAtLeast(0)}
+    }
+   }
+  }
+ }
  private val referencePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
   val target=importTarget
   importTarget=null
@@ -389,6 +417,9 @@ class MainActivity : ComponentActivity() {
        Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it});Text("Automatic payoff videos")}
        if(mediaStatus.isNotEmpty())Text(mediaStatus)
        Text("Local gesture references: ${importedNames.size}/61")
+       LinearProgressIndicator(progress={importedNames.size/61f},modifier=Modifier.fillMaxWidth())
+       OutlinedButton(enabled=!referenceBusy,onClick={bulkReferencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text(if(referenceBusy)"Importing references…" else "Import gesture library")}
+       Text("Select SVG files named after their spells. Existing references with matching names are replaced.")
        OutlinedButton(onClick={macroPicker.launch(arrayOf("application/json","text/plain","application/octet-stream"))}){Text("Import spellbook JSON")}
        macroFingerprint?.let{Text("Local effect library: "+it.take(12));TextButton(onClick={if(macroStore.clear()){macroFingerprint=null;macroStatus="Local effects removed"}}){Text("Remove imported effects")}}
        if(macroStatus.isNotEmpty())Text(macroStatus)
@@ -418,8 +449,8 @@ class MainActivity : ComponentActivity() {
             Text("Green: start • Red: finish • Blue: last captured gesture")
             if(capturedTarget==entry.name)Text(recognitionDetail)
            }
-           OutlinedButton(onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
-           if(entry.name in importedNames)TextButton(onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
+           OutlinedButton(enabled=!referenceBusy,onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
+           if(entry.name in importedNames)TextButton(enabled=!referenceBusy,onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
            Text("Reconstructed lighting • hardware unverified")
            OutlinedButton(enabled=hardwareEffects&&(entry.effects.isNotEmpty()||(macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.WAND)!=null)||(boxEffects&&macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.BOX)!=null)),onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play on wand")}
            var preview by remember { mutableStateOf(0) }
