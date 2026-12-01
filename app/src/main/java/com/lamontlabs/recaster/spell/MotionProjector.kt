@@ -11,6 +11,7 @@ private data class V(val x:Double,val y:Double,val z:Double){
  fun norm()=sqrt(dot(this))
  fun unit()=this*(1/norm())
 }
+enum class CalibrationQuality { WAITING, MOVING, ACCELERATION, ORIENTATION, READY, CAPTURING }
 class MotionProjector {
  private val tip=V(0.0,1.0,0.0)
  private var bias=V(0.0,0.0,0.0)
@@ -23,17 +24,25 @@ class MotionProjector {
  private var distance=0.0
  private val points=mutableListOf<ReferencePoint>()
  private fun gyro(s:Sample)=V(s.gx.toDouble(),s.gy.toDouble(),s.gz.toDouble())*(PI/2880)
- fun calibrate(samples:List<Sample>):Boolean {
-  if(active || samples.size !in 44..2200)return false
-  calibrated=false
+ fun quality(samples:List<Sample>):CalibrationQuality {
+  if(active)return CalibrationQuality.CAPTURING
+  if(samples.size !in 44..2200)return CalibrationQuality.WAITING
   val g=samples.map(::gyro)
   val mean=g.reduce{a,b->a+b}*(1.0/g.size)
-  if(mean.norm()>0.15 || g.any{(it-mean).norm()>0.05})return false
+  if(mean.norm()>0.15 || g.any{(it-mean).norm()>0.05})return CalibrationQuality.MOVING
   val a=samples.map{V(it.ax.toDouble(),it.ay.toDouble(),it.az.toDouble())*(1.0/2048)}
   val gravity=a.reduce{v,w->v+w}*(1.0/a.size)
-  if(gravity.norm() !in 0.85..1.15 || a.any{(it-gravity).norm()>0.12})return false
-  if(tip.cross(gravity.unit()).norm()<0.2)return false
-  bias=mean;up=gravity.unit();calibrated=true;return true
+  if(gravity.norm() !in 0.85..1.15 || a.any{(it-gravity).norm()>0.12})return CalibrationQuality.ACCELERATION
+  if(tip.cross(gravity.unit()).norm()<0.2)return CalibrationQuality.ORIENTATION
+  return CalibrationQuality.READY
+ }
+ fun calibrate(samples:List<Sample>):Boolean {
+  if(active)return false
+  calibrated=false
+  if(quality(samples)!=CalibrationQuality.READY)return false
+  bias=samples.map(::gyro).reduce{a,b->a+b}*(1.0/samples.size)
+  up=samples.map{V(it.ax.toDouble(),it.ay.toDouble(),it.az.toDouble())}.reduce{a,b->a+b}.unit()
+  calibrated=true;return true
  }
  fun begin():Boolean {
   if(!calibrated||active)return false
