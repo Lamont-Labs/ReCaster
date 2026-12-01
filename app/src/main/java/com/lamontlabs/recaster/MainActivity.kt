@@ -256,6 +256,8 @@ class MainActivity : ComponentActivity() {
  private var missingPackets by mutableStateOf(0L)
  private var lastSequence:Int?=null
  private var lastSpell by mutableStateOf("None")
+ private var liveTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
+ private var touchMask by mutableStateOf(0)
  private var capturedTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
  private var capturedTarget by mutableStateOf<String?>(null)
  private var recognitionDetail by mutableStateOf("Awaiting cast")
@@ -316,6 +318,7 @@ class MainActivity : ComponentActivity() {
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.ONE,match.name)
    finishPractice(match)
   }
+  gesture.onLiveTrace={liveTrace=it}
   gesture.onTrace={points->capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
   gesture.onInvalidCapture={recognitionDetail="Insufficient or interrupted motion; no penalty"}
   gesture.onUnrecognized={
@@ -403,9 +406,9 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
-  if(event is WandEvent.Touch){if(event.mask==15)startMovement() else stopMovement()}
+  if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15)startMovement() else stopMovement()}
   if(event is WandEvent.Motion){
    val previous=lastSequence
    if(previous!=null){
@@ -484,7 +487,7 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
+        items(listOf("Casting" to "Live wand motion and spell feedback","Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
@@ -494,6 +497,27 @@ class MainActivity : ComponentActivity() {
           Column(Modifier.padding(20.dp)){Text(wizard.name.ifBlank{"Wizard profile"},style=MaterialTheme.typography.titleLarge);Text("House: "+wizard.house.name);Text("Personalize your wand and magic")}
          }
          Text("Offline companion • Personal use",style=MaterialTheme.typography.bodySmall)
+        }
+       }
+      } else if(page=="Casting") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         Text("Live casting",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         Text(if(wandReady)"Hold all four pads, draw, then release." else "Connect your wand to begin.")
+         Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+          repeat(4){i->Text(if(touchMask and (1 shl i)!=0)"●" else "○",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.headlineMedium)}
+         }
+         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(300.dp).background(Color(0xFF100D19),RoundedCornerShape(20.dp))){
+          val trace=liveTrace
+          val scale=minOf(size.width,size.height)/180f
+          fun point(p:ReferencePoint)=androidx.compose.ui.geometry.Offset(size.width/2+(p.x*scale).toFloat(),size.height/2+(p.y*scale).toFloat())
+          trace.zipWithNext().forEach{(a,b)->drawLine(Color(0x44E9C77B),point(a),point(b),strokeWidth=9.dp.toPx());drawLine(Color(0xFFE9C77B),point(a),point(b),strokeWidth=2.dp.toPx())}
+          trace.lastOrNull()?.let{drawCircle(Color(0xFFFDF1CF),5.dp.toPx(),point(it))}
+         }
+         Text("Last spell: "+lastSpell)
+         Text(recognitionDetail)
+         Text("Live trail uses projected motion, not absolute wand position.")
+         Button(onClick={page="Devices"}){Text("Connection and motion controls")}
         }
        }
       } else if(page=="Restore") {
