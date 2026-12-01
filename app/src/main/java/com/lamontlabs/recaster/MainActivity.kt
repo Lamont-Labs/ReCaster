@@ -77,6 +77,32 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
+ private var movementPlayer:android.media.MediaPlayer?=null
+ private var castingTouch=false
+ private var wandReady=false
+ private fun stopMovement(){movementPlayer?.release();movementPlayer=null;castingTouch=false}
+ private fun startMovement(){
+  if(castingTouch||!wandReady||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))return
+  castingTouch=true
+  val file=mediaStore.eventFile(MagicEvent.WAND_MOVEMENT)?:return
+  try{
+   val player=android.media.MediaPlayer();movementPlayer=player
+   player.setDataSource(file.absolutePath);player.isLooping=true
+   player.setOnPreparedListener{if(movementPlayer===it&&castingTouch)it.start()}
+   player.setOnErrorListener{p,_,_->if(movementPlayer===p){p.release();movementPlayer=null};true}
+   player.prepareAsync()
+  }catch(e:Exception){movementPlayer?.release();movementPlayer=null}
+ }
+ private fun wandStatus(value:String){
+  status=value
+  if(value=="Live notifications enabled"&&!wandReady){
+   wandReady=true
+   if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))playEvent(MagicEvent.WAND_AWAKE)
+  }
+  if(value.startsWith("Disconnected")||value.startsWith("BLE write")||value=="BLE command rejected"){
+   wandReady=false;battery=null;resetMotion()
+  }
+ }
  private fun playEvent(event:MagicEvent){
   val file=mediaStore.eventFile(event)?:return
   if(event.kind==SpellMediaKind.VIDEO){if(autoVideo)videoFile=file.absolutePath;return}
@@ -165,6 +191,7 @@ class MainActivity : ComponentActivity() {
   importedNames=records.map{it.name}.toSet()
   gesture=CastingSession(DirectionalMatcher(GestureLibrary.load(records.associate{it.name to it.path}))){match->
    lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
+   stopMovement()
    playCue(match.name)
    if(autoVideo)videoFile=(if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?:mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull() else mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull())?.absolutePath
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
@@ -186,8 +213,9 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
+  if(event is WandEvent.Touch){if(event.mask==15)startMovement() else stopMovement()}
   if(event is WandEvent.Motion){
    val previous=lastSequence
    if(previous!=null){
@@ -217,7 +245,7 @@ class MainActivity : ComponentActivity() {
   transport=AndroidBleTransport(this,{ device ->
    val index=devices.indexOfFirst { it.address==device.address }
    if(index<0) devices.add(device) else devices[index]=device
-  },{ status=it; if(it.startsWith("Disconnected")) {battery=null;resetMotion()} },{ battery=it },{receiveEvent(it)})
+  },{ wandStatus(it) },{ battery=it },{receiveEvent(it)})
   boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
@@ -392,7 +420,7 @@ class MainActivity : ComponentActivity() {
        Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
        OutlinedButton(onClick={transport.stopScan()}) { Text("Stop") }
       }
-      OutlinedButton(onClick={transport.disconnect();battery=null;status="Disconnected"},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
+      OutlinedButton(onClick={transport.disconnect();wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
        Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it})
        Text("Enable experimental wand lighting")
@@ -415,7 +443,7 @@ class MainActivity : ComponentActivity() {
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
          Text(device.name,style=MaterialTheme.typography.titleMedium)
          Text("${device.kind} • ${device.rssi} dBm")
-         Button(onClick={if(device.kind==DeviceKind.BOX){transport.stopScan();boxBattery=null;boxTransport.connect(device)}else{battery=null;resetMotion();transport.connect(device)}}) { Text("Connect") }
+         Button(onClick={if(device.kind==DeviceKind.BOX){transport.stopScan();boxBattery=null;boxTransport.connect(device)}else{wandReady=false;battery=null;resetMotion();transport.connect(device)}}) { Text("Connect") }
         } }
        }
       }
@@ -426,6 +454,6 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onStop(){videoFile=null;mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); super.onDestroy() }
+ override fun onStop(){stopMovement();videoFile=null;mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
+ override fun onDestroy() { stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); super.onDestroy() }
 }
