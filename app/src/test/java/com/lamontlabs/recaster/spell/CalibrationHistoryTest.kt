@@ -76,4 +76,24 @@ class CalibrationHistoryTest {
         assertFalse(CalibrationHistory(prefs).append(CalibrationSession.start("Lumos"), 1))
         assertTrue(values.isEmpty())
     }
+    @Test fun partialCorruptionBlocksAppendWithoutDataLoss() {
+        val raw = """[{"target":"Lumos","completedAt":1,"attempts":10,"successes":7},{}]"""
+        values["sessions"] = raw
+        val history = CalibrationHistory(prefs)
+        assertEquals("invalid_or_excess_records", history.integrityStatus())
+        assertFalse(history.append(completed(), 2))
+        assertEquals(raw, values["sessions"])
+    }
+
+    @Test fun duplicateStoredIdsBlockAppend() {
+        val item = """{"target":"Lumos","completedAt":1,"attempts":10,"successes":7,"id":"same"}"""
+        values["sessions"] = "[$item,$item]"
+        val history = CalibrationHistory(prefs)
+        assertEquals("invalid_or_excess_records", history.integrityStatus())
+        assertFalse(history.append(completed(), 2))
+    }
+
+    @Test fun emptyStorageIsValid() {
+        assertEquals("valid", CalibrationHistory(prefs).integrityStatus())
+    }
 }
