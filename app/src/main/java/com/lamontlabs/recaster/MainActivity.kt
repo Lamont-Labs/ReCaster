@@ -563,6 +563,18 @@ class MainActivity : ComponentActivity() {
   rememberedConnections.edit().remove(slot+"_address").remove(slot+"_name").apply()
  }
  private var autoDiscoverPrimary=true
+ private var autoDiscoverBox=true
+ private val discoveryTick=object:Runnable{
+  override fun run(){
+   if(!::transport.isInitialized||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))return
+   if(!transport.hasPermissions())return
+   if((autoDiscoverPrimary&&playerWands.address(WandPlayer.ONE)==null)||(autoDiscoverBox&&rememberedConnections.getString("box_address",null)==null)){
+    transport.startScan()
+    handler.postDelayed(this,10000)
+   }
+  }
+ }
+ private fun resumeDiscovery(){handler.removeCallbacks(discoveryTick);handler.post(discoveryTick)}
  private var connectionsRestored=false
  private fun restoreConnections(){
   if(connectionsRestored||!transport.hasPermissions())return
@@ -575,10 +587,10 @@ class MainActivity : ComponentActivity() {
   }
   read("primary",DeviceKind.WAND)?.let{if(playerWands.assign(WandPlayer.ONE,it)){applyWandColor(wandColor);transport.connect(it)}}
   read("secondary",DeviceKind.WAND)?.let{if(playerWands.assign(WandPlayer.TWO,it)){applyWandColor(wandColor);secondTransport.connect(it)}}
-  read("box",DeviceKind.BOX)?.let{boxTransport.connect(it)}
+  read("box",DeviceKind.BOX)?.let{autoDiscoverBox=false;boxTransport.connect(it)}
  }
  private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-  if(transport.hasPermissions()){restoreConnections();transport.startScan()} else status="Bluetooth permissions denied"
+  if(transport.hasPermissions()){restoreConnections();transport.startScan();resumeDiscovery()} else status="Bluetooth permissions denied"
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
@@ -611,7 +623,9 @@ class MainActivity : ComponentActivity() {
    val index=devices.indexOfFirst { it.address==device.address }
    if(index<0) devices.add(device) else devices[index]=device
    if(autoDiscoverPrimary&&device.kind==DeviceKind.WAND&&playerWands.address(WandPlayer.ONE)==null&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)&&playerWands.assign(WandPlayer.ONE,device)){
-    autoDiscoverPrimary=false;wandReady=false;battery=null;resetMotion();rememberConnection("primary",device);applyWandColor(wandColor);transport.connect(device)
+    autoDiscoverPrimary=false;wandReady=false;battery=null;resetMotion();rememberConnection("primary",device);applyWandColor(wandColor);transport.connect(device);resumeDiscovery()
+   }else if(autoDiscoverBox&&device.kind==DeviceKind.BOX&&rememberedConnections.getString("box_address",null)==null&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)){
+    autoDiscoverBox=false;boxBattery=null;rememberConnection("box",device);boxTransport.connect(device)
    }
   },{ wandStatus(it) },{ battery=it },{playerWands.route(WandPlayer.ONE,it)})
   boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
@@ -1220,7 +1234,7 @@ class MainActivity : ComponentActivity() {
       } }
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
        Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
-       OutlinedButton(onClick={autoDiscoverPrimary=false;transport.stopScan()}) { Text("Stop") }
+       OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()}) { Text("Stop") }
       }
       OutlinedButton(onClick={autoDiscoverPrimary=false;forgetConnection("primary");transport.disconnect();playerWands.remove(WandPlayer.ONE);applyWandColor(wandColor);wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
@@ -1230,7 +1244,7 @@ class MainActivity : ComponentActivity() {
       Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=boxEffects,onCheckedChange={boxEffects=it});Text("Include experimental box lighting")}
       Text(effectStatus)
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
-      OutlinedButton(onClick={forgetConnection("box");boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
+      OutlinedButton(onClick={autoDiscoverBox=false;forgetConnection("box");boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
       Text("Player 2: $secondStatus • Battery: "+(secondBattery?.let{"$it%"}?:"Unknown"))
       Text("Player 2 last spell: $secondSpell • Motion packets: $secondPackets")
       Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -1253,7 +1267,7 @@ class MainActivity : ComponentActivity() {
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
          Text(device.name,style=MaterialTheme.typography.titleMedium)
          Text("${device.kind} • ${device.rssi} dBm")
-         Button(onClick={if(device.kind==DeviceKind.BOX){transport.stopScan();boxBattery=null;rememberConnection("box",device);boxTransport.connect(device)}else if(playerWands.assign(WandPlayer.ONE,device)){autoDiscoverPrimary=false;wandReady=false;battery=null;resetMotion();rememberConnection("primary",device);applyWandColor(wandColor);transport.connect(device)}else status="Wand assigned to player 2"}) { Text(if(device.kind==DeviceKind.WAND)"Connect player 1" else "Connect box") }
+         Button(onClick={if(device.kind==DeviceKind.BOX){autoDiscoverBox=false;transport.stopScan();boxBattery=null;rememberConnection("box",device);boxTransport.connect(device)}else if(playerWands.assign(WandPlayer.ONE,device)){autoDiscoverPrimary=false;wandReady=false;battery=null;resetMotion();rememberConnection("primary",device);applyWandColor(wandColor);transport.connect(device)}else status="Wand assigned to player 2"}) { Text(if(device.kind==DeviceKind.WAND)"Connect player 1" else "Connect box") }
          if(device.kind==DeviceKind.WAND)OutlinedButton(onClick={if(playerWands.assign(WandPlayer.TWO,device)){transport.stopScan();secondMotion=false;resetSecond();secondBattery=null;secondSpell="None";rememberConnection("secondary",device);applyWandColor(wandColor);secondTransport.connect(device)}else secondStatus="Wand assigned to player 1"}){Text("Connect player 2")}
         } }
        }
@@ -1265,7 +1279,7 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onStart(){super.onStart();if(::transport.isInitialized&&transport.hasPermissions()&&autoDiscoverPrimary&&playerWands.address(WandPlayer.ONE)==null)transport.startScan()}
- override fun onStop(){if(::transport.isInitialized)transport.stopScan();handler.removeCallbacks(castTimeout);handler.removeCallbacks(secondTimeout);resetMotion();resetSecond();gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
+ override fun onStart(){super.onStart();resumeDiscovery()}
+ override fun onStop(){handler.removeCallbacks(discoveryTick);if(::transport.isInitialized)transport.stopScan();handler.removeCallbacks(castTimeout);handler.removeCallbacks(secondTimeout);resetMotion();resetSecond();gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
+ override fun onDestroy() { handler.removeCallbacks(discoveryTick);handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }
