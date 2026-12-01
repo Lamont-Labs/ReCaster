@@ -3,6 +3,8 @@ import com.lamontlabs.recaster.ble.*
 
 class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:(SpellMatch)->Unit){
  var onUnrecognized:()->Unit={}
+ var onTrace:(List<ReferencePoint>)->Unit={}
+ var onInvalidCapture:()->Unit={}
  private var validUnmatched=false
  private val projector=MotionProjector()
  private val idle=ArrayDeque<Sample>()
@@ -29,7 +31,7 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
      idle.clear()
     }
     if(!next&&held){
-     if(capturing&&!firmwareSeen){val trace=projector.finish();pending=trace?.let(matcher::match);validUnmatched=trace!=null&&pending==null}else projector.cancel()
+     if(capturing&&!firmwareSeen){val trace=projector.finish();if(trace!=null)onTrace(trace.toList()) else onInvalidCapture();pending=trace?.let(matcher::match);validUnmatched=trace!=null&&pending==null}else {projector.cancel();if(!firmwareSeen)onInvalidCapture()}
      capturing=false;idle.clear()
     }
     held=next
