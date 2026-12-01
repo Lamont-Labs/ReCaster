@@ -20,4 +20,27 @@ class CastingSessionTest{
  @Test fun invalidCapture(){val out=mutableListOf<SpellMatch>();val s=session(out);var invalid=0;var misses=0;s.onInvalidCapture={invalid++};s.onUnrecognized={misses++};cast(s,true);s.flush();assertEquals(1,invalid);assertEquals(0,misses)}
  @Test fun unmatchedOnce(){val out=mutableListOf<SpellMatch>();val s=CastingSession(DirectionalMatcher(GestureLibrary.load(emptyMap()))){out.add(it)};var misses=0;s.onUnrecognized={misses++};cast(s);s.flush();s.flush();s.accept(WandEvent.Spell("Lumos"));assertEquals(1,misses);assertTrue(out.isEmpty())}
  @Test fun firmwareOnly(){val out=mutableListOf<SpellMatch>();val s=session(out);s.accept(WandEvent.Spell("Lumos"));s.accept(WandEvent.Spell("Nox"));assertEquals(2,out.size)}
+ @Test fun duplicateMotionDoesNotInvalidateCapture(){
+  val out=mutableListOf<SpellMatch>();val s=session(out)
+  repeat(5){s.accept(WandEvent.Motion(it,List(19){Sample(0,0,0,0,0,2048)}))}
+  s.accept(WandEvent.Touch(15))
+  repeat(6){
+   val packet=WandEvent.Motion(it+5,List(19){Sample(0,0,1600,0,0,2048)})
+   s.accept(packet);s.accept(packet)
+  }
+  s.accept(WandEvent.Touch(0));s.flush()
+  assertEquals("Lumos",out.single().name)
+ }
+ @Test fun repeatedTouchAndFlushResolveOnce(){
+  val out=mutableListOf<SpellMatch>();val s=session(out)
+  repeat(3){s.accept(WandEvent.Touch(15))}
+  repeat(3){s.accept(WandEvent.Spell("Lumos"))}
+  repeat(3){s.accept(WandEvent.Touch(0));s.flush()}
+  assertEquals(1,out.size)
+ }
+ @Test fun distinctTouchCyclesAllowSameSpell(){
+  val out=mutableListOf<SpellMatch>();val s=session(out)
+  repeat(3){s.accept(WandEvent.Touch(15));s.accept(WandEvent.Spell("Lumos"));s.accept(WandEvent.Touch(0));s.flush()}
+  assertEquals(3,out.size)
+ }
 }
