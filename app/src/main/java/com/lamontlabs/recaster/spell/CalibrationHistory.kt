@@ -10,7 +10,11 @@ class CalibrationHistory(private val preferences: SharedPreferences) {
     fun integrityStatus(): String = runCatching {
         if (preferences.getInt("schema_version", 1) != 1) return "unsupported_schema"
         val array = JSONArray(preferences.getString("sessions", "[]") ?: "[]")
-        if (read().size != array.length()) "invalid_or_excess_records" else "valid"
+        val records = read()
+        val ids = records.map { it.id }.filter { it.isNotEmpty() }
+        if (records.size != array.length() || ids.size != ids.distinct().size ||
+            records.any { SpellCatalog.find(it.target) == null || it.completedAt < 0 || it.summary.attempts !in 1..100 })
+            "invalid_or_excess_records" else "valid"
     }.getOrDefault("malformed_storage")
 
     fun read(): List<CalibrationRecord> {
@@ -27,9 +31,7 @@ class CalibrationHistory(private val preferences: SharedPreferences) {
 
     fun append(session: CalibrationSession, completedAt: Long): Boolean {
         if (session.state != CalibrationSessionState.COMPLETED) return false
-        if (runCatching { preferences.getInt("schema_version", 1) }.getOrNull() != 1) return false
-        // Preserve malformed payloads rather than silently replacing stored evidence.
-        if (runCatching { JSONArray(preferences.getString("sessions", "[]") ?: "[]") }.isFailure) return false
+        if (completedAt < 0 || integrityStatus() != "valid") return false
         val existing = read()
         if (existing.any { it.id == session.id }) return true
         val records = (existing + CalibrationRecord(session.target, completedAt, session.summary, session.id)).takeLast(200)
