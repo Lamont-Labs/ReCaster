@@ -187,8 +187,11 @@ class MainActivity : ComponentActivity() {
  }
  private var progressRevision by mutableStateOf(0)
  private fun finishPractice(match:SpellMatch?){
-  val result=physicalPractice.finish(match)?:return
-  practiceTarget=null;progressRevision++
+  val result=physicalPractice.finish(match)
+  val newlyMastered=match?.let{training.creditRecognized(it,result?.takeIf{r->r.success}?.target)}?:false
+  if(match!=null||result!=null)progressRevision++
+  if(result==null){if(newlyMastered)playEvent(MagicEvent.CELEBRATION);return}
+  practiceTarget=null
   practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • mastery "+result.stats.successes.coerceAtMost(10)+"/10"
   guidedCalibration?.let{session->
    if(session.record(result)){
@@ -205,7 +208,7 @@ class MainActivity : ComponentActivity() {
     }
    }
   }
-  if(result.masteryAdvanced&&result.stats.mastered)playEvent(MagicEvent.CELEBRATION)
+  if(newlyMastered||result.masteryAdvanced&&result.stats.mastered)playEvent(MagicEvent.CELEBRATION)
   else if(!result.success)playEvent(MagicEvent.MISHAP)
  }
  private lateinit var wizardStore:LocalWizardStore
@@ -394,6 +397,8 @@ class MainActivity : ComponentActivity() {
   val library=GestureLibrary.load(records.associate{it.name to it.path})
   secondGesture=CastingSession(DirectionalMatcher(library)){match->
    secondSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
+   val newlyMastered=training.creditRecognized(match);progressRevision++
+   if(newlyMastered)playEvent(MagicEvent.CELEBRATION)
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.TWO,match.name)
   }
   secondGesture.onUnrecognized={if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
