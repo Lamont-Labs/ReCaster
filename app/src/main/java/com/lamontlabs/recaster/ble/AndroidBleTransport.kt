@@ -25,17 +25,31 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private var subscribed = false
  private var mtu=23
  private var streaming=false
+ private val watchdog=MotionWatchdog()
+ private val connectionTimeout=Runnable{status("Connection setup timed out");disconnect()}
+ private val motionCheck=object:Runnable{
+  override fun run(){
+   if(!streaming)return
+   when(watchdog.check(android.os.SystemClock.elapsedRealtime())){
+    MotionRecovery.WAIT->Unit
+    MotionRecovery.RESTART->{status("Motion interrupted; restarting stream");if(!enqueue(listOf(byteArrayOf(0x31),byteArrayOf(0x30,0,0x80.toByte())))){disconnect();return}}
+    MotionRecovery.DISCONNECT->{status("Motion recovery exhausted");disconnect();return}
+   }
+   if(streaming)handler.postDelayed(this,500)
+  }
+ }
  fun startMotion():Boolean {
   check(Looper.myLooper()==Looper.getMainLooper())
   if(kind!=DeviceKind.WAND || mtu<235 || streaming) return false
   streaming=enqueue(listOf(byteArrayOf(0x31),byteArrayOf(0x30,0,0x80.toByte())))
+  if(streaming){watchdog.start(android.os.SystemClock.elapsedRealtime());handler.postDelayed(motionCheck,500)}
   return streaming
  }
  fun stopMotion():Boolean {
   check(Looper.myLooper()==Looper.getMainLooper())
   if(kind!=DeviceKind.WAND || !streaming) return false
   val accepted=enqueue(listOf(byteArrayOf(0x31)))
-  if(accepted) streaming=false
+  if(accepted){streaming=false;watchdog.stop();handler.removeCallbacks(motionCheck)}
   return accepted
  }
  private val commands=CommandQueue()
@@ -106,6 +120,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   handler.post {
    if(g!==gatt) return@post
    if(event==WandEvent.KeepAlive && !enqueue(listOf(byteArrayOf(1)))) status("Keepalive reply not queued")
+   if(event is WandEvent.Motion)watchdog.packet(android.os.SystemClock.elapsedRealtime())
    onEvent(event)
   }
  }
@@ -195,7 +210,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   @Deprecated("Legacy Android callback")
   override fun onCharacteristicRead(g: BluetoothGatt,c: BluetoothGattCharacteristic,s: Int) { if(Build.VERSION.SDK_INT<33) { battery(g,c,c.value ?: byteArrayOf(),s); handler.post { subscribe(g) } } }
   override fun onCharacteristicRead(g: BluetoothGatt,c: BluetoothGattCharacteristic,value: ByteArray,s: Int) { battery(g,c,value,s); handler.post { subscribe(g) } }
-  override fun onDescriptorWrite(g: BluetoothGatt,d: BluetoothGattDescriptor,s: Int) { handler.post { if(g===gatt && d.uuid==cccd) { subscribed=s==BluetoothGatt.GATT_SUCCESS; status(if(subscribed) "Live notifications enabled" else "Notification subscription failed: $s") } } }
+  override fun onDescriptorWrite(g: BluetoothGatt,d: BluetoothGattDescriptor,s: Int) { handler.post { if(g===gatt && d.uuid==cccd) { subscribed=s==BluetoothGatt.GATT_SUCCESS; if(subscribed)handler.removeCallbacks(connectionTimeout); status(if(subscribed) "Live notifications enabled" else "Notification subscription failed: $s") } } }
   @Deprecated("Legacy Android callback")
   override fun onCharacteristicChanged(g: BluetoothGatt,c: BluetoothGattCharacteristic) { if(Build.VERSION.SDK_INT<33) receive(g,c,c.value?.copyOf() ?: byteArrayOf()) }
   override fun onCharacteristicChanged(g: BluetoothGatt,c: BluetoothGattCharacteristic,value: ByteArray) { receive(g,c,value) }
@@ -204,9 +219,9 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  fun connect(device: DiscoveredDevice) {
   if(!hasPermissions() || device.kind==DeviceKind.UNKNOWN || classifyDevice(device.name)!=device.kind) { status("Connection rejected"); return }
   stopScan(); disconnect(); kind=device.kind
-  try { gatt=adapter?.getRemoteDevice(device.address)?.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE); status(if(gatt==null) "Connection unavailable" else "Connecting to ${device.name}") } catch(e: Exception) { status("Connection failed: ${e.javaClass.simpleName}") }
+  try { gatt=adapter?.getRemoteDevice(device.address)?.connectGatt(app,false,callback,BluetoothDevice.TRANSPORT_LE); status(if(gatt==null) "Connection unavailable" else "Connecting to ${device.name}");if(gatt!=null)handler.postDelayed(connectionTimeout,20000) } catch(e: Exception) { status("Connection failed: ${e.javaClass.simpleName}") }
  }
  @SuppressLint("MissingPermission")
- fun disconnect() { val old=gatt; gatt=null; subscribed=false; mtu=23; streaming=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); cancelEffect(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} } }
+ fun disconnect() { val old=gatt; gatt=null; handler.removeCallbacks(connectionTimeout);handler.removeCallbacks(motionCheck);watchdog.stop(); subscribed=false; mtu=23; streaming=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); cancelEffect(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} };if(old!=null)status("Disconnected") }
  override fun close() { stopScan(); disconnect() }
 }
