@@ -13,7 +13,7 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
  private val idle=ArrayDeque<Sample>()
  private var held=false
  private var capturing=false
- private var sequence:Int?=null
+ private val sequence=MotionSequenceGate()
  private var firmwareSeen=false
  private var resolved=false
  private var touchCycle=false
@@ -25,7 +25,7 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
   if(result!=null&&!resolved){resolved=true;onMatch(SpellMatch(result.name,(1-result.distance).coerceIn(0.0,1.0),false))}
   else if(miss&&!resolved){resolved=true;onUnrecognized()}
  }
- fun reset(){onCalibration(CalibrationQuality.WAITING,0);onLiveTrace(emptyList());projector.cancel();idle.clear();held=false;capturing=false;sequence=null;firmwareSeen=false;resolved=false;touchCycle=false;pending=null;validUnmatched=false}
+ fun reset(){onCalibration(CalibrationQuality.WAITING,0);onLiveTrace(emptyList());projector.cancel();idle.clear();held=false;capturing=false;sequence.reset();firmwareSeen=false;resolved=false;touchCycle=false;pending=null;validUnmatched=false}
  fun accept(event:WandEvent){
   when(event){
    is WandEvent.Touch->{
@@ -44,11 +44,10 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
     held=next
    }
    is WandEvent.Motion->{
-    val previous=sequence
-    if(previous!=null&&event.sequence!=((previous+1) and 65535)){
+    val missing=sequence.accept(event.sequence)?:return
+    if(missing>0){
      projector.cancel();capturing=false;idle.clear()
     }
-    sequence=event.sequence
     if(held){if(capturing){event.samples.forEach(projector::accept);onLiveTrace(projector.snapshot())}else onLiveTrace(emptyList())}
     else {event.samples.forEach{if(idle.size==100)idle.removeFirst();idle.addLast(it)};onCalibration(projector.quality(idle.toList()),idle.size)}
    }
