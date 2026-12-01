@@ -509,6 +509,8 @@ class MainActivity : ComponentActivity() {
           Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
            Text("1. Gesture references",style=MaterialTheme.typography.titleLarge)
            Text("${importedNames.size} of 61 spell references installed")
+           Text("Preservation library: 52 documented shapes; nine spells lack a reference in that source.")
+           Text("Media stored: ${mediaStore.usedBytes()/1048576} MiB • available: ${mediaStore.availableBytes()/1048576} MiB")
            LinearProgressIndicator(progress={importedNames.size/61f},modifier=Modifier.fillMaxWidth())
            Button(enabled=!referenceBusy&&!mediaBusy,onClick={bulkReferencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Select gesture SVG files")}
            Text(importStatus)
