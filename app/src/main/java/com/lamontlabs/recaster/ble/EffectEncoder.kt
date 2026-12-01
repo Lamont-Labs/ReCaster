@@ -31,6 +31,7 @@ object EffectEncoder {
   if(frame.size>1) result.add(frame)
   return result
  }
+ fun packets(steps:List<EffectStep>,mtu:Int=23):List<ByteArray> = frames(steps,mtu).flatMap{listOf(prefix(),it)}
  fun prefix()=byteArrayOf(0x60)
  fun clear()=byteArrayOf(0x40)
 }
