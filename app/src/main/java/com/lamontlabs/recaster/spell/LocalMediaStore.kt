@@ -53,5 +53,24 @@ class LocalMediaStore(private val context:Context){
    require(total>0);check(temp.renameTo(target))
   }finally{temp.delete()}
  }
+ private fun eventDir(event:MagicEvent)=File(root,"events/"+event.name).apply{mkdirs()}
+ fun eventFile(event:MagicEvent):File?=eventDir(event).listFiles()?.filter{it.isFile&&it.extension==event.kind.extension}?.sortedBy{it.name}?.randomOrNull()
+ fun importEvent(filename:String,uri:Uri){
+  val event=requireNotNull(EventMedia.match(filename))
+  require(context.contentResolver.getType(uri)?.startsWith(event.kind.mimePrefix)==true)
+  val dir=eventDir(event)
+  val target=File(dir,filename.lowercase(java.util.Locale.ROOT).substringBeforeLast('.')+"."+event.kind.extension)
+  require(!target.exists()&&(dir.listFiles()?.size?:0)<32)
+  val temp=File.createTempFile("import-",".tmp",dir)
+  try{
+   val existing=root.walkTopDown().filter{it.isFile&&it!=temp}.sumOf{it.length()}
+   var total=0L
+   context.contentResolver.openInputStream(uri)?.use{input->temp.outputStream().use{output->
+    val buffer=ByteArray(8192)
+    while(true){val n=input.read(buffer);if(n<0)break;total+=n;require(total<=event.kind.maxBytes&&existing+total<=512L*1024*1024);output.write(buffer,0,n)}
+   }}?:error("Media unavailable")
+   require(total>0);check(temp.renameTo(target))
+  }finally{temp.delete()}
+ }
  fun clear(name:String,kind:SpellMediaKind):Boolean=directory(name,kind).deleteRecursively()
 }
