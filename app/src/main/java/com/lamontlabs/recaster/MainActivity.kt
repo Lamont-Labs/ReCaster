@@ -256,6 +256,8 @@ class MainActivity : ComponentActivity() {
  private var missingPackets by mutableStateOf(0L)
  private var lastSequence:Int?=null
  private var lastSpell by mutableStateOf("None")
+ private var calibrationQuality by mutableStateOf(CalibrationQuality.WAITING)
+ private var calibrationSamples by mutableStateOf(0)
  private var liveTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
  private var touchMask by mutableStateOf(0)
  private var capturedTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
@@ -318,6 +320,7 @@ class MainActivity : ComponentActivity() {
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.ONE,match.name)
    finishPractice(match)
   }
+  gesture.onCalibration={quality,count->calibrationQuality=quality;calibrationSamples=count}
   gesture.onLiveTrace={liveTrace=it}
   gesture.onTrace={points->capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
   gesture.onInvalidCapture={recognitionDetail="Insufficient or interrupted motion; no penalty"}
@@ -503,7 +506,18 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Live casting",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-         Text(if(wandReady)"Hold all four pads, draw, then release." else "Connect your wand to begin.")
+         Text(if(wandReady)"Release the pads and hold the wand still, pointed away from vertical." else "Connect your wand to begin.")
+         Text(when(calibrationQuality){
+          CalibrationQuality.WAITING->"Waiting for stationary motion samples"
+          CalibrationQuality.MOVING->"Hold still: rotation detected"
+          CalibrationQuality.ACCELERATION->"Hold steady: acceleration outside calibration range"
+          CalibrationQuality.ORIENTATION->"Tilt the wand away from vertical"
+          CalibrationQuality.READY->"Ready: hold all four pads to cast"
+          CalibrationQuality.CAPTURING->"Capturing gesture"
+         })
+         LinearProgressIndicator(progress={calibrationSamples.coerceAtMost(44)/44f},modifier=Modifier.fillMaxWidth())
+         Text("Stationary sample window: $calibrationSamples / 100")
+         Text("Start motion in Devices if no samples arrive.")
          Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
           repeat(4){i->Text(if(touchMask and (1 shl i)!=0)"●" else "○",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.headlineMedium)}
          }
