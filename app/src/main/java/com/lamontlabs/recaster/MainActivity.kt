@@ -29,6 +29,14 @@ import com.lamontlabs.recaster.ble.*
 import com.lamontlabs.recaster.spell.*
 
 class MainActivity : ComponentActivity() {
+ private var lightingEnabled by mutableStateOf(false)
+ private var lightingStatus by mutableStateOf("Preview only; no device connected")
+ private var lightingPreview by mutableStateOf(false)
+ private fun previewLighting(name:String){
+  val action=LightingRules.defaults(lightingEnabled).action(name)?:return
+  lightingPreview=action.on
+  lightingStatus="Preview: "+action.spell+" → "+(if(action.on)"Lights on" else "Lights off")
+ }
  private lateinit var transport: AndroidBleTransport
  private var localDuel by mutableStateOf<LocalDuel?>(null)
  private var localPhysical by mutableStateOf(false)
@@ -268,6 +276,7 @@ class MainActivity : ComponentActivity() {
    lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
    stopMovement()
    playCue(match.name)
+   previewLighting(match.name)
    if(autoVideo)videoFile=(if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?:mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull() else mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull())?.absolutePath
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    if(quickPhysical)quickCast(match.name)
@@ -440,7 +449,7 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw")) { (destination,description) ->
+        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
@@ -541,6 +550,22 @@ class MainActivity : ComponentActivity() {
          Button(onClick={wizardStatus=if(wizardStore.save(wizard))"Profile saved" else "Save failed"}){Text("Save profile")}
          TextButton(onClick={if(wizardStore.reset()){wizard=WizardProfile();wizardStatus="Profile reset"}}){Text("Reset profile")}
          Text(wizardStatus)
+        }
+       }
+      } else if(page=="Lighting") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         Text("Environmental lighting",style=MaterialTheme.typography.headlineMedium)
+         Text("Local preview only. No smart-home device is connected.")
+         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=lightingEnabled,onCheckedChange={lightingEnabled=it;if(!it){lightingPreview=false;lightingStatus="Preview disabled"}});Text("Enable spell lighting preview")}
+         Box(Modifier.fillMaxWidth().height(120.dp).background(if(lightingPreview)Color(0xFFE9C77B) else Color(0xFF191622),RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){Text(if(lightingPreview)"LIGHTS ON" else "LIGHTS OFF",color=if(lightingPreview)Color.Black else Color.White)}
+         Text(lightingStatus)
+         Text("Lumos → Lights on")
+         Text("Nox → Lights off")
+         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+          Button(enabled=lightingEnabled,onClick={previewLighting("Lumos")}){Text("Test Lumos")}
+          Button(enabled=lightingEnabled,onClick={previewLighting("Nox")}){Text("Test Nox")}
+         }
         }
        }
       } else if(page=="Achievements") {
