@@ -30,6 +30,14 @@ import com.lamontlabs.recaster.spell.*
 
 class MainActivity : ComponentActivity() {
  private lateinit var transport: AndroidBleTransport
+ private lateinit var secondTransport:AndroidBleTransport
+ private var secondStatus by mutableStateOf("Second wand not connected")
+ private var secondBattery by mutableStateOf<Int?>(null)
+ private var secondSpell by mutableStateOf("None")
+ private val playerWands=PlayerWands{player,event->
+  if(player==WandPlayer.ONE)receiveEvent(event)
+  else if(event is WandEvent.Spell)secondSpell=event.name
+ }
  private lateinit var boxTransport: AndroidBleTransport
  private var boxStatus by mutableStateOf("Box not connected")
  private var boxBattery by mutableStateOf<Int?>(null)
@@ -351,8 +359,9 @@ class MainActivity : ComponentActivity() {
   transport=AndroidBleTransport(this,{ device ->
    val index=devices.indexOfFirst { it.address==device.address }
    if(index<0) devices.add(device) else devices[index]=device
-  },{ wandStatus(it) },{ battery=it },{receiveEvent(it)})
+  },{ wandStatus(it) },{ battery=it },{playerWands.route(WandPlayer.ONE,it)})
   boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
+  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it.startsWith("Disconnected")){secondBattery=null;playerWands.remove(WandPlayer.TWO)}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
     Surface(Modifier.fillMaxSize()) {
@@ -702,7 +711,7 @@ class MainActivity : ComponentActivity() {
        Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
        OutlinedButton(onClick={transport.stopScan()}) { Text("Stop") }
       }
-      OutlinedButton(onClick={transport.disconnect();wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
+      OutlinedButton(onClick={transport.disconnect();playerWands.remove(WandPlayer.ONE);wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
        Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it})
        Text("Enable experimental wand lighting")
@@ -711,6 +720,9 @@ class MainActivity : ComponentActivity() {
       Text(effectStatus)
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
       OutlinedButton(onClick={boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
+      Text("Player 2: $secondStatus • Battery: "+(secondBattery?.let{"$it%"}?:"Unknown"))
+      Text("Player 2 last firmware spell: $secondSpell")
+      OutlinedButton(onClick={secondTransport.disconnect();playerWands.remove(WandPlayer.TWO);secondBattery=null;secondSpell="None";secondStatus="Disconnected"}){Text("Disconnect player 2")}
       Text("Motion diagnostics",style=MaterialTheme.typography.titleMedium)
       Text("Packets: $motionPackets • Samples: $motionSamples • Missing: $missingPackets")
       Text("Last recognized spell: $lastSpell")
@@ -726,7 +738,8 @@ class MainActivity : ComponentActivity() {
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
          Text(device.name,style=MaterialTheme.typography.titleMedium)
          Text("${device.kind} • ${device.rssi} dBm")
-         Button(onClick={if(device.kind==DeviceKind.BOX){transport.stopScan();boxBattery=null;boxTransport.connect(device)}else{wandReady=false;battery=null;resetMotion();transport.connect(device)}}) { Text("Connect") }
+         Button(onClick={if(device.kind==DeviceKind.BOX){transport.stopScan();boxBattery=null;boxTransport.connect(device)}else if(playerWands.assign(WandPlayer.ONE,device)){wandReady=false;battery=null;resetMotion();transport.connect(device)}else status="Wand assigned to player 2"}) { Text(if(device.kind==DeviceKind.WAND)"Connect player 1" else "Connect box") }
+         if(device.kind==DeviceKind.WAND)OutlinedButton(onClick={if(playerWands.assign(WandPlayer.TWO,device)){transport.stopScan();secondBattery=null;secondSpell="None";secondTransport.connect(device)}else secondStatus="Wand assigned to player 1"}){Text("Connect player 2")}
         } }
        }
       }
@@ -738,5 +751,5 @@ class MainActivity : ComponentActivity() {
   }
  }
  override fun onStop(){stopMovement();videoFile=null;mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); super.onDestroy() }
+ override fun onDestroy() { stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }
