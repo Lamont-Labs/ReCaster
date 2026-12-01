@@ -64,10 +64,11 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private var effectWait=0L
  private var effectBatch=false
  private var effectActive=false
+ var ambientColor:Int=0x003060
  private var welcomeActive=false
  fun playWelcome():Boolean {
   if(kind!=DeviceKind.WAND||castingGlow)return false
-  val accepted=playEffect(ConnectionLighting.steps())
+  val accepted=playEffect(ConnectionLighting.steps(ambientColor))
   welcomeActive=accepted
   return accepted
  }
@@ -84,7 +85,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
    if(!castingGlow||!subscribed||kind!=DeviceKind.WAND)return
    if(!commands.active&&!effectActive){
     val intensity=if(glowBright)24 else 96
-    val steps=listOf(EffectStep.Light(0,0,0,0,0))+(1..3).map{EffectStep.Light(it,0,intensity/2,intensity,450)}
+    val steps=listOf(EffectStep.Light(0,0,0,0,0))+(1..3).map{EffectStep.Light(it,((ambientColor shr 16) and 255)*intensity/96,((ambientColor shr 8) and 255)*intensity/96,(ambientColor and 255)*intensity/96,450)}
     if(enqueue(EffectEncoder.packets(steps,mtu)))glowBright=!glowBright
    }
    if(castingGlow)handler.postDelayed(this,500)
