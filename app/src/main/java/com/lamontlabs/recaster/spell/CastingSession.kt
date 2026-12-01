@@ -3,6 +3,7 @@ import com.lamontlabs.recaster.ble.*
 
 class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:(SpellMatch)->Unit){
  var onUnrecognized:()->Unit={}
+ var onRecognitionReport:(RecognitionReport)->Unit={}
  var onCalibration:(CalibrationQuality,Int)->Unit={_,_->}
  var onLiveTrace:(List<ReferencePoint>)->Unit={}
  var onTrace:(List<ReferencePoint>)->Unit={}
@@ -37,7 +38,7 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
      idle.clear();onLiveTrace(emptyList())
     }
     if(!next&&held){
-     if(capturing&&!firmwareSeen){val trace=projector.finish();if(trace!=null)onTrace(trace.toList()) else onInvalidCapture();pending=trace?.let(matcher::match);validUnmatched=trace!=null&&pending==null}else {projector.cancel();if(!firmwareSeen)onInvalidCapture()}
+     if(capturing&&!firmwareSeen){val trace=projector.finish();if(trace!=null)onTrace(trace.toList()) else onInvalidCapture();pending=trace?.let{val report=matcher.diagnose(it);onRecognitionReport(report);if(report.decision==RecognitionDecision.ACCEPTED)report.candidates.first() else null};validUnmatched=trace!=null&&pending==null}else {projector.cancel();if(!firmwareSeen)onInvalidCapture()}
      capturing=false;idle.clear();onCalibration(CalibrationQuality.WAITING,0)
     }
     held=next
