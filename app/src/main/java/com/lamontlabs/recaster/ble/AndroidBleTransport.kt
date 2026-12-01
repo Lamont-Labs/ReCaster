@@ -64,6 +64,29 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private var effectWait=0L
  private var effectBatch=false
  private var effectActive=false
+ private var castingGlow=false
+ private var glowCleanup=false
+ private var glowBright=false
+ private val glowTick=object:Runnable{
+  override fun run(){
+   if(!castingGlow||!subscribed||kind!=DeviceKind.WAND)return
+   if(!commands.active&&!effectActive){
+    val intensity=if(glowBright)24 else 96
+    val steps=listOf(EffectStep.Light(0,0,0,0,0))+(1..3).map{EffectStep.Light(it,0,intensity/2,intensity,450)}
+    if(enqueue(EffectEncoder.packets(steps,mtu)))glowBright=!glowBright
+   }
+   if(castingGlow)handler.postDelayed(this,500)
+  }
+ }
+ fun startCastingGlow(){
+  if(kind!=DeviceKind.WAND||!subscribed||effectActive||castingGlow)return
+  castingGlow=true;glowBright=false;handler.post(glowTick)
+ }
+ fun stopCastingGlow(){
+  if(!castingGlow)return
+  castingGlow=false;handler.removeCallbacks(glowTick)
+  glowCleanup=enqueue(EffectEncoder.packets((0..3).map{EffectStep.Light(it,0,0,0,0)},mtu))
+ }
  private val advanceEffect=Runnable{sendEffectFrame()}
  private fun cancelEffect(){handler.removeCallbacks(advanceEffect);effectFrames.clear();effectActive=false;effectWait=0;effectBatch=false}
  private fun sendEffectFrame(){
@@ -99,9 +122,9 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   check(Looper.myLooper()==Looper.getMainLooper())
   if(kind==DeviceKind.UNKNOWN || steps.isEmpty() || steps.any{it is EffectStep.Buzz}) return false
   if(kind==DeviceKind.BOX && !BoxEffects.supports(steps))return false
-  if(!subscribed||gatt==null||effectActive||commands.active)return false
+  if(!subscribed||gatt==null||effectActive||(commands.active&&!glowCleanup))return false
   val frames=EffectEncoder.timedFrames(steps,mtu)
-  effectFrames.addAll(frames);effectActive=true;sendEffectFrame();return true
+  glowCleanup=false;effectFrames.addAll(frames);effectActive=true;sendEffectFrame();return true
  }
  fun clearLights():Boolean {
   check(Looper.myLooper()==Looper.getMainLooper())
@@ -185,7 +208,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
     if(g!==gatt || c.uuid!=writeUuid || !commands.active) return@post
     handler.removeCallbacks(writeTimeout)
     if(s!=BluetoothGatt.GATT_SUCCESS) { status("BLE write failed: $s"); recoverConnection() }
-    else { commands.complete(); pump(); if(effectActive&&effectBatch&&!commands.active){effectBatch=false;handler.postDelayed(advanceEffect,effectWait);effectWait=0} }
+    else { commands.complete(); pump(); if(!commands.active)glowCleanup=false; if(effectActive&&effectBatch&&!commands.active){effectBatch=false;handler.postDelayed(advanceEffect,effectWait);effectWait=0} }
    }
   }
   @SuppressLint("MissingPermission")
@@ -236,6 +259,6 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  @SuppressLint("MissingPermission")
  fun disconnect() { reconnectDevice=null;handler.removeCallbacks(reconnectTask);releaseConnection() }
  @SuppressLint("MissingPermission")
- private fun releaseConnection() { val old=gatt; gatt=null; handler.removeCallbacks(connectionTimeout);handler.removeCallbacks(motionCheck);watchdog.stop(); subscribed=false; mtu=23; streaming=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); cancelEffect(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} };if(old!=null)status("Disconnected") }
+ private fun releaseConnection() { castingGlow=false;glowCleanup=false;handler.removeCallbacks(glowTick);val old=gatt; gatt=null; handler.removeCallbacks(connectionTimeout);handler.removeCallbacks(motionCheck);watchdog.stop(); subscribed=false; mtu=23; streaming=false; kind=DeviceKind.UNKNOWN; handler.removeCallbacks(writeTimeout); commands.clear(); cancelEffect(); try { old?.disconnect() } catch(_: SecurityException) {} finally { try { old?.close() } catch(_: SecurityException) {} };if(old!=null)status("Disconnected") }
  override fun close() { stopScan(); disconnect() }
 }
