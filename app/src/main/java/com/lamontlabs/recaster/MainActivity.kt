@@ -84,17 +84,16 @@ class MainActivity : ComponentActivity() {
  private var secondBattery by mutableStateOf<Int?>(null)
  private var secondSpell by mutableStateOf("None")
  private lateinit var secondGesture:CastingSession
- private var secondSequence:Int?=null
+ private val secondSequence=MotionSequenceGate()
  private var secondPackets by mutableStateOf(0L)
  private var secondMotion by mutableStateOf(false)
  private var primaryMotion by mutableStateOf(false)
  private val secondFlush=Runnable{if(::secondGesture.isInitialized)secondGesture.flush()}
- private fun resetSecond(){handler.removeCallbacks(secondFlush);if(::secondGesture.isInitialized)secondGesture.reset();secondSequence=null;secondPackets=0}
+ private fun resetSecond(){handler.removeCallbacks(secondFlush);if(::secondGesture.isInitialized)secondGesture.reset();secondSequence.reset();secondPackets=0}
  private fun receiveSecond(event:WandEvent){
   if(event is WandEvent.Motion){
-   val previous=secondSequence
-   if(previous!=null){val delta=(event.sequence-previous) and 65535;if(delta==0||delta>32768)return}
-   secondSequence=event.sequence;secondPackets++
+   if(secondSequence.accept(event.sequence)==null)return
+   secondPackets++
   }
   secondGesture.accept(event)
   if(event is WandEvent.Touch){handler.removeCallbacks(secondFlush);if(event.mask!=15)handler.postDelayed(secondFlush,350)}
@@ -325,7 +324,7 @@ class MainActivity : ComponentActivity() {
  private var motionPackets by mutableStateOf(0L)
  private var motionSamples by mutableStateOf(0L)
  private var missingPackets by mutableStateOf(0L)
- private var lastSequence:Int?=null
+ private val lastSequence=MotionSequenceGate()
  private var lastSpell by mutableStateOf("None")
  private var calibrationQuality by mutableStateOf(CalibrationQuality.WAITING)
  private var calibrationSamples by mutableStateOf(0)
@@ -492,17 +491,12 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
   if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15)startMovement() else stopMovement()}
   if(event is WandEvent.Motion){
-   val previous=lastSequence
-   if(previous!=null){
-    val delta=(event.sequence-previous) and 65535
-    if(delta==0 || delta>32768)return
-    missingPackets+=(delta-1).toLong()
-   }
-   lastSequence=event.sequence
+   val missing=lastSequence.accept(event.sequence)?:return
+   missingPackets+=missing.toLong()
    motionPackets++
    motionSamples+=event.samples.size.toLong()
   }
