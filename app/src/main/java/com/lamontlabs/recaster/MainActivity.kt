@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
    secondPackets++
   }
   secondGesture.accept(event)
-  if(event is WandEvent.Touch){if(event.mask==15&&!secondHeld){secondHeld=true;handler.postDelayed(secondTimeout,8000)}else if(event.mask!=15){secondHeld=false;handler.removeCallbacks(secondTimeout)};handler.removeCallbacks(secondFlush);if(event.mask!=15)handler.postDelayed(secondFlush,350)}
+  if(event is WandEvent.Touch){if(event.mask==15&&!secondHeld){secondTransport.interruptWelcome();secondHeld=true;handler.postDelayed(secondTimeout,8000)}else if(event.mask!=15){secondHeld=false;handler.removeCallbacks(secondTimeout)};handler.removeCallbacks(secondFlush);if(event.mask!=15)handler.postDelayed(secondFlush,350)}
  }
  private val playerWands=PlayerWands{player,event->
   if(player==WandPlayer.ONE)receiveEvent(event)
@@ -276,6 +276,7 @@ class MainActivity : ComponentActivity() {
   status=value
   if(value=="Live notifications enabled"&&!wandReady){
    wandReady=true
+   if(hardwareEffects&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))transport.playWelcome()
    if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))playEvent(MagicEvent.WAND_AWAKE)
   }
   if(value.startsWith("Motion interrupted"))resetMotion()
@@ -578,7 +579,7 @@ class MainActivity : ComponentActivity() {
    if(index<0) devices.add(device) else devices[index]=device
   },{ wandStatus(it) },{ battery=it },{playerWands.route(WandPlayer.ONE,it)})
   boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
-  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it.startsWith("Motion interrupted")){resetSecond();if(localPhysical){localDuel=null;localPhysical=false}};if(it.startsWith("Disconnected")||it.startsWith("Connection failed")||it=="Connection unavailable"||it=="Connection rejected"){if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
+  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it=="Live notifications enabled"&&hardwareEffects&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))secondTransport.playWelcome();if(it.startsWith("Motion interrupted")){resetSecond();if(localPhysical){localDuel=null;localPhysical=false}};if(it.startsWith("Disconnected")||it.startsWith("Connection failed")||it=="Connection unavailable"||it=="Connection rejected"){if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
   restoreConnections()
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
@@ -1135,7 +1136,7 @@ class MainActivity : ComponentActivity() {
       }
       OutlinedButton(onClick={forgetConnection("primary");transport.disconnect();playerWands.remove(WandPlayer.ONE);wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
-       Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it;if(!it)transport.stopCastingGlow()})
+       Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it;if(!it){transport.stopCastingGlow();transport.interruptWelcome();secondTransport.interruptWelcome()}})
        Text("Enable experimental wand lighting")
       }
       Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=boxEffects,onCheckedChange={boxEffects=it});Text("Include experimental box lighting")}
