@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
    val integrity=calibrationHistory.integrityStatus()
    check(integrity=="valid"){"Storage integrity: "+integrity}
    val report=CalibrationEvidence.seal(CalibrationEvidence.encode(calibrationHistory.read(),System.currentTimeMillis()))
-   check(CalibrationEvidence.verify(report)){"Checksum verification failed"}
+   check(CalibrationEvidenceValidator.validate(report)){"Evidence validation failed"}
    contentResolver.openOutputStream(uri,"wt")?.use{it.write(report.toByteArray(Charsets.UTF_8))}?:error("Export unavailable")
    "Calibration evidence exported"
   }.getOrElse{"Calibration export failed: "+(it.message?:"unknown error")}
