@@ -2,6 +2,11 @@ package com.lamontlabs.recaster.spell
 import com.lamontlabs.recaster.ble.*
 
 class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:(SpellMatch)->Unit){
+ var clock:()->Long={System.nanoTime()/1_000_000L}
+ private var opened=0L
+ private var expired=false
+ private var earlyFirmware:WandEvent.Spell?=null
+ fun timeout(){if(held&&!expired){accept(WandEvent.Touch(0));held=true;expired=true;flush()}}
  var onUnrecognized:()->Unit={}
  var onRecognitionReport:(RecognitionReport)->Unit={}
  var onCalibration:(CalibrationQuality,Int)->Unit={_,_->}
@@ -25,12 +30,14 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
   if(result!=null&&!resolved){resolved=true;onMatch(SpellMatch(result.name,(1-result.distance).coerceIn(0.0,1.0),false))}
   else if(miss&&!resolved){resolved=true;onUnrecognized()}
  }
- fun reset(){onCalibration(CalibrationQuality.WAITING,0);onLiveTrace(emptyList());projector.cancel();idle.clear();held=false;capturing=false;sequence.reset();firmwareSeen=false;resolved=false;touchCycle=false;pending=null;validUnmatched=false}
+ fun reset(){onCalibration(CalibrationQuality.WAITING,0);onLiveTrace(emptyList());projector.cancel();idle.clear();held=false;expired=false;earlyFirmware=null;capturing=false;sequence.reset();firmwareSeen=false;resolved=false;touchCycle=false;pending=null;validUnmatched=false}
  fun accept(event:WandEvent){
   when(event){
    is WandEvent.Touch->{
     val next=event.mask==15
+    if(expired){if(!next){expired=false;held=false};return}
     if(next&&!held){
+     opened=clock();earlyFirmware=null
      flush();firmwareSeen=false;resolved=false;touchCycle=true
      val quality=projector.quality(idle.toList())
      capturing=projector.calibrate(idle.toList())&&projector.begin()
@@ -38,6 +45,8 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
      idle.clear();onLiveTrace(emptyList())
     }
     if(!next&&held){
+     if(clock()-opened<500){projector.cancel();capturing=false;held=false;resolved=true;earlyFirmware=null;idle.clear();onCalibration(CalibrationQuality.WAITING,0);return}
+     earlyFirmware?.let{earlyFirmware=null;accept(it)}
      if(capturing&&!firmwareSeen){val trace=projector.finish();if(trace!=null)onTrace(trace.toList()) else onInvalidCapture();pending=trace?.let{val report=matcher.diagnose(it);onRecognitionReport(report);if(report.decision==RecognitionDecision.ACCEPTED)report.candidates.first() else null};validUnmatched=trace!=null&&pending==null}else {projector.cancel();if(!firmwareSeen)onInvalidCapture()}
      capturing=false;idle.clear();onCalibration(CalibrationQuality.WAITING,0)
     }
@@ -52,6 +61,8 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
     else {event.samples.forEach{if(idle.size==100)idle.removeFirst();idle.addLast(it)};onCalibration(projector.quality(idle.toList()),idle.size)}
    }
    is WandEvent.Spell->{
+    if(expired)return
+    if(held&&clock()-opened<500){earlyFirmware=event;return}
     pending=null;validUnmatched=false
     if(!touchCycle||!resolved){
      resolved=true
