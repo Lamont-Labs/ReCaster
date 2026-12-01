@@ -4,18 +4,15 @@ data class LocalDuel(val spell:String,val readyAt:Long,val deadline:Long,val win
  fun tick(now:Long)=if(!finished&&now>=deadline)copy(finished=true)else this
  fun cast(player:WandPlayer,name:String?,now:Long):LocalDuel{
   val current=tick(now)
-  if(current.finished||player in eliminated)return current
-  if(now<readyAt||!spell.equals(name,true)){
-   val next=eliminated+player
-   return copy(eliminated=next,finished=next.size==2)
-  }
+  if(current.finished)return current
+  if(now<readyAt||!spell.equals(name,true))return current
   return copy(winner=player,finished=true)
  }
  companion object{
   fun start(pool:List<String>,now:Long,random:kotlin.random.Random=kotlin.random.Random.Default):LocalDuel{
    require(pool.isNotEmpty())
    val ready=now+random.nextLong(2000,5001)
-   return LocalDuel(pool.random(random),ready,ready+8000)
+   return LocalDuel(pool.random(random),ready,ready+30000)
   }
  }
 }
