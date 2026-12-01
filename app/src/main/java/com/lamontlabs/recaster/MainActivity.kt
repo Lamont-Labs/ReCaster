@@ -260,6 +260,16 @@ class MainActivity : ComponentActivity() {
  private var calibrationSamples by mutableStateOf(0)
  private var liveTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
  private var touchMask by mutableStateOf(0)
+ private lateinit var traceStore:LocalTraceStore
+ private var traceLabel by mutableStateOf("Lumos")
+ private var traceArmed by mutableStateOf(false)
+ private var traceStatus by mutableStateOf("Recording off")
+ private var traceCount by mutableStateOf(0)
+ private var exportTrace:java.io.File?=null
+ private val traceExporter=registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")){uri->
+  val file=exportTrace;exportTrace=null
+  if(uri!=null&&file!=null)traceStatus=runCatching{contentResolver.openOutputStream(uri)?.use{out->file.inputStream().use{it.copyTo(out)}}?:error("Export unavailable");"Trace exported"}.getOrElse{"Export failed"}
+ }
  private var capturedTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
  private var capturedTarget by mutableStateOf<String?>(null)
  private var recognitionDetail by mutableStateOf("Awaiting cast")
@@ -322,8 +332,8 @@ class MainActivity : ComponentActivity() {
   }
   gesture.onCalibration={quality,count->calibrationQuality=quality;calibrationSamples=count}
   gesture.onLiveTrace={liveTrace=it}
-  gesture.onTrace={points->capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
-  gesture.onInvalidCapture={recognitionDetail="Insufficient or interrupted motion; no penalty"}
+  gesture.onTrace={points->if(traceArmed){traceArmed=false;traceStatus=runCatching{traceStore.save(PersonalTrace(traceLabel,points.toList()));traceCount=traceStore.files().size;"Recorded "+traceLabel}.getOrElse{"Recording failed or limit reached"}};capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
+  gesture.onInvalidCapture={if(traceArmed){traceArmed=false;traceStatus="Invalid capture; arm again"};recognitionDetail="Insufficient or interrupted motion; no penalty"}
   gesture.onUnrecognized={
    recognitionDetail="Valid motion; no matching spell"
    if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.ONE,null)
@@ -409,7 +419,7 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
   if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15)startMovement() else stopMovement()}
   if(event is WandEvent.Motion){
@@ -434,6 +444,7 @@ class MainActivity : ComponentActivity() {
   settings=LocalSettings(this);autoVideo=settings.autoVideo
   secureLighting=SecureLightingStore(this)
   runCatching{secureLighting.load()}.onSuccess{saved->if(saved!=null){gatewayEndpoint=saved.endpoint;gatewayEntity=saved.entity;gatewayToken=saved.token;savedLightingStatus="Encrypted configuration loaded; verification required"}}.onFailure{savedLightingStatus="Saved configuration unavailable; clear and re-enter credentials"}
+  traceStore=LocalTraceStore(this);traceCount=traceStore.files().size
   training=Training(LocalProgressStore(this))
   physicalPractice=PhysicalPractice(training)
   activityStats=LocalActivityStats(this);wizardStore=LocalWizardStore(this);wizard=wizardStore.load()
@@ -531,6 +542,24 @@ class MainActivity : ComponentActivity() {
          Text("Last spell: "+lastSpell)
          Text(recognitionDetail)
          Text("Live trail uses projected motion, not absolute wand position.")
+         Text("Personal gesture diagnostics",style=MaterialTheme.typography.titleLarge)
+         Text("Record one valid projected gesture with a self-selected label. Does not change recognition templates.")
+         var labelMenu by remember{mutableStateOf(false)}
+         Box{
+          OutlinedButton(enabled=!traceArmed,onClick={labelMenu=true}){Text(traceLabel)}
+          DropdownMenu(expanded=labelMenu,onDismissRequest={labelMenu=false}){
+           SpellCatalog.entries.forEach{entry->DropdownMenuItem(text={Text(entry.name)},onClick={traceLabel=entry.name;labelMenu=false})}
+          }
+         }
+         Button(enabled=wandReady&&primaryMotion&&touchMask==0&&!traceArmed&&traceCount<100,onClick={traceArmed=true;traceStatus="Armed: cast "+traceLabel}){Text("Record next gesture")}
+         if(traceArmed)TextButton(onClick={traceArmed=false;traceStatus="Recording cancelled"}){Text("Cancel recording")}
+         Text("$traceCount / 100 private recordings • $traceStatus")
+         traceStore.files().forEachIndexed{i,file->
+          TextButton(onClick={exportTrace=file;traceExporter.launch("recaster-trace-"+(i+1)+".csv")}){Text("Export recording "+(i+1))}
+         }
+         var confirmClear by remember{mutableStateOf(false)}
+         TextButton(enabled=traceCount>0,onClick={confirmClear=true}){Text("Delete recordings")}
+         if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Delete all personal recordings?")},confirmButton={TextButton(onClick={confirmClear=false;traceArmed=false;traceStatus=runCatching{traceStore.clear();"Recordings deleted"}.getOrElse{"Deletion incomplete"};traceCount=traceStore.files().size}){Text("Delete")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Cancel")}})
          Button(onClick={page="Devices"}){Text("Connection and motion controls")}
         }
        }
