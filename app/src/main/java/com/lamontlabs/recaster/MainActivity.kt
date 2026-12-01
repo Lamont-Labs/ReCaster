@@ -59,11 +59,13 @@ class MainActivity : ComponentActivity() {
  private lateinit var gesture:CastingSession
  private val handler=android.os.Handler(android.os.Looper.getMainLooper())
  private val flushCast=Runnable{gesture.flush()}
+ private var boxEffects by mutableStateOf(false)
  private var hardwareEffects by mutableStateOf(false)
  private var effectStatus by mutableStateOf("Hardware playback disabled")
  private fun playHardware(name:String){
   val steps=SpellCatalog.find(name)?.effects.orEmpty()
   effectStatus=if(steps.isEmpty()) "No reconstructed effect" else if(transport.playEffect(steps)) "Lighting commands queued: "+name else "Wand unavailable or queue busy"
+  if(boxEffects){val box=BoxEffects.fromWand(steps);effectStatus+=" • Box: "+(if(box.isNotEmpty()&&boxTransport.playEffect(box))"queued" else "unavailable")}
  }
  private var importedNames by mutableStateOf(setOf<String>())
  private var importStatus by mutableStateOf("")
@@ -237,6 +239,7 @@ class MainActivity : ComponentActivity() {
        Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it})
        Text("Enable experimental wand lighting")
       }
+      Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=boxEffects,onCheckedChange={boxEffects=it});Text("Include experimental box lighting")}
       Text(effectStatus)
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
       OutlinedButton(onClick={boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
