@@ -1005,6 +1005,34 @@ class MainActivity : ComponentActivity() {
            originalInfo["notable_uses"]?.let{Text(it)}
            originalInfo["spell_active"]?.let{Text("Manifest availability: "+if(it=="true")"Active" else "Inactive")}
            originalInfo["compatible_devices"]?.takeIf{it!="[]"}?.let{Text("Documented devices: "+it)}
+           if(entry.name.equals("Colovaria",true)){
+            Text("Choose your house")
+            WizardHouse.entries.forEach{house->
+             Row(verticalAlignment=Alignment.CenterVertically){
+              RadioButton(selected=wizard.house==house,onClick={
+               val updated=wizard.copy(house=house)
+               if(wizardStore.save(updated)){wizard=updated;wizardStatus="Profile saved";MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}}else wizardStatus="Save failed"
+              })
+              Text(house.name.lowercase().replaceFirstChar{it.uppercase()})
+             }
+            }
+            Text(wizardStatus)
+           }
+           if(entry.name.equals("Expecto Patronum",true)){
+            Text("Choose your Patronus")
+            mediaStore.patronusNames().forEach{guardian->
+             Row(verticalAlignment=Alignment.CenterVertically){
+              RadioButton(selected=PatronusMedia.key(wizard.patronus)==PatronusMedia.key(guardian),onClick={
+               val updated=wizard.copy(patronus=guardian)
+               if(wizardStore.save(updated)){wizard=updated;wizardStatus="Profile saved"}else wizardStatus="Save failed"
+              })
+              Text(guardian.replaceFirstChar{it.uppercase()},Modifier.weight(1f))
+              TextButton(onClick={closePayoff();showPayoff(mediaStore.patronusVideo(guardian)?.absolutePath)}){Text("Preview")}
+             }
+            }
+            if(mediaStore.patronusNames().isEmpty())Text("No guardian videos imported")
+            Text(wizardStatus)
+           }
            Text(if(entry.gestureReferenceAvailable) "Gesture reference located upstream" else "Gesture reference not located")
            Text(if(entry.effects.isEmpty()) "Effect not reconstructed" else "Effect steps: ${entry.effects.size}")
            Text(if(entry.name in importedNames) "Local reference imported • physical accuracy unverified" else "No local gesture reference")
