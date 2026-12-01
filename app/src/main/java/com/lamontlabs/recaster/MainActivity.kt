@@ -29,6 +29,16 @@ import com.lamontlabs.recaster.ble.*
 import com.lamontlabs.recaster.spell.*
 
 class MainActivity : ComponentActivity() {
+ private lateinit var secureLighting:SecureLightingStore
+ private lateinit var settings:LocalSettings
+ private var savedLightingStatus by mutableStateOf("")
+ private fun saveLighting(){
+  savedLightingStatus=if(runCatching{secureLighting.save(SavedLighting(gatewayEndpoint,gatewayEntity,gatewayToken))}.isSuccess)"Encrypted configuration saved" else "Could not save configuration"
+ }
+ private fun clearLighting(){
+  invalidateGateway();gatewayEndpoint="";gatewayEntity="";gatewayToken=""
+  savedLightingStatus=if(runCatching{secureLighting.clear()}.isSuccess)"Saved configuration removed" else "Could not remove saved configuration"
+ }
  private var gatewayEndpoint by mutableStateOf("")
  private var gatewayEntity by mutableStateOf("")
  private var gatewayToken by mutableStateOf("")
@@ -413,6 +423,9 @@ class MainActivity : ComponentActivity() {
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  settings=LocalSettings(this);autoVideo=settings.autoVideo
+  secureLighting=SecureLightingStore(this)
+  runCatching{secureLighting.load()}.onSuccess{saved->if(saved!=null){gatewayEndpoint=saved.endpoint;gatewayEntity=saved.entity;gatewayToken=saved.token;savedLightingStatus="Encrypted configuration loaded; verification required"}}.onFailure{savedLightingStatus="Saved configuration unavailable; clear and re-enter credentials"}
   training=Training(LocalProgressStore(this))
   physicalPractice=PhysicalPractice(training)
   activityStats=LocalActivityStats(this);wizardStore=LocalWizardStore(this);wizard=wizardStore.load()
@@ -469,7 +482,7 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects")) { (destination,description) ->
+        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
@@ -572,6 +585,19 @@ class MainActivity : ComponentActivity() {
          Text(wizardStatus)
         }
        }
+      } else if(page=="Settings") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         Text("Settings",style=MaterialTheme.typography.headlineMedium)
+         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it});Text("Automatic payoff videos")}
+         Text("Hardware effects and physical lighting require activation each session.")
+         Text("Gateway credentials are encrypted using Android Keystore when explicitly saved.")
+         Button(onClick={page="Lighting"}){Text("Manage lighting configuration")}
+         OutlinedButton(enabled=!gatewayBusy,onClick={settings.reset();autoVideo=false;hardwareEffects=false;boxEffects=false;lightingEnabled=false;clearLighting()}){Text("Reset preferences and gateway")}
+         Text(savedLightingStatus)
+         Text("Reset preserves wizard profile, spell progress and imported media.")
+        }
+       }
       } else if(page=="Lighting") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -582,7 +608,12 @@ class MainActivity : ComponentActivity() {
          Text(lightingStatus)
          OutlinedTextField(value=gatewayEndpoint,onValueChange={gatewayEndpoint=it;invalidateGateway()},enabled=!gatewayBusy,label={Text("HTTPS Home Assistant origin")},singleLine=true)
          OutlinedTextField(value=gatewayEntity,onValueChange={gatewayEntity=it;invalidateGateway()},enabled=!gatewayBusy,label={Text("Light entity ID")},singleLine=true)
-         OutlinedTextField(value=gatewayToken,onValueChange={gatewayToken=it;invalidateGateway()},enabled=!gatewayBusy,label={Text("Access token (session only)")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),singleLine=true)
+         OutlinedTextField(value=gatewayToken,onValueChange={gatewayToken=it;invalidateGateway()},enabled=!gatewayBusy,label={Text("Access token")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),singleLine=true)
+         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+          OutlinedButton(enabled=!gatewayBusy,onClick={saveLighting()}){Text("Save encrypted")}
+          OutlinedButton(enabled=!gatewayBusy,onClick={clearLighting()}){Text("Forget gateway")}
+         }
+         Text(savedLightingStatus)
          Button(enabled=!gatewayBusy,onClick={gatewayRequest()}){Text("Test gateway")}
          Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=gatewayEnabled,enabled=gatewayVerified&&!gatewayBusy,onCheckedChange={gatewayEnabled=it});Text("Enable physical lighting")}
          if(gatewayBusy)CircularProgressIndicator()
@@ -716,7 +747,7 @@ class MainActivity : ComponentActivity() {
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={physicalPractice.cancel();practiceTarget=null}){Text("Cancel practice")}}}
        Text("61 documented spells • 5 reconstructed effects")
        OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("audio/*","video/*"))}){Text("Import media pack files")}
-       Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it});Text("Automatic payoff videos")}
+       Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it});Text("Automatic payoff videos")}
        if(mediaStatus.isNotEmpty())Text(mediaStatus)
        Text("Local gesture references: ${importedNames.size}/61")
        LinearProgressIndicator(progress={importedNames.size/61f},modifier=Modifier.fillMaxWidth())
