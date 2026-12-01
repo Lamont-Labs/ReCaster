@@ -12,21 +12,23 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
  private var capturing=false
  private var sequence:Int?=null
  private var firmwareSeen=false
+ private var resolved=false
+ private var touchCycle=false
  private var pending:DirectionalResult?=null
  // Call flush after the firmware notification grace period, or before the next cast.
  fun flush(){
   val result=pending;pending=null
   val miss=validUnmatched;validUnmatched=false
-  if(result!=null&&!firmwareSeen)onMatch(SpellMatch(result.name,(1-result.distance).coerceIn(0.0,1.0),false))
-  else if(miss&&!firmwareSeen)onUnrecognized()
+  if(result!=null&&!resolved){resolved=true;onMatch(SpellMatch(result.name,(1-result.distance).coerceIn(0.0,1.0),false))}
+  else if(miss&&!resolved){resolved=true;onUnrecognized()}
  }
- fun reset(){projector.cancel();idle.clear();held=false;capturing=false;sequence=null;firmwareSeen=false;pending=null;validUnmatched=false}
+ fun reset(){projector.cancel();idle.clear();held=false;capturing=false;sequence=null;firmwareSeen=false;resolved=false;touchCycle=false;pending=null;validUnmatched=false}
  fun accept(event:WandEvent){
   when(event){
    is WandEvent.Touch->{
     val next=event.mask==15
     if(next&&!held){
-     flush();firmwareSeen=false
+     flush();firmwareSeen=false;resolved=false;touchCycle=true
      capturing=projector.calibrate(idle.toList())&&projector.begin()
      idle.clear()
     }
@@ -47,7 +49,8 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
    }
    is WandEvent.Spell->{
     pending=null;validUnmatched=false
-    if(!firmwareSeen||!held){
+    if(!touchCycle||!resolved){
+     resolved=true
      onMatch(SpellMatch(event.name,1.0,true))
     }
     firmwareSeen=true;projector.cancel();capturing=false
