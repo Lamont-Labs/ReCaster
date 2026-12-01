@@ -39,11 +39,11 @@ class LocalMacroStore(context:Context){
   check(prefs.edit().putString("book",output.toString()).putString("sha256",digest).commit())
   return MacroImportReport(output.keys().asSequence().map{it.substringBefore("|")}.toSet().size,variants,rejected,digest)
  }
- fun effect(name:String,kind:DeviceKind):List<EffectStep>? {
+ fun effect(name:String,kind:DeviceKind,variables:Map<String,String> = mapOf("house_color" to "D4AF37")):List<EffectStep>? {
   val canonical=SpellCatalog.find(name)?.name?:return null
   val book=JSONObject(prefs.getString("book","{}")?:"{}")
   val raw=book.optJSONArray(canonical+"|"+kind.name)?.optString(0)?.takeIf{it.isNotEmpty()}?:return null
-  return MacroJsonImport.parse(raw,kind,mapOf("house_color" to "D4AF37")).steps
+  return MacroJsonImport.parse(raw,kind,variables).steps
  }
  fun fingerprint():String?=prefs.getString("sha256",null)
  fun clear():Boolean=prefs.edit().clear().commit()
