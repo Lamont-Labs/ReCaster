@@ -61,7 +61,8 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  }
  fun playEffect(steps:List<EffectStep>):Boolean {
   check(Looper.myLooper()==Looper.getMainLooper())
-  if(kind!=DeviceKind.WAND || steps.isEmpty() || steps.any{it is EffectStep.Buzz}) return false
+  if(kind==DeviceKind.UNKNOWN || steps.isEmpty() || steps.any{it is EffectStep.Buzz}) return false
+  if(kind==DeviceKind.BOX && !BoxEffects.supports(steps))return false
   return enqueue(EffectEncoder.packets(steps,mtu))
  }
  fun clearLights():Boolean {
