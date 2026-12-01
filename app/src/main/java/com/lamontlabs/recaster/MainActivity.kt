@@ -30,7 +30,9 @@ import com.lamontlabs.recaster.spell.*
 
 class MainActivity : ComponentActivity() {
  private lateinit var secureLighting:SecureLightingStore
+ private var wandColor by mutableStateOf(0x003060)
  private lateinit var settings:LocalSettings
+ private fun applyWandColor(rgb:Int){wandColor=rgb;transport.ambientColor=rgb;secondTransport.ambientColor=rgb}
  private var savedLightingStatus by mutableStateOf("")
  private fun saveLighting(){
   savedLightingStatus=if(runCatching{secureLighting.save(SavedLighting(gatewayEndpoint,gatewayEntity,gatewayToken))}.isSuccess)"Encrypted configuration saved" else "Could not save configuration"
@@ -576,7 +578,7 @@ class MainActivity : ComponentActivity() {
    }
    if(activeCheckpointBlocked) calibrationHistoryStatus="Active checkpoint unavailable; explicit discard required"
   }
-  settings=LocalSettings(this);autoVideo=settings.autoVideo
+  settings=LocalSettings(this);autoVideo=settings.autoVideo;wandColor=settings.wandColor
   secureLighting=SecureLightingStore(this)
   runCatching{secureLighting.load()}.onSuccess{saved->if(saved!=null){gatewayEndpoint=saved.endpoint;gatewayEntity=saved.entity;gatewayToken=saved.token;savedLightingStatus="Encrypted configuration loaded; verification required"}}.onFailure{savedLightingStatus="Saved configuration unavailable; clear and re-enter credentials"}
   traceStore=LocalTraceStore(this);traceCount=traceStore.files().size
@@ -594,6 +596,7 @@ class MainActivity : ComponentActivity() {
   },{ wandStatus(it) },{ battery=it },{playerWands.route(WandPlayer.ONE,it)})
   boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
   secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it=="Live notifications enabled"&&hardwareEffects&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))secondTransport.playWelcome();if(it.startsWith("Motion interrupted")){resetSecond();if(localPhysical){localDuel=null;localPhysical=false}};if(it.startsWith("Disconnected")||it.startsWith("Connection failed")||it=="Connection unavailable"||it=="Connection rejected"){if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
+  applyWandColor(wandColor)
   restoreConnections()
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
@@ -804,11 +807,15 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Settings",style=MaterialTheme.typography.headlineMedium)
+         Text("Default wand color")
+         listOf("Blue" to 0x003060,"Red" to 0x600000,"Green" to 0x006000,"Gold" to 0x604800,"Purple" to 0x480060,"White" to 0x606060).forEach{(name,rgb)->
+          Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wandColor==rgb,onClick={settings.wandColor=rgb;applyWandColor(rgb)});Box(Modifier.size(24.dp).background(Color(0xFF000000.toInt() or rgb),CircleShape));Text(name,Modifier.padding(start=8.dp))}
+         }
          Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it});Text("Automatic payoff videos")}
          Text("Hardware effects and physical lighting require activation each session.")
          Text("Gateway credentials are encrypted using Android Keystore when explicitly saved.")
          Button(onClick={page="Lighting"}){Text("Manage lighting configuration")}
-         OutlinedButton(enabled=!gatewayBusy,onClick={settings.reset();autoVideo=false;hardwareEffects=false;boxEffects=false;lightingEnabled=false;clearLighting()}){Text("Reset preferences and gateway")}
+         OutlinedButton(enabled=!gatewayBusy,onClick={settings.reset();applyWandColor(settings.wandColor);transport.stopCastingGlow();secondTransport.stopCastingGlow();transport.interruptWelcome();secondTransport.interruptWelcome();autoVideo=false;hardwareEffects=false;boxEffects=false;lightingEnabled=false;clearLighting()}){Text("Reset preferences and gateway")}
          Text(savedLightingStatus)
          Text("Reset preserves wizard profile, spell progress and imported media.")
         }
