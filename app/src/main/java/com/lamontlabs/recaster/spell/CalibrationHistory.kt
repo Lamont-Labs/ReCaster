@@ -4,7 +4,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class CalibrationRecord(val target: String, val completedAt: Long, val summary: PhysicalCalibrationSummary)
+data class CalibrationRecord(val target: String, val completedAt: Long, val summary: PhysicalCalibrationSummary, val id: String = "")
 
 class CalibrationHistory(private val preferences: SharedPreferences) {
     fun read(): List<CalibrationRecord> {
@@ -13,19 +13,22 @@ class CalibrationHistory(private val preferences: SharedPreferences) {
             runCatching {
                 val item = array.getJSONObject(index)
                 CalibrationRecord(item.getString("target"), item.getLong("completedAt"),
-                    PhysicalCalibrationSummary(item.getInt("attempts"), item.getInt("successes")))
+                    PhysicalCalibrationSummary(item.getInt("attempts"), item.getInt("successes")), item.optString("id"))
             }.getOrNull()
         }.takeLast(200)
     }
 
     fun append(session: CalibrationSession, completedAt: Long): Boolean {
         if (session.state != CalibrationSessionState.COMPLETED) return false
-        val records = (read() + CalibrationRecord(session.target, completedAt, session.summary)).takeLast(200)
+        if (preferences.getInt("schema_version", 1) != 1) return false
+        val existing = read()
+        if (existing.any { it.id == session.id }) return true
+        val records = (existing + CalibrationRecord(session.target, completedAt, session.summary, session.id)).takeLast(200)
         val array = JSONArray()
         records.forEach { record ->
             array.put(JSONObject().put("target", record.target).put("completedAt", record.completedAt)
-                .put("attempts", record.summary.attempts).put("successes", record.summary.successes))
+                .put("id", record.id).put("attempts", record.summary.attempts).put("successes", record.summary.successes))
         }
-        return preferences.edit().putString("sessions", array.toString()).commit()
+        return preferences.edit().putInt("schema_version", 1).putString("sessions", array.toString()).commit()
     }
 }
