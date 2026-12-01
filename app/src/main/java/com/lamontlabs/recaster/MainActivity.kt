@@ -30,13 +30,23 @@ import com.lamontlabs.recaster.spell.*
 
 class MainActivity : ComponentActivity() {
  private lateinit var transport: AndroidBleTransport
+ private var localDuel by mutableStateOf<LocalDuel?>(null)
+ private var localPhysical by mutableStateOf(false)
+ private var localOne by mutableStateOf(0)
+ private var localTwo by mutableStateOf(0)
+ private fun localCast(player:WandPlayer,name:String?){
+  val before=localDuel?:return
+  val after=before.cast(player,name,challengeNow())
+  if(!before.finished&&after.finished){if(after.winner==WandPlayer.ONE)localOne++;if(after.winner==WandPlayer.TWO)localTwo++}
+  localDuel=after
+ }
  private lateinit var secondTransport:AndroidBleTransport
  private var secondStatus by mutableStateOf("Second wand not connected")
  private var secondBattery by mutableStateOf<Int?>(null)
  private var secondSpell by mutableStateOf("None")
  private val playerWands=PlayerWands{player,event->
   if(player==WandPlayer.ONE)receiveEvent(event)
-  else if(event is WandEvent.Spell)secondSpell=event.name
+  else if(event is WandEvent.Spell){secondSpell=event.name;if(localPhysical)localCast(WandPlayer.TWO,event.name)}
  }
  private lateinit var boxTransport: AndroidBleTransport
  private var boxStatus by mutableStateOf("Box not connected")
@@ -238,6 +248,7 @@ class MainActivity : ComponentActivity() {
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    if(quickPhysical)quickCast(match.name)
    if(challengePhysical)submitChallenge(match.name)
+   if(localPhysical&&match.firmware)localCast(WandPlayer.ONE,match.name)
    finishPractice(match)
   }
   gesture.onTrace={points->capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
@@ -326,7 +337,7 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
   if(event is WandEvent.Touch){if(event.mask==15)startMovement() else stopMovement()}
   if(event is WandEvent.Motion){
@@ -361,7 +372,7 @@ class MainActivity : ComponentActivity() {
    if(index<0) devices.add(device) else devices[index]=device
   },{ wandStatus(it) },{ battery=it },{playerWands.route(WandPlayer.ONE,it)})
   boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
-  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it.startsWith("Disconnected")){secondBattery=null;playerWands.remove(WandPlayer.TWO)}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
+  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it.startsWith("Disconnected")){if(localPhysical){localDuel=null;localPhysical=false};secondBattery=null;playerWands.remove(WandPlayer.TWO)}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
     Surface(Modifier.fillMaxSize()) {
@@ -404,7 +415,7 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records")) { (destination,description) ->
+        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
@@ -520,6 +531,33 @@ class MainActivity : ComponentActivity() {
            Text("Quick Draw: ${s.wins} wins • ${s.duels-s.wins} losses")
            Text("Best winning recognition: "+(s.bestMs?.let{"$it ms"}?:"Not recorded"))
           }
+         }
+        }
+       }
+      } else if(page=="Local Duel") {
+       var now by remember{mutableStateOf(challengeNow())}
+       LaunchedEffect(Unit){while(true){now=challengeNow();localDuel=localDuel?.tick(now);delay(50)}}
+       DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;localOne=0;localTwo=0}}
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         Text("Local Duel",style=MaterialTheme.typography.headlineMedium)
+         Text("Player 1: $localOne • Player 2: $localTwo")
+         val round=localDuel
+         if(round==null||round.finished){
+          if(round!=null)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins";WandPlayer.TWO->"Player 2 wins";null->"No winner"})
+          Button(onClick={localPhysical=false;localDuel=LocalDuel.start(listOf("Lumos","Nox"),challengeNow())}){Text("Simulated round")}
+          Button(enabled=wandReady&&secondStatus=="Live notifications enabled",onClick={physicalPractice.cancel();practiceTarget=null;localPhysical=true;localDuel=LocalDuel.start(listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
+          Text("Physical rounds currently use Lumos firmware recognition.")
+          TextButton(onClick={localOne=0;localTwo=0}){Text("Reset scores")}
+         }else{
+          Text(round.spell,style=MaterialTheme.typography.headlineLarge)
+          Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium)
+          Text("Eliminated: "+round.eliminated.joinToString{if(it==WandPlayer.ONE)"Player 1" else "Player 2"}.ifEmpty{"None"})
+          if(!localPhysical){
+           Button(enabled=WandPlayer.ONE !in round.eliminated,onClick={localCast(WandPlayer.ONE,round.spell)}){Text("Player 1 cast")}
+           Button(enabled=WandPlayer.TWO !in round.eliminated,onClick={localCast(WandPlayer.TWO,round.spell)}){Text("Player 2 cast")}
+          }
+          TextButton(onClick={localDuel=null;localPhysical=false}){Text("Cancel round")}
          }
         }
        }
