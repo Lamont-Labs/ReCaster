@@ -272,6 +272,7 @@ class MainActivity : ComponentActivity() {
  }
  private var capturedTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
  private var capturedTarget by mutableStateOf<String?>(null)
+ private var recognitionReport by mutableStateOf<RecognitionReport?>(null)
  private var recognitionDetail by mutableStateOf("Awaiting cast")
  private lateinit var references:LocalReferenceStore
  private lateinit var gesture:CastingSession
@@ -331,6 +332,7 @@ class MainActivity : ComponentActivity() {
    finishPractice(match)
   }
   gesture.onCalibration={quality,count->calibrationQuality=quality;calibrationSamples=count}
+  gesture.onRecognitionReport={recognitionReport=it}
   gesture.onLiveTrace={liveTrace=it}
   gesture.onTrace={points->if(traceArmed){traceArmed=false;traceStatus=runCatching{traceStore.save(PersonalTrace(traceLabel,points.toList()));traceCount=traceStore.files().size;"Recorded "+traceLabel}.getOrElse{"Recording failed or limit reached"}};capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
   gesture.onInvalidCapture={if(traceArmed){traceArmed=false;traceStatus="Invalid capture; arm again"};recognitionDetail="Insufficient or interrupted motion; no penalty"}
@@ -419,7 +421,7 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
   if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15)startMovement() else stopMovement()}
   if(event is WandEvent.Motion){
@@ -541,6 +543,11 @@ class MainActivity : ComponentActivity() {
          }
          Text("Last spell: "+lastSpell)
          Text(recognitionDetail)
+         recognitionReport?.let{report->
+          Text("Motion decision: "+report.decision.name.replace('_',' '))
+          report.candidates.take(3).forEach{candidate->Text(candidate.name+" • distance "+String.format(java.util.Locale.US,"%.3f",candidate.distance)+" • correction "+candidate.rotationDegrees+"°")}
+          Text("Lower distance is better; these scores are not probabilities.")
+         }
          Text("Live trail uses projected motion, not absolute wand position.")
          Text("Personal gesture diagnostics",style=MaterialTheme.typography.titleLarge)
          Text("Record one valid projected gesture with a self-selected label. Does not change recognition templates.")
