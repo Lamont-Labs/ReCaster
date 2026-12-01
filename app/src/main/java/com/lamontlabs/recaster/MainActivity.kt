@@ -30,6 +30,9 @@ import com.lamontlabs.recaster.spell.*
 
 class MainActivity : ComponentActivity() {
  private lateinit var transport: AndroidBleTransport
+ private lateinit var boxTransport: AndroidBleTransport
+ private var boxStatus by mutableStateOf("Box not connected")
+ private var boxBattery by mutableStateOf<Int?>(null)
  private lateinit var training: Training
  private var audio: AudioTrack?=null
  private fun playCue(name:String) {
@@ -120,6 +123,7 @@ class MainActivity : ComponentActivity() {
    val index=devices.indexOfFirst { it.address==device.address }
    if(index<0) devices.add(device) else devices[index]=device
   },{ status=it; if(it.startsWith("Disconnected")) {battery=null;resetMotion()} },{ battery=it },{receiveEvent(it)})
+  boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
     Surface(Modifier.fillMaxSize()) {
@@ -220,7 +224,9 @@ class MainActivity : ComponentActivity() {
       Text("Wand & box diagnostics",style=MaterialTheme.typography.titleMedium)
       Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
        Text(status)
-       Text(battery?.let { "Battery: $it%" } ?: "Battery: not available")
+       Text(battery?.let { "Wand battery: $it%" } ?: "Wand battery: not available")
+       Text(boxStatus)
+       Text(boxBattery?.let { "Box battery: $it%" } ?: "Box battery: not available")
       } }
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
        Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
@@ -233,6 +239,7 @@ class MainActivity : ComponentActivity() {
       }
       Text(effectStatus)
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
+      OutlinedButton(onClick={boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
       Text("Motion diagnostics",style=MaterialTheme.typography.titleMedium)
       Text("Packets: $motionPackets • Samples: $motionSamples • Missing: $missingPackets")
       Text("Last recognized spell: $lastSpell")
@@ -247,7 +254,7 @@ class MainActivity : ComponentActivity() {
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
          Text(device.name,style=MaterialTheme.typography.titleMedium)
          Text("${device.kind} • ${device.rssi} dBm")
-         Button(onClick={battery=null;resetMotion();transport.connect(device)}) { Text("Connect") }
+         Button(onClick={if(device.kind==DeviceKind.BOX){transport.stopScan();boxBattery=null;boxTransport.connect(device)}else{battery=null;resetMotion();transport.connect(device)}}) { Text("Connect") }
         } }
        }
       }
@@ -258,5 +265,5 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onDestroy() { handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); super.onDestroy() }
+ override fun onDestroy() { handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); super.onDestroy() }
 }
