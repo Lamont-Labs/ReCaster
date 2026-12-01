@@ -69,12 +69,14 @@ class MainActivity : ComponentActivity() {
  private lateinit var transport: AndroidBleTransport
  private var localDuel by mutableStateOf<LocalDuel?>(null)
  private var localPhysical by mutableStateOf(false)
+ private var localRounds by mutableStateOf(0)
+ private val localMatchFinished get()=localOne>=3||localTwo>=3||localRounds>=9
  private var localOne by mutableStateOf(0)
  private var localTwo by mutableStateOf(0)
  private fun localCast(player:WandPlayer,name:String?){
   val before=localDuel?:return
   val after=before.cast(player,name,challengeNow())
-  if(!before.finished&&after.finished){if(after.winner==WandPlayer.ONE)localOne++;if(after.winner==WandPlayer.TWO)localTwo++}
+  if(!before.finished&&after.finished){localRounds++;if(after.winner==WandPlayer.ONE)localOne++;if(after.winner==WandPlayer.TWO)localTwo++}
   localDuel=after
  }
  private lateinit var secondTransport:AndroidBleTransport
@@ -649,28 +651,30 @@ class MainActivity : ComponentActivity() {
        }
       } else if(page=="Local Duel") {
        var now by remember{mutableStateOf(challengeNow())}
-       LaunchedEffect(Unit){while(true){now=challengeNow();localDuel=localDuel?.tick(now);delay(50)}}
-       DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;localOne=0;localTwo=0}}
+       LaunchedEffect(Unit){while(true){now=challengeNow();val before=localDuel;val after=before?.tick(now);if(before?.finished==false&&after?.finished==true)localRounds++;localDuel=after;delay(50)}}
+       DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;localOne=0;localTwo=0;localRounds=0}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Local Duel",style=MaterialTheme.typography.headlineMedium)
-         Text("Player 1: $localOne • Player 2: $localTwo")
+         Text("Player 1: $localOne • Player 2: $localTwo • Rounds: $localRounds/9")
+         if(localMatchFinished)Text(if(localOne==localTwo)"Match drawn" else if(localOne>localTwo)"Player 1 wins match" else "Player 2 wins match")
          val round=localDuel
          if(round==null||round.finished){
           if(round!=null)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins";WandPlayer.TWO->"Player 2 wins";null->"No winner"})
-          Button(onClick={localPhysical=false;localDuel=LocalDuel.start(listOf("Lumos","Nox"),challengeNow())}){Text("Simulated round")}
-          Button(enabled=wandReady&&secondStatus=="Live notifications enabled",onClick={physicalPractice.cancel();practiceTarget=null;localPhysical=true;localDuel=LocalDuel.start(if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())importedNames.sorted() else listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
+          Button(enabled=!localMatchFinished,onClick={localPhysical=false;localDuel=LocalDuel.start(listOf("Lumos","Nox"),challengeNow())}){Text("Simulated round")}
+          Button(enabled=!localMatchFinished&&wandReady&&secondStatus=="Live notifications enabled",onClick={physicalPractice.cancel();practiceTarget=null;localPhysical=true;localDuel=LocalDuel.start(if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())importedNames.sorted() else listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
           Text("Start motion on both wands to use imported spell references; otherwise rounds use Lumos firmware recognition.")
-          TextButton(onClick={localOne=0;localTwo=0}){Text("Reset scores")}
+          TextButton(onClick={localOne=0;localTwo=0;localRounds=0;localDuel=null;localPhysical=false}){Text("New match / rematch")}
          }else{
           Text(round.spell,style=MaterialTheme.typography.headlineLarge)
           Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium)
-          Text("Eliminated: "+round.eliminated.joinToString{if(it==WandPlayer.ONE)"Player 1" else "Player 2"}.ifEmpty{"None"})
+          Text("Incorrect casts may be retried. First correct cast wins.")
+          if(now>=round.readyAt)Text("Seconds remaining: "+((round.deadline-now).coerceAtLeast(0)+999)/1000)
           if(!localPhysical){
            Button(enabled=WandPlayer.ONE !in round.eliminated,onClick={localCast(WandPlayer.ONE,round.spell)}){Text("Player 1 cast")}
            Button(enabled=WandPlayer.TWO !in round.eliminated,onClick={localCast(WandPlayer.TWO,round.spell)}){Text("Player 2 cast")}
           }
-          TextButton(onClick={localDuel=null;localPhysical=false}){Text("Cancel round")}
+          TextButton(onClick={localDuel=round.copy(finished=true);localRounds++}){Text("Skip spell / void round")}
          }
         }
        }
