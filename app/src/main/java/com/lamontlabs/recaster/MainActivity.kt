@@ -923,6 +923,12 @@ class MainActivity : ComponentActivity() {
             !calibration.hasMinimumSamples() -> "Recognition readiness: preliminary evidence • ${calibration.attempts}/10 scored physical attempts"
             else -> "Recognition readiness: practice sample target reached • not an accuracy guarantee"
            })
+           Text(when {
+            entry.name !in importedNames -> "Next step: import a gesture reference before scored wand practice."
+            !calibration.hasMinimumSamples() -> "Next step: complete ${10-calibration.attempts} more scored wand attempts."
+            calibration.misses > 0 -> "Next step: review missed casts and compare your trace with the reference before adjusting your technique."
+            else -> "Next step: repeat practice at varied casting speeds to check consistency."
+           })
            OutlinedButton(enabled=wandReady,onClick={capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Simulated mastery: ${stats.successes.coerceAtMost(10)}/10")
