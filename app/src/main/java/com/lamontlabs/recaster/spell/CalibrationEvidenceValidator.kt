@@ -3,6 +3,15 @@ package com.lamontlabs.recaster.spell
 import org.json.JSONObject
 
 object CalibrationEvidenceValidator {
+    private fun equivalent(a: Any?, b: Any?): Boolean = when {
+        a is JSONObject && b is JSONObject ->
+            a.length() == b.length() && a.keys().asSequence().all { b.has(it) && equivalent(a.get(it), b.get(it)) }
+        a is org.json.JSONArray && b is org.json.JSONArray ->
+            a.length() == b.length() && (0 until a.length()).all { equivalent(a.get(it), b.get(it)) }
+        a is Number && b is Number -> a.toString().toBigDecimal().compareTo(b.toString().toBigDecimal()) == 0
+        else -> a == b
+    }
+
     fun validate(envelope: String): Boolean = runCatching {
         require(CalibrationEvidence.verify(envelope))
         val report = JSONObject(JSONObject(envelope).getString("payload"))
@@ -26,7 +35,7 @@ object CalibrationEvidenceValidator {
         }
         val expected = JSONObject(CalibrationEvidence.encode(records, exportedAt))
         // Recompute every exported field, including rates, counts and comparisons.
-        require(expected.similar(report))
+        require(equivalent(expected, report))
         true
     }.getOrDefault(false)
 }
