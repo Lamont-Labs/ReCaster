@@ -129,6 +129,8 @@ class MainActivity : ComponentActivity() {
  private var practiceTarget by mutableStateOf<String?>(null)
  private var practiceStatus by mutableStateOf("")
  private var guidedCalibration by mutableStateOf<CalibrationSession?>(null)
+ private val calibrationHistory by lazy { CalibrationHistory(getSharedPreferences("calibration_history", MODE_PRIVATE)) }
+ private var calibrationHistoryStatus by mutableStateOf("")
  private fun cancelCalibrationPractice(){
   guidedCalibration?.cancel()
   physicalPractice.cancel();practiceTarget=null;progressRevision++
@@ -146,8 +148,12 @@ class MainActivity : ComponentActivity() {
   practiceTarget=null;progressRevision++
   practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • mastery "+result.stats.successes.coerceAtMost(10)+"/10"
   guidedCalibration?.let{session->
-   if(session.record(result)&&session.state==CalibrationSessionState.ACTIVE){
-    physicalPractice.arm(session.target);practiceTarget=session.target
+   if(session.record(result)){
+    if(session.state==CalibrationSessionState.ACTIVE){
+     physicalPractice.arm(session.target);practiceTarget=session.target
+    } else if(session.state==CalibrationSessionState.COMPLETED){
+     calibrationHistoryStatus=if(runCatching{calibrationHistory.append(session,System.currentTimeMillis())}.getOrDefault(false)) "Calibration saved locally" else "Calibration history save failed"
+    }
    }
   }
   if(result.masteryAdvanced&&result.stats.mastered)playEvent(MagicEvent.CELEBRATION)
@@ -946,7 +952,18 @@ class MainActivity : ComponentActivity() {
             calibration.misses > 0 -> "Next step: review missed casts and compare your trace with the reference before adjusting your technique."
             else -> "Next step: repeat practice at varied casting speeds to check consistency."
            })
+           val history=remember(progressRevision,entry.name){calibrationHistory.read().filter{it.target==entry.name}}
+           if(history.isNotEmpty()){
+            Text("Completed calibration sessions: ${history.size}")
+            val latest=history.last().summary
+            Text("Latest saved session: ${latest.successes}/${latest.attempts} successful")
+            if(history.size>=2){
+             val previous=history[history.lastIndex-1].summary
+             Text("Previous saved session: ${previous.successes}/${previous.attempts} successful")
+            }
+           }
            guidedCalibration?.takeIf{it.target==entry.name}?.let{session->
+            if(session.state==CalibrationSessionState.COMPLETED) Text(calibrationHistoryStatus)
             val revision=progressRevision
             val summary=remember(session,revision){session.summary}
             Text("Guided calibration: ${summary.attempts}/${session.goal} • ${session.state.name.lowercase()}")
