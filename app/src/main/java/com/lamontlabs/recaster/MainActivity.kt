@@ -29,6 +29,25 @@ import com.lamontlabs.recaster.ble.*
 import com.lamontlabs.recaster.spell.*
 
 class MainActivity : ComponentActivity() {
+ private var gatewayEndpoint by mutableStateOf("")
+ private var gatewayEntity by mutableStateOf("")
+ private var gatewayToken by mutableStateOf("")
+ private var gatewayEnabled by mutableStateOf(false)
+ private var gatewayBusy by mutableStateOf(false)
+ private var gatewayVerified by mutableStateOf(false)
+ private val gatewayWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
+ private fun gatewayRequest(rule:LightingRule?=null){
+  if(gatewayBusy||rule!=null&&(!gatewayEnabled||!gatewayVerified))return
+  val gateway=runCatching{LightingGateway(gatewayEndpoint,gatewayEntity)}.getOrNull()
+  val token=gatewayToken
+  if(gateway==null||token.isBlank()){lightingStatus="Enter valid HTTPS endpoint, light entity and token";return}
+  gatewayBusy=true
+  gatewayWorker.execute{
+   val ok=runCatching{gateway.request(token,rule)}.getOrDefault(false)
+   handler.post{gatewayBusy=false;if(rule==null)gatewayVerified=ok;if(!ok){gatewayEnabled=false;gatewayVerified=false};lightingStatus=if(ok){if(rule==null)"Gateway connection verified" else "Lighting command accepted"}else "Gateway request failed"}
+  }
+ }
+ private fun invalidateGateway(){gatewayEnabled=false;gatewayVerified=false}
  private var lightingEnabled by mutableStateOf(false)
  private var lightingStatus by mutableStateOf("Preview only; no device connected")
  private var lightingPreview by mutableStateOf(false)
@@ -277,6 +296,7 @@ class MainActivity : ComponentActivity() {
    stopMovement()
    playCue(match.name)
    previewLighting(match.name)
+   if(gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))LightingRules.defaults(true).action(match.name)?.let{gatewayRequest(it)}
    if(autoVideo)videoFile=(if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?:mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull() else mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull())?.absolutePath
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    if(quickPhysical)quickCast(match.name)
@@ -556,10 +576,20 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Environmental lighting",style=MaterialTheme.typography.headlineMedium)
-         Text("Local preview only. No smart-home device is connected.")
+         Text("Preview and optional Home Assistant HTTPS gateway.")
          Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=lightingEnabled,onCheckedChange={lightingEnabled=it;if(!it){lightingPreview=false;lightingStatus="Preview disabled"}});Text("Enable spell lighting preview")}
          Box(Modifier.fillMaxWidth().height(120.dp).background(if(lightingPreview)Color(0xFFE9C77B) else Color(0xFF191622),RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){Text(if(lightingPreview)"LIGHTS ON" else "LIGHTS OFF",color=if(lightingPreview)Color.Black else Color.White)}
          Text(lightingStatus)
+         OutlinedTextField(value=gatewayEndpoint,onValueChange={gatewayEndpoint=it;invalidateGateway()},enabled=!gatewayBusy,label={Text("HTTPS Home Assistant origin")},singleLine=true)
+         OutlinedTextField(value=gatewayEntity,onValueChange={gatewayEntity=it;invalidateGateway()},enabled=!gatewayBusy,label={Text("Light entity ID")},singleLine=true)
+         OutlinedTextField(value=gatewayToken,onValueChange={gatewayToken=it;invalidateGateway()},enabled=!gatewayBusy,label={Text("Access token (session only)")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),singleLine=true)
+         Button(enabled=!gatewayBusy,onClick={gatewayRequest()}){Text("Test gateway")}
+         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=gatewayEnabled,enabled=gatewayVerified&&!gatewayBusy,onCheckedChange={gatewayEnabled=it});Text("Enable physical lighting")}
+         if(gatewayBusy)CircularProgressIndicator()
+         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+          OutlinedButton(enabled=gatewayEnabled&&!gatewayBusy,onClick={gatewayRequest(LightingRule("Lumos",true))}){Text("Physical on")}
+          OutlinedButton(enabled=gatewayEnabled&&!gatewayBusy,onClick={gatewayRequest(LightingRule("Nox",false))}){Text("Physical off")}
+         }
          Text("Lumos → Lights on")
          Text("Nox → Lights off")
          Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -842,6 +872,6 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onStop(){stopMovement();videoFile=null;mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
+ override fun onStop(){gatewayEnabled=false;stopMovement();videoFile=null;mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
+ override fun onDestroy() { gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }
