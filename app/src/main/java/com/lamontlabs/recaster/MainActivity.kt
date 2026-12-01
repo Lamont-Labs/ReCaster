@@ -255,11 +255,12 @@ class MainActivity : ComponentActivity() {
  private var movementPlayer:android.media.MediaPlayer?=null
  private var castingTouch=false
  private var wandReady=false
- private fun stopMovement(){movementPlayer?.release();movementPlayer=null;castingTouch=false}
+ private fun stopMovement(){if(::transport.isInitialized)transport.stopCastingGlow();movementPlayer?.release();movementPlayer=null;castingTouch=false}
  private fun startMovement(){
   if(castingTouch||!wandReady||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))return
   closePayoff()
   castingTouch=true
+  if(hardwareEffects)transport.startCastingGlow()
   val file=mediaStore.eventFile(MagicEvent.WAND_MOVEMENT)?:return
   try{
    val player=android.media.MediaPlayer();movementPlayer=player
@@ -1130,7 +1131,7 @@ class MainActivity : ComponentActivity() {
       }
       OutlinedButton(onClick={forgetConnection("primary");transport.disconnect();playerWands.remove(WandPlayer.ONE);wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
-       Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it})
+       Switch(checked=hardwareEffects,onCheckedChange={hardwareEffects=it;if(!it)transport.stopCastingGlow()})
        Text("Enable experimental wand lighting")
       }
       Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=boxEffects,onCheckedChange={boxEffects=it});Text("Include experimental box lighting")}
