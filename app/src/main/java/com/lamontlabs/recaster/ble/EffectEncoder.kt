@@ -5,6 +5,7 @@ sealed interface EffectStep {
  data class Delay(val milliseconds:Int):EffectStep
  data class Buzz(val milliseconds:Int):EffectStep
 }
+data class TimedEffectFrame(val bytes:ByteArray,val waitMs:Long)
 object EffectEncoder {
  private fun duration(n:Int,max:Int=65535):ByteArray {
   require(n in 0..max)
@@ -18,19 +19,22 @@ object EffectEncoder {
   is EffectStep.Delay -> byteArrayOf(0x10)+duration(s.milliseconds)
   is EffectStep.Buzz -> byteArrayOf(0x50)+duration(s.milliseconds,32767)
  }
- fun frames(steps:List<EffectStep>,mtu:Int=23):List<ByteArray> {
+ fun timedFrames(steps:List<EffectStep>,mtu:Int=23):List<TimedEffectFrame> {
   require(mtu in 23..517 && steps.size<=256)
   val limit=mtu-3
-  val result=mutableListOf<ByteArray>()
+  val result=mutableListOf<TimedEffectFrame>()
   var frame=byteArrayOf(0x68)
+  var wait=0L
   for(step in steps) {
    val bytes=encode(step)
-   if(frame.size+bytes.size>limit) { result.add(frame); frame=byteArrayOf(0x68) }
+   if(frame.size+bytes.size>limit) { result.add(TimedEffectFrame(frame,wait)); frame=byteArrayOf(0x68);wait=0 }
    frame+=bytes
+   if(step is EffectStep.Delay)wait+=step.milliseconds
   }
-  if(frame.size>1) result.add(frame)
+  if(frame.size>1) result.add(TimedEffectFrame(frame,wait))
   return result
  }
+ fun frames(steps:List<EffectStep>,mtu:Int=23):List<ByteArray> = timedFrames(steps,mtu).map{it.bytes}
  fun packets(steps:List<EffectStep>,mtu:Int=23):List<ByteArray> = frames(steps,mtu).flatMap{listOf(prefix(),it)}
  fun prefix()=byteArrayOf(0x60)
  fun clear()=byteArrayOf(0x40)
