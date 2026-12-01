@@ -35,13 +35,24 @@ class MainActivity : ComponentActivity() {
  private var boxBattery by mutableStateOf<Int?>(null)
  private lateinit var training: Training
  private lateinit var physicalPractice:PhysicalPractice
+ private lateinit var activityStats:LocalActivityStats
+ private var statsRevision by mutableStateOf(0)
+ private fun recordQuick(before:QuickDraw?,after:QuickDraw?){
+  if(before!=null&&before.result==null&&after?.result!=null){activityStats.save(quickPhysical,activityStats.load(quickPhysical).duel(after.result));statsRevision++}
+ }
+ private fun updateQuick(after:QuickDraw?){recordQuick(quickDraw,after);quickDraw=after}
+ private var challengeRecorded=false
+ private fun recordChallenge(now:Long){
+  val c=challenge?:return
+  if(!challengeRecorded&&c.finished(now)){challengeRecorded=true;activityStats.save(challengePhysical,activityStats.load(challengePhysical).challenge(c));statsRevision++}
+ }
  private var quickDraw by mutableStateOf<QuickDraw?>(null)
  private var quickPhysical by mutableStateOf(false)
- private fun quickCast(name:String?){quickDraw=quickDraw?.cast(name,challengeNow())}
+ private fun quickCast(name:String?){updateQuick(quickDraw?.cast(name,challengeNow()))}
  private var challenge by mutableStateOf<CastingChallenge?>(null)
  private var challengePhysical by mutableStateOf(false)
  private fun challengeNow()=android.os.SystemClock.elapsedRealtime()
- private fun submitChallenge(name:String?){challenge=challenge?.submit(name,challengeNow())}
+ private fun submitChallenge(name:String?){challenge=challenge?.submit(name,challengeNow());recordChallenge(challengeNow())}
  private var practiceTarget by mutableStateOf<String?>(null)
  private var practiceStatus by mutableStateOf("")
  private var progressRevision by mutableStateOf(0)
@@ -331,7 +342,7 @@ class MainActivity : ComponentActivity() {
   super.onCreate(savedInstanceState)
   training=Training(LocalProgressStore(this))
   physicalPractice=PhysicalPractice(training)
-  wizardStore=LocalWizardStore(this);wizard=wizardStore.load()
+  activityStats=LocalActivityStats(this);wizardStore=LocalWizardStore(this);wizard=wizardStore.load()
   macroStore=LocalMacroStore(this)
   mediaStore=LocalMediaStore(this)
   macroFingerprint=macroStore.fingerprint()
@@ -384,7 +395,7 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival")) { (destination,description) ->
+        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
@@ -487,10 +498,26 @@ class MainActivity : ComponentActivity() {
          Text(wizardStatus)
         }
        }
+      } else if(page=="Achievements") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{Text("Wizard achievements",style=MaterialTheme.typography.headlineMedium);Text("Completed challenges and Quick Draw rounds")}
+        items(listOf(false,true)){physical->
+         val s=remember(physical,statsRevision){activityStats.load(physical)}
+         Card(Modifier.fillMaxWidth()){
+          Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+           Text(if(physical)"Physical wand" else "Simulation",style=MaterialTheme.typography.titleLarge)
+           Text("Challenges: ${s.challenges} • Correct: ${s.correct} / ${s.attempted}")
+           Text("Best score: ${s.bestScore} • Best streak: ${s.bestStreak}")
+           Text("Quick Draw: ${s.wins} wins • ${s.duels-s.wins} losses")
+           Text("Best winning recognition: "+(s.bestMs?.let{"$it ms"}?:"Not recorded"))
+          }
+         }
+        }
+       }
       } else if(page=="Quick Draw") {
        var now by remember{mutableStateOf(challengeNow())}
        var difficulty by remember{mutableStateOf(4000L)}
-       LaunchedEffect(quickDraw?.readyAt){while(true){now=challengeNow();quickDraw=quickDraw?.tick(now);delay(50)}}
+       LaunchedEffect(quickDraw?.readyAt){while(true){now=challengeNow();updateQuick(quickDraw?.tick(now));delay(50)}}
        DisposableEffect(Unit){onDispose{quickDraw=null;quickPhysical=false}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -515,7 +542,7 @@ class MainActivity : ComponentActivity() {
        }
       } else if(page=="Challenge") {
        var now by remember{mutableStateOf(challengeNow())}
-       LaunchedEffect(challenge?.startedMs){while(true){now=challengeNow();delay(200)}}
+       LaunchedEffect(challenge?.startedMs){while(true){now=challengeNow();recordChallenge(now);delay(200)}}
        DisposableEffect(Unit){onDispose{challenge=null;challengePhysical=false}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -524,8 +551,8 @@ class MainActivity : ComponentActivity() {
          val current=challenge
          if(current==null||current.finished(now)){
           if(current!=null){Text("Result: ${current.correct} / ${current.targets.size}");Text("Attempted: ${current.index} • Best streak: ${current.bestStreak}")}
-          Button(onClick={challengePhysical=false;challenge=CastingChallenge.start(SpellCatalog.entries.map{it.name},challengeNow())}){Text("Start simulated challenge")}
-          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={physicalPractice.cancel();practiceTarget=null;challengePhysical=true;challenge=CastingChallenge.start(importedNames.sorted(),challengeNow())}){Text("Start wand challenge")}
+          Button(onClick={challengePhysical=false;challengeRecorded=false;challenge=CastingChallenge.start(SpellCatalog.entries.map{it.name},challengeNow())}){Text("Start simulated challenge")}
+          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={physicalPractice.cancel();practiceTarget=null;challengePhysical=true;challengeRecorded=false;challenge=CastingChallenge.start(importedNames.sorted(),challengeNow())}){Text("Start wand challenge")}
          }else{
           Text(if(challengePhysical)"Physical wand" else "Simulation")
           Text("Time remaining: "+((current.remaining(now)+999)/1000)+" s")
