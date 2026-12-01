@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
     for(uri in uris.take(512)){
      try{
       val filename=contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{cursor->if(cursor.moveToFirst())cursor.getString(0) else null}
+      if(filename!=null&&PatronusMedia.guardian(filename)!=null){mediaStore.importPatronus(filename,uri);accepted++;continue}
       val match=filename?.let{MediaFilename.match(it)}
       if(match==null){unmatched++;continue}
       mediaStore.import(match.spell,match.kind,uri);accepted++
@@ -151,7 +152,7 @@ class MainActivity : ComponentActivity() {
   gesture=CastingSession(DirectionalMatcher(GestureLibrary.load(records.associate{it.name to it.path}))){match->
    lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
    playCue(match.name)
-   if(autoVideo)videoFile=mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath
+   if(autoVideo)videoFile=(if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?:mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull() else mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull())?.absolutePath
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
   }
  }
@@ -276,6 +277,16 @@ class MainActivity : ComponentActivity() {
         }
         item{
          OutlinedTextField(value=wizard.patronus,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(patronus=v)},label={Text("Patronus preference")},singleLine=true)
+         Text("Imported guardians: "+mediaStore.patronusNames().size)
+         mediaStore.patronusNames().forEach{guardian->
+          Row(verticalAlignment=Alignment.CenterVertically){
+           RadioButton(selected=PatronusMedia.key(wizard.patronus)==PatronusMedia.key(guardian),onClick={wizard=wizard.copy(patronus=guardian)})
+           Text(guardian.replaceFirstChar{it.uppercase()},Modifier.weight(1f))
+           TextButton(onClick={videoFile=mediaStore.patronusVideo(guardian)?.absolutePath}){Text("Preview")}
+          }
+         }
+         OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("video/*"))}){Text("Import guardian videos")}
+         Text(mediaStatus)
          OutlinedTextField(value=wizard.wandName,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(wandName=v)},label={Text("Wand nickname")},singleLine=true)
          Button(onClick={wizardStatus=if(wizardStore.save(wizard))"Profile saved" else "Save failed"}){Text("Save profile")}
          TextButton(onClick={if(wizardStore.reset()){wizard=WizardProfile();wizardStatus="Profile reset"}}){Text("Reset profile")}
