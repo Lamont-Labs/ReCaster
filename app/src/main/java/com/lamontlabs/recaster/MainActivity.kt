@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
    }
   }
   if(newlyMastered||result.masteryAdvanced&&result.stats.mastered)queueCelebration()
-  else if(!result.success)playEvent(MagicEvent.MISHAP)
+  else if(match==null)playEvent(MagicEvent.MISHAP)
  }
  private lateinit var wizardStore:LocalWizardStore
  private var wizard by mutableStateOf(WizardProfile())
