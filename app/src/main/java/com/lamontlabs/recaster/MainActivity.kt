@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
        Button(onClick={duel.reset();duelState=duel.state}) { Text("New duel") }
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
-       Text("Starter catalog • reconstructed effects")
+       Text("61 documented spells • 5 reconstructed effects")
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items(SpellCatalog.entries,key={it.name}) { entry ->
          var expanded by remember { mutableStateOf(false) }
@@ -141,7 +141,9 @@ class MainActivity : ComponentActivity() {
           Text(entry.description)
           TextButton(onClick={expanded=!expanded}) { Text(if(expanded) "Hide details" else "View details") }
           if(expanded) {
-           Text("Effect steps: ${entry.effects.size}")
+           Text("Category: ${entry.category} • Reference level: ${entry.referenceLevel}")
+           Text(if(entry.gestureReferenceAvailable) "Gesture reference located upstream" else "Gesture reference not located")
+           Text(if(entry.effects.isEmpty()) "Effect not reconstructed" else "Effect steps: ${entry.effects.size}")
            Text("Original gesture not yet verified")
            Text("Hardware playback not yet enabled")
            var preview by remember { mutableStateOf(0) }
@@ -152,7 +154,7 @@ class MainActivity : ComponentActivity() {
             if(preview>0) { glowing=true; delay(cue.durationMs.toLong()); glowing=false }
            }
            Box(Modifier.size(44.dp).alpha(glow).background(Color(cue.color),CircleShape))
-           OutlinedButton(onClick={playCue(entry.name);preview++}) { Text("Preview sound and light") }
+           OutlinedButton(enabled=entry.effects.isNotEmpty(),onClick={playCue(entry.name);preview++}) { Text("Preview sound and light") }
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Mastery level: ${stats.mastery}")
