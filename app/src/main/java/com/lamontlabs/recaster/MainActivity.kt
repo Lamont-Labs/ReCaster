@@ -131,6 +131,14 @@ class MainActivity : ComponentActivity() {
  private var guidedCalibration by mutableStateOf<CalibrationSession?>(null)
  private val calibrationHistory by lazy { CalibrationHistory(getSharedPreferences("calibration_history", MODE_PRIVATE)) }
  private var calibrationHistoryStatus by mutableStateOf("")
+ private val calibrationSaveRecovery=CalibrationSaveRecovery{session,time->calibrationHistory.append(session,time)}
+ private var calibrationSavePending by mutableStateOf(false)
+ private fun retryCalibrationSave(){
+  val saved=calibrationSaveRecovery.retry()
+  calibrationSavePending=calibrationSaveRecovery.hasPending
+  calibrationHistoryStatus=if(saved) "Calibration saved locally" else "Calibration history save failed; retry available"
+  progressRevision++
+ }
  private var calibrationExportStatus by mutableStateOf("")
  private val calibrationExporter=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
   if(uri!=null) calibrationExportStatus=runCatching{
@@ -148,6 +156,7 @@ class MainActivity : ComponentActivity() {
   physicalPractice.cancel();practiceTarget=null;progressRevision++
  }
  private fun startGuidedCalibration(name:String){
+  if(calibrationSavePending) return
   cancelCalibrationPractice()
   guidedCalibration=CalibrationSession.start(name)
   physicalPractice.arm(name);practiceTarget=name
@@ -164,7 +173,9 @@ class MainActivity : ComponentActivity() {
     if(session.state==CalibrationSessionState.ACTIVE){
      physicalPractice.arm(session.target);practiceTarget=session.target
     } else if(session.state==CalibrationSessionState.COMPLETED){
-     calibrationHistoryStatus=if(runCatching{calibrationHistory.append(session,System.currentTimeMillis())}.getOrDefault(false)) "Calibration saved locally" else "Calibration history save failed"
+     val saved=calibrationSaveRecovery.submit(session,System.currentTimeMillis())
+     calibrationSavePending=calibrationSaveRecovery.hasPending
+     calibrationHistoryStatus=if(saved) "Calibration saved locally" else "Calibration history save failed; retry available"
     }
    }
   }
@@ -860,6 +871,10 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text(practiceStatus)
+       if(calibrationSavePending){
+        Text("Completed calibration awaiting save")
+        TextButton(onClick={retryCalibrationSave()}){Text("Retry calibration save")}
+       }
        OutlinedButton(onClick={calibrationExporter.launch("recaster-calibration.json")}){Text("Export calibration evidence")}
        if(calibrationExportStatus.isNotEmpty()) Text(calibrationExportStatus)
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
@@ -1000,7 +1015,7 @@ class MainActivity : ComponentActivity() {
             Text("Observed practice outcomes, not guaranteed recognition accuracy.")
             if(session.state==CalibrationSessionState.ACTIVE) TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel calibration")}
            }
-           OutlinedButton(enabled=wandReady&&entry.name in importedNames&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Start guided calibration")}
+           OutlinedButton(enabled=!calibrationSavePending&&wandReady&&entry.name in importedNames&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Start guided calibration")}
            OutlinedButton(enabled=wandReady,onClick={cancelCalibrationPractice();capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Simulated mastery: ${stats.successes.coerceAtMost(10)}/10")
