@@ -13,6 +13,7 @@ class LocalMacroStore(context:Context){
   require(spells.length() in 1..256)
   val digest=MessageDigest.getInstance("SHA-256").digest(json.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
   val output=JSONObject()
+  val metadata=JSONObject()
   val names=mutableSetOf<String>()
   var variants=0
   var rejected=0
@@ -20,6 +21,11 @@ class LocalMacroStore(context:Context){
    val spell=spells.getJSONObject(i)
    val name=SpellCatalog.find(spell.getString("spell_name"))?.name?:continue
    require(names.add(name))
+   val info=JSONObject()
+   for(field in listOf("description","incantation_name","pronunciation","notable_uses","spell_type","difficulty","required_level","spell_active","compatible_devices")){
+    if(spell.has(field)&&!spell.isNull(field))info.put(field,spell.get(field))
+   }
+   metadata.put(name,info)
    for((kind,key) in listOf(DeviceKind.WAND to "config_wand",DeviceKind.BOX to "config_wandbox")){
     val macros=spell.optJSONObject(key)?.optJSONArray("macros_payoff")?:continue
     require(macros.length()<=32)
@@ -36,7 +42,7 @@ class LocalMacroStore(context:Context){
    }
   }
   require(variants>0)
-  check(prefs.edit().putString("book",output.toString()).putString("sha256",digest).commit())
+  check(prefs.edit().putString("book",output.toString()).putString("sha256",digest).putString("metadata",metadata.toString()).commit())
   return MacroImportReport(output.keys().asSequence().map{it.substringBefore("|")}.toSet().size,variants,rejected,digest)
  }
  fun effect(name:String,kind:DeviceKind,variables:Map<String,String> = mapOf("house_color" to "D4AF37")):List<EffectStep>? {
@@ -44,6 +50,13 @@ class LocalMacroStore(context:Context){
   val book=JSONObject(prefs.getString("book","{}")?:"{}")
   val raw=book.optJSONArray(canonical+"|"+kind.name)?.optString(0)?.takeIf{it.isNotEmpty()}?:return null
   return MacroJsonImport.parse(raw,kind,variables).steps
+ }
+ fun information(name:String):Map<String,String> {
+  val canonical=SpellCatalog.find(name)?.name?:return emptyMap()
+  return runCatching {
+   val info=JSONObject(prefs.getString("metadata","{}")?:"{}").optJSONObject(canonical)?:return emptyMap()
+   info.keys().asSequence().associateWith{info.optString(it)}.filterValues{it.isNotBlank()}
+  }.getOrDefault(emptyMap())
  }
  fun fingerprint():String?=prefs.getString("sha256",null)
  fun clear():Boolean=prefs.edit().clear().commit()
