@@ -35,6 +35,10 @@ class MainActivity : ComponentActivity() {
  private var boxBattery by mutableStateOf<Int?>(null)
  private lateinit var training: Training
  private lateinit var physicalPractice:PhysicalPractice
+ private var challenge by mutableStateOf<CastingChallenge?>(null)
+ private var challengePhysical by mutableStateOf(false)
+ private fun challengeNow()=android.os.SystemClock.elapsedRealtime()
+ private fun submitChallenge(name:String?){challenge=challenge?.submit(name,challengeNow())}
  private var practiceTarget by mutableStateOf<String?>(null)
  private var practiceStatus by mutableStateOf("")
  private var progressRevision by mutableStateOf(0)
@@ -210,12 +214,14 @@ class MainActivity : ComponentActivity() {
    playCue(match.name)
    if(autoVideo)videoFile=(if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?:mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull() else mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull())?.absolutePath
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
+   if(challengePhysical)submitChallenge(match.name)
    finishPractice(match)
   }
   gesture.onTrace={points->capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
   gesture.onInvalidCapture={recognitionDetail="Insufficient or interrupted motion; no penalty"}
   gesture.onUnrecognized={
    recognitionDetail="Valid motion; no matching spell"
+   if(challengePhysical)submitChallenge(null)
    if(practiceTarget!=null&&practiceTarget in importedNames)finishPractice(null)
    else practiceStatus="No target reference available; attempt not scored"
   }
@@ -296,7 +302,7 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){if(challengePhysical){challenge=null;challengePhysical=false};physicalPractice.cancel();practiceTarget=null;stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence=null;handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
   if(event is WandEvent.Touch){if(event.mask==15)startMovement() else stopMovement()}
   if(event is WandEvent.Motion){
@@ -373,7 +379,7 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries")) { (destination,description) ->
+        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
@@ -474,6 +480,31 @@ class MainActivity : ComponentActivity() {
          Button(onClick={wizardStatus=if(wizardStore.save(wizard))"Profile saved" else "Save failed"}){Text("Save profile")}
          TextButton(onClick={if(wizardStore.reset()){wizard=WizardProfile();wizardStatus="Profile reset"}}){Text("Reset profile")}
          Text(wizardStatus)
+        }
+       }
+      } else if(page=="Challenge") {
+       var now by remember{mutableStateOf(challengeNow())}
+       LaunchedEffect(challenge?.startedMs){while(true){now=challengeNow();delay(200)}}
+       DisposableEffect(Unit){onDispose{challenge=null;challengePhysical=false}}
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         Text("Casting challenge",style=MaterialTheme.typography.headlineMedium)
+         Text("Ten targets • 60 seconds • session scores only")
+         val current=challenge
+         if(current==null||current.finished(now)){
+          if(current!=null){Text("Result: ${current.correct} / ${current.targets.size}");Text("Attempted: ${current.index} • Best streak: ${current.bestStreak}")}
+          Button(onClick={challengePhysical=false;challenge=CastingChallenge.start(SpellCatalog.entries.map{it.name},challengeNow())}){Text("Start simulated challenge")}
+          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={physicalPractice.cancel();practiceTarget=null;challengePhysical=true;challenge=CastingChallenge.start(importedNames.sorted(),challengeNow())}){Text("Start wand challenge")}
+         }else{
+          Text(if(challengePhysical)"Physical wand" else "Simulation")
+          Text("Time remaining: "+((current.remaining(now)+999)/1000)+" s")
+          LinearProgressIndicator(progress={current.remaining(now)/current.durationMs.toFloat()},modifier=Modifier.fillMaxWidth())
+          Text("Target ${current.index+1}: ${current.target(now)}",style=MaterialTheme.typography.headlineSmall)
+          Text("Correct: ${current.correct} • Streak: ${current.streak} • Best: ${current.bestStreak}")
+          if(!challengePhysical)Button(onClick={submitChallenge(current.target(challengeNow()))}){Text("Simulate correct cast")}
+          OutlinedButton(onClick={submitChallenge(null)}){Text("Skip / miss")}
+          TextButton(onClick={challenge=null;challengePhysical=false}){Text("End challenge")}
+         }
         }
        }
       } else if(page=="Duel") {
