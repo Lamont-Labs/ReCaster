@@ -208,6 +208,7 @@ class MainActivity : ComponentActivity() {
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    finishPractice(match)
   }
+  gesture.onUnrecognized={practiceStatus="Valid motion captured; no matching spell";finishPractice(null)}
  }
  private val referencePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
   val target=importTarget
@@ -394,6 +395,17 @@ class MainActivity : ComponentActivity() {
            Text(if(entry.gestureReferenceAvailable) "Gesture reference located upstream" else "Gesture reference not located")
            Text(if(entry.effects.isEmpty()) "Effect not reconstructed" else "Effect steps: ${entry.effects.size}")
            Text(if(entry.name in importedNames) "Local reference imported • physical accuracy unverified" else "No local gesture reference")
+           val trace=remember(entry.name,importedNames,importStatus){references.records().firstOrNull{it.name==entry.name}?.let{GestureNormalization.normalize(GestureReferenceParser.parse(it.name,it.path).points)}}
+           if(trace!=null){
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(160.dp).background(Color(0xFF100D19))){
+             val scale=minOf(size.width,size.height)*0.78f
+             fun point(p:ReferencePoint)=androidx.compose.ui.geometry.Offset(size.width/2+p.x.toFloat()*scale,size.height/2+p.y.toFloat()*scale)
+             trace.zipWithNext().forEach{(a,b)->drawLine(Color(0xFFE9C77B),point(a),point(b),strokeWidth=4.dp.toPx())}
+             drawCircle(Color(0xFF72B8A4),radius=6.dp.toPx(),center=point(trace.first()))
+             drawCircle(Color(0xFFD96577),radius=5.dp.toPx(),center=point(trace.last()))
+            }
+            Text("Green: start • Red: finish")
+           }
            OutlinedButton(onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
            if(entry.name in importedNames)TextButton(onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
            Text("Reconstructed lighting • hardware unverified")
@@ -415,7 +427,7 @@ class MainActivity : ComponentActivity() {
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
            val physical=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL)}
            Text("Physical practice: ${physical.successes}/${physical.attempts} • mastery ${physical.mastery}")
-           OutlinedButton(onClick={physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
+           OutlinedButton(enabled=wandReady,onClick={physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Mastery level: ${stats.mastery}")
            Button(onClick={
