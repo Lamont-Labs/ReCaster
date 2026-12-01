@@ -134,10 +134,13 @@ class MainActivity : ComponentActivity() {
  private var calibrationExportStatus by mutableStateOf("")
  private val calibrationExporter=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri->
   if(uri!=null) calibrationExportStatus=runCatching{
-   val report=CalibrationEvidence.encode(calibrationHistory.read(),System.currentTimeMillis())
+   val integrity=calibrationHistory.integrityStatus()
+   check(integrity=="valid"){"Storage integrity: "+integrity}
+   val report=CalibrationEvidence.seal(CalibrationEvidence.encode(calibrationHistory.read(),System.currentTimeMillis()))
+   check(CalibrationEvidence.verify(report)){"Checksum verification failed"}
    contentResolver.openOutputStream(uri,"wt")?.use{it.write(report.toByteArray(Charsets.UTF_8))}?:error("Export unavailable")
    "Calibration evidence exported"
-  }.getOrElse{"Calibration export failed"}
+  }.getOrElse{"Calibration export failed: "+(it.message?:"unknown error")}
   else calibrationExportStatus="Calibration export cancelled"
  }
  private fun cancelCalibrationPractice(){
