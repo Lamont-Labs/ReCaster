@@ -136,10 +136,12 @@ class MainActivity : ComponentActivity() {
  private val activeCalibrationCheckpoint by lazy { ActiveCalibrationCheckpoint(getSharedPreferences("calibration_active", MODE_PRIVATE)) }
  private var interruptedCalibration by mutableStateOf(false)
  private var activeCheckpointBlocked by mutableStateOf(false)
+ private var activeCheckpointBlocked by mutableStateOf(false)
  private fun resumeInterruptedCalibration(){
   val session=guidedCalibration ?: return
   if(!interruptedCalibration || calibrationSavePending || session.state!=CalibrationSessionState.ACTIVE) return
   if(!activeCalibrationCheckpoint.save(session)){calibrationHistoryStatus="Checkpoint save failed; retry resume";return}
+  if(!activeCalibrationCheckpoint.save(session)){calibrationHistoryStatus="Checkpoint save failed; resume blocked";return}
   physicalPractice.arm(session.target);practiceTarget=session.target
   capturedTrace=emptyList();capturedTarget=null
   interruptedCalibration=false;progressRevision++
@@ -195,7 +197,7 @@ class MainActivity : ComponentActivity() {
      physicalPractice.arm(session.target);practiceTarget=session.target
     } else if(session.state==CalibrationSessionState.COMPLETED){
      val saved=calibrationSaveRecovery.submit(session,System.currentTimeMillis())
-     if(saved || calibrationSaveRecovery.hasPending) activeCalibrationCheckpoint.clear()
+     if(saved && !activeCalibrationCheckpoint.clear()){activeCheckpointBlocked=true}
      calibrationSavePending=calibrationSaveRecovery.hasPending
      calibrationHistoryStatus=if(saved) "Calibration saved locally" else "Calibration history save failed; retry available"
     }
