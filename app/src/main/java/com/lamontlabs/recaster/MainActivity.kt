@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity() {
   val result=physicalPractice.finish(match)
   val newlyMastered=match?.let{training.creditRecognized(it,result?.takeIf{r->r.success}?.target)}?:false
   if(match!=null||result!=null)progressRevision++
-  if(result==null){if(newlyMastered)playEvent(MagicEvent.CELEBRATION);return}
+  if(result==null){if(newlyMastered)queueCelebration();return}
   practiceTarget=null
   practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • mastery "+result.stats.successes.coerceAtMost(10)+"/10"
   guidedCalibration?.let{session->
@@ -208,7 +208,7 @@ class MainActivity : ComponentActivity() {
     }
    }
   }
-  if(newlyMastered||result.masteryAdvanced&&result.stats.mastered)playEvent(MagicEvent.CELEBRATION)
+  if(newlyMastered||result.masteryAdvanced&&result.stats.mastered)queueCelebration()
   else if(!result.success)playEvent(MagicEvent.MISHAP)
  }
  private lateinit var wizardStore:LocalWizardStore
@@ -221,9 +221,15 @@ class MainActivity : ComponentActivity() {
  private var mediaKind=SpellMediaKind.AUDIO
  private var mediaStatus by mutableStateOf("")
  private var videoFile by mutableStateOf<String?>(null)
- private var nextPayoff:String?=null
- private fun closePayoff(){nextPayoff=null;videoFile=null}
- private fun advancePayoff(){val next=nextPayoff;nextPayoff=null;videoFile=next}
+ private val pendingPayoffs=ArrayDeque<String>()
+ private fun closePayoff(){pendingPayoffs.clear();videoFile=null}
+ private fun advancePayoff(){videoFile=pendingPayoffs.removeFirstOrNull()}
+ private fun queueCelebration(){
+  if(!autoVideo)return
+  val file=mediaStore.eventFile(MagicEvent.CELEBRATION)?.absolutePath?:return
+  if(videoFile==null)videoFile=file
+  else if(videoFile!=file&&file !in pendingPayoffs)pendingPayoffs.addLast(file)
+ }
  private var autoVideo by mutableStateOf(false)
  private var mediaBusy by mutableStateOf(false)
  private val mediaWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -289,7 +295,7 @@ class MainActivity : ComponentActivity() {
  }
  private fun playEvent(event:MagicEvent){
   val file=mediaStore.eventFile(event)?:return
-  if(event.kind==SpellMediaKind.VIDEO){if(autoVideo){nextPayoff=null;videoFile=file.absolutePath};return}
+  if(event.kind==SpellMediaKind.VIDEO){if(autoVideo){closePayoff();videoFile=file.absolutePath};return}
   mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null
   try{
    val player=android.media.MediaPlayer();mediaPlayer=player
@@ -398,7 +404,7 @@ class MainActivity : ComponentActivity() {
   secondGesture=CastingSession(DirectionalMatcher(library)){match->
    secondSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
    val newlyMastered=training.creditRecognized(match);progressRevision++
-   if(newlyMastered)playEvent(MagicEvent.CELEBRATION)
+   if(newlyMastered)queueCelebration()
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.TWO,match.name)
   }
   secondGesture.onUnrecognized={if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
@@ -412,7 +418,8 @@ class MainActivity : ComponentActivity() {
    if(autoVideo){
     val payoff=mediaStore.files(match.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath
     val patronus=if(match.name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?.absolutePath else null
-    nextPayoff=if(payoff!=null)patronus?.takeUnless{it==payoff} else null
+    closePayoff()
+    if(payoff!=null&&patronus!=null&&patronus!=payoff)pendingPayoffs.addLast(patronus)
     videoFile=payoff?:patronus
    }
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
@@ -778,7 +785,7 @@ class MainActivity : ComponentActivity() {
           Row(verticalAlignment=Alignment.CenterVertically){
            RadioButton(selected=PatronusMedia.key(wizard.patronus)==PatronusMedia.key(guardian),onClick={wizard=wizard.copy(patronus=guardian)})
            Text(guardian.replaceFirstChar{it.uppercase()},Modifier.weight(1f))
-           TextButton(onClick={videoFile=mediaStore.patronusVideo(guardian)?.absolutePath}){Text("Preview")}
+           TextButton(onClick={closePayoff();videoFile=mediaStore.patronusVideo(guardian)?.absolutePath}){Text("Preview")}
           }
          }
          OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("video/*"))}){Text("Import guardian videos")}
@@ -1050,7 +1057,7 @@ class MainActivity : ComponentActivity() {
            var glowing by remember { mutableStateOf(false) }
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
-           TextButton(onClick={videoFile=mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath;if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
+           TextButton(onClick={closePayoff();videoFile=mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath;if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
            TextButton(enabled=!mediaBusy,onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
            if(mediaStatus.isNotEmpty())Text(mediaStatus)
            val cue=SpellFeedback.cue(entry.name)
