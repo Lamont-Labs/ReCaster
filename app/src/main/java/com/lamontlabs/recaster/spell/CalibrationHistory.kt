@@ -7,6 +7,12 @@ import org.json.JSONObject
 data class CalibrationRecord(val target: String, val completedAt: Long, val summary: PhysicalCalibrationSummary, val id: String = "")
 
 class CalibrationHistory(private val preferences: SharedPreferences) {
+    fun integrityStatus(): String = runCatching {
+        if (preferences.getInt("schema_version", 1) != 1) return "unsupported_schema"
+        val array = JSONArray(preferences.getString("sessions", "[]") ?: "[]")
+        if (read().size != array.length()) "invalid_or_excess_records" else "valid"
+    }.getOrDefault("malformed_storage")
+
     fun read(): List<CalibrationRecord> {
         if (runCatching { preferences.getInt("schema_version", 1) }.getOrNull() != 1) return emptyList()
         val array = runCatching { JSONArray(preferences.getString("sessions", "[]") ?: "[]") }.getOrElse { return emptyList() }
