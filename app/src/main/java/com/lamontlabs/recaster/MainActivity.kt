@@ -918,7 +918,11 @@ class MainActivity : ComponentActivity() {
            val calibration=remember(progressRevision,entry.name){PhysicalCalibrationSummary.read(training,entry.name)}
            val observedRate=calibration.observedSuccessRate
            Text(if(observedRate==null) "Physical success rate: no scored attempts" else "Physical success rate: ${kotlin.math.round(observedRate*100).toInt()}% • ${calibration.misses} misses")
-           Text(if(calibration.hasMinimumSamples()) "Practice sample target reached • not an accuracy guarantee" else "Preliminary evidence: ${calibration.attempts}/10 scored physical attempts")
+           Text(when {
+            entry.name !in importedNames -> "Recognition readiness: gesture reference missing"
+            !calibration.hasMinimumSamples() -> "Recognition readiness: preliminary evidence • ${calibration.attempts}/10 scored physical attempts"
+            else -> "Recognition readiness: practice sample target reached • not an accuracy guarantee"
+           })
            OutlinedButton(enabled=wandReady,onClick={capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
            Text("Simulated mastery: ${stats.successes.coerceAtMost(10)}/10")
