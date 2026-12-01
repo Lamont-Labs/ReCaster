@@ -34,6 +34,9 @@ class MainActivity : ComponentActivity() {
  private var boxStatus by mutableStateOf("Box not connected")
  private var boxBattery by mutableStateOf<Int?>(null)
  private lateinit var training: Training
+ private lateinit var wizardStore:LocalWizardStore
+ private var wizard by mutableStateOf(WizardProfile())
+ private var wizardStatus by mutableStateOf("")
  private var audio: AudioTrack?=null
  private lateinit var mediaStore:LocalMediaStore
  private var mediaPlayer:android.media.MediaPlayer?=null
@@ -133,9 +136,9 @@ class MainActivity : ComponentActivity() {
  private var hardwareEffects by mutableStateOf(false)
  private var effectStatus by mutableStateOf("Hardware playback disabled")
  private fun playHardware(name:String){
-  val steps=macroStore.effect(name,DeviceKind.WAND)?:SpellCatalog.find(name)?.effects.orEmpty()
+  val steps=macroStore.effect(name,DeviceKind.WAND,wizard.variables())?:SpellCatalog.find(name)?.effects.orEmpty()
   effectStatus=if(steps.isEmpty()) "No reconstructed effect" else if(transport.playEffect(steps)) "Lighting commands queued: "+name else "Wand unavailable or queue busy"
-  if(boxEffects){val box=macroStore.effect(name,DeviceKind.BOX)?:BoxEffects.fromWand(steps);effectStatus+=" • Box: "+(if(box.isNotEmpty()&&boxTransport.playEffect(box))"queued" else "unavailable")}
+  if(boxEffects){val box=macroStore.effect(name,DeviceKind.BOX,wizard.variables())?:BoxEffects.fromWand(steps);effectStatus+=" • Box: "+(if(box.isNotEmpty()&&boxTransport.playEffect(box))"queued" else "unavailable")}
  }
  private var importedNames by mutableStateOf(setOf<String>())
  private var importStatus by mutableStateOf("")
@@ -190,6 +193,7 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   training=Training(LocalProgressStore(this))
+  wizardStore=LocalWizardStore(this);wizard=wizardStore.load()
   macroStore=LocalMacroStore(this)
   mediaStore=LocalMediaStore(this)
   macroFingerprint=macroStore.fingerprint()
@@ -247,7 +251,36 @@ class MainActivity : ComponentActivity() {
           Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
         }
-        item { Text("Offline companion • Personal use",style=MaterialTheme.typography.bodySmall) }
+        item {
+         OutlinedCard(onClick={page="Profile"},modifier=Modifier.fillMaxWidth()){
+          Column(Modifier.padding(20.dp)){Text(wizard.name.ifBlank{"Wizard profile"},style=MaterialTheme.typography.titleLarge);Text("House: "+wizard.house.name);Text("Personalize your wand and magic")}
+         }
+         Text("Offline companion • Personal use",style=MaterialTheme.typography.bodySmall)
+        }
+       }
+      } else if(page=="Profile") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         Text("Wizard profile",style=MaterialTheme.typography.headlineMedium)
+         OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
+         Text("Choose your house")
+        }
+        items(WizardHouse.entries){house->
+         OutlinedCard(onClick={wizard=wizard.copy(house=house)},modifier=Modifier.fillMaxWidth()){
+          Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+           Box(Modifier.size(24.dp).background(Color(android.graphics.Color.parseColor("#"+house.color)),CircleShape))
+           Text(house.name.lowercase().replaceFirstChar{it.uppercase()},Modifier.padding(start=12.dp))
+           Spacer(Modifier.weight(1f));if(wizard.house==house)Text("Selected")
+          }
+         }
+        }
+        item{
+         OutlinedTextField(value=wizard.patronus,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(patronus=v)},label={Text("Patronus preference")},singleLine=true)
+         OutlinedTextField(value=wizard.wandName,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(wandName=v)},label={Text("Wand nickname")},singleLine=true)
+         Button(onClick={wizardStatus=if(wizardStore.save(wizard))"Profile saved" else "Save failed"}){Text("Save profile")}
+         TextButton(onClick={if(wizardStore.reset()){wizard=WizardProfile();wizardStatus="Profile reset"}}){Text("Reset profile")}
+         Text(wizardStatus)
+        }
        }
       } else if(page=="Duel") {
        Text("Practice duel",style=MaterialTheme.typography.titleLarge)
