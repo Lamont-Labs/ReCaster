@@ -11,4 +11,9 @@ class MacroCompilerTest {
  @Test(expected=IllegalArgumentException::class) fun unclosed(){MacroCompiler.compile(listOf(MacroCommand("setloops",loops=2),light),DeviceKind.WAND)}
  @Test(expected=IllegalArgumentException::class) fun overflow(){MacroCompiler.compile(listOf(MacroCommand("setloops",loops=16),MacroCommand("setloops",loops=16),light,light,MacroCommand("loop"),MacroCommand("loop")),DeviceKind.WAND)}
  @Test(expected=IllegalArgumentException::class) fun unknown(){MacroCompiler.compile(listOf(MacroCommand("dfu")),DeviceKind.WAND)}
+ @Test fun suppressedBuzzPreservesTiming(){
+  val macro=MacroCompiler.compile(listOf(light,MacroCommand("buzz",duration=0.25),light),DeviceKind.WAND)
+  assertEquals(listOf(EffectStep.Light(0,255,0,128,500),EffectStep.Delay(250),EffectStep.Light(0,255,0,128,500)),macro.steps)
+  assertEquals(1,macro.skipped)
+ }
 }
