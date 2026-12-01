@@ -9,19 +9,26 @@ object RestorationArchive{
   return parts.last()
  }
  data class Report(val accepted:Int,val skipped:Int,val rejected:Int)
- fun read(input:InputStream,consume:(String,InputStream)->Boolean):Report{
+ internal data class Limits(val entries:Int=2048,val entryBytes:Long=64L*1024*1024,val totalBytes:Long=768L*1024*1024)
+ fun read(input:InputStream,consume:(String,InputStream)->Boolean):Report=read(input,Limits(),consume)
+ internal fun read(input:InputStream,limits:Limits,consume:(String,InputStream)->Boolean):Report{
+  val source=java.io.PushbackInputStream(input,4)
+  val signature=ByteArray(4)
+  java.io.DataInputStream(source).readFully(signature)
+  require(signature.contentEquals(byteArrayOf(80,75,3,4))||signature.contentEquals(byteArrayOf(80,75,5,6))){"Not a ZIP archive"}
+  source.unread(signature)
   var accepted=0;var skipped=0;var rejected=0;var count=0;var total=0L
   val seen=mutableSetOf<String>()
-  ZipInputStream(input).use{zip->
+  ZipInputStream(source).use{zip->
    while(true){
     val entry=zip.nextEntry?:break
-    require(++count<=2048){"Too many entries"}
+    require(++count<=limits.entries){"Too many entries"}
     var bytes=0L
     val bounded=object:InputStream(){
      override fun read():Int{val b=ByteArray(1);return if(read(b,0,1)<0)-1 else b[0].toInt() and 255}
      override fun read(b:ByteArray,off:Int,len:Int):Int{
       val n=zip.read(b,off,len)
-      if(n>0){bytes+=n;total+=n;check(bytes<=64L*1024*1024&&total<=768L*1024*1024){"Archive expansion limit"}}
+      if(n>0){bytes+=n;total+=n;check(bytes<=limits.entryBytes&&total<=limits.totalBytes){"Archive expansion limit"}}
       return n
      }
      override fun close(){}
