@@ -3,6 +3,7 @@ package com.lamontlabs.recaster.spell
 enum class CalibrationSessionState { ACTIVE, COMPLETED, CANCELLED }
 
 class CalibrationSession private constructor(val target: String, val goal: Int) {
+    val id: String = java.util.UUID.randomUUID().toString()
     var state = CalibrationSessionState.ACTIVE
         private set
     private var attempts = 0
