@@ -220,6 +220,38 @@ class MainActivity : ComponentActivity() {
    else practiceStatus="No target reference available; attempt not scored"
   }
  }
+ private var archiveStatus by mutableStateOf("")
+ private val archivePicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null&&!mediaBusy&&!referenceBusy){
+   mediaBusy=true;referenceBusy=true;archiveStatus="Restoring local archive"
+   mediaWorker.execute{
+    val result=runCatching{
+     contentResolver.openInputStream(uri)?.use{input->RestorationArchive.read(input){name,stream->
+      fun textFile(limit:Int):String{
+       val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
+       while(true){val n=stream.read(buffer);if(n<0)break;require(out.size()+n<=limit);out.write(buffer,0,n)}
+       return out.toString("UTF-8")
+      }
+      val spell=GestureFilename.match(name)
+      val media=MediaFilename.match(name)
+      when{
+       spell!=null->{references.importSvg(spell,textFile(131072),"Local archive: "+name);true}
+       name.equals("spellbook.json",true)->{macroStore.importBook(textFile(2097152));true}
+       EventMedia.match(name)!=null->{mediaStore.importEventStream(name){stream};true}
+       PatronusMedia.guardian(name)!=null->{mediaStore.importPatronusStream(name){stream};true}
+       media!=null->{mediaStore.importStream(media.spell,media.kind){stream};true}
+       else->false
+      }
+     }}?:error("Archive unavailable")
+    }
+    handler.post{if(!isDestroyed){
+     mediaBusy=false;referenceBusy=false;reloadReferences();macroFingerprint=macroStore.fingerprint()
+     archiveStatus=result.fold({r->"Imported ${r.accepted}; skipped ${r.skipped}; rejected ${r.rejected}"},{"Import stopped; earlier successful entries retained"})
+     mediaStatus=archiveStatus
+    }}
+   }
+  }
+ }
  private var referenceBusy by mutableStateOf(false)
  private val bulkReferencePicker=registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
   if(uris.isNotEmpty()&&!referenceBusy){
@@ -359,6 +391,9 @@ class MainActivity : ComponentActivity() {
          Text("Restoration center",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
          Text("Prepare your offline magic library. No wand connection required.")
          Text("Use only local files you are authorized to use. Nothing is uploaded.")
+         Button(enabled=!mediaBusy&&!referenceBusy,onClick={archivePicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Import restoration ZIP")}
+         Text(archiveStatus)
+         Text("Imports incrementally; earlier entries remain if an archive fails.")
         }
         item{
          OutlinedCard(Modifier.fillMaxWidth()){
