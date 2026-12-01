@@ -2,8 +2,7 @@ package com.lamontlabs.recaster.spell
 
 enum class CalibrationSessionState { ACTIVE, COMPLETED, CANCELLED }
 
-class CalibrationSession private constructor(val target: String, val goal: Int) {
-    val id: String = java.util.UUID.randomUUID().toString()
+class CalibrationSession private constructor(val target: String, val goal: Int, val id: String = java.util.UUID.randomUUID().toString()) {
     var state = CalibrationSessionState.ACTIVE
         private set
     private var attempts = 0
@@ -34,6 +33,14 @@ class CalibrationSession private constructor(val target: String, val goal: Int) 
     }
 
     companion object {
+        fun restoreActive(target: String, goal: Int, id: String, summary: PhysicalCalibrationSummary): CalibrationSession {
+            require(goal in 1..100 && summary.attempts < goal && id.isNotBlank())
+            return CalibrationSession(requireNotNull(SpellCatalog.find(target)).name, goal, id).also {
+                it.attempts = summary.attempts
+                it.successes = summary.successes
+            }
+        }
+
         fun start(target: String, goal: Int = 10): CalibrationSession {
             require(goal in 1..100)
             return CalibrationSession(requireNotNull(SpellCatalog.find(target)).name, goal)
