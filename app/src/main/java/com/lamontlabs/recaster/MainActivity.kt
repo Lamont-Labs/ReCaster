@@ -88,15 +88,17 @@ class MainActivity : ComponentActivity() {
  private var secondPackets by mutableStateOf(0L)
  private var secondMotion by mutableStateOf(false)
  private var primaryMotion by mutableStateOf(false)
+ private val secondTimeout=Runnable{if(::secondGesture.isInitialized)secondGesture.timeout()}
+ private var secondHeld=false
  private val secondFlush=Runnable{if(::secondGesture.isInitialized)secondGesture.flush()}
- private fun resetSecond(){handler.removeCallbacks(secondFlush);if(::secondGesture.isInitialized)secondGesture.reset();secondSequence.reset();secondPackets=0}
+ private fun resetSecond(){handler.removeCallbacks(secondTimeout);secondHeld=false;handler.removeCallbacks(secondFlush);if(::secondGesture.isInitialized)secondGesture.reset();secondSequence.reset();secondPackets=0}
  private fun receiveSecond(event:WandEvent){
   if(event is WandEvent.Motion){
    if(secondSequence.accept(event.sequence)==null)return
    secondPackets++
   }
   secondGesture.accept(event)
-  if(event is WandEvent.Touch){handler.removeCallbacks(secondFlush);if(event.mask!=15)handler.postDelayed(secondFlush,350)}
+  if(event is WandEvent.Touch){if(event.mask==15&&!secondHeld){secondHeld=true;handler.postDelayed(secondTimeout,8000)}else if(event.mask!=15){secondHeld=false;handler.removeCallbacks(secondTimeout)};handler.removeCallbacks(secondFlush);if(event.mask!=15)handler.postDelayed(secondFlush,350)}
  }
  private val playerWands=PlayerWands{player,event->
   if(player==WandPlayer.ONE)receiveEvent(event)
@@ -352,6 +354,8 @@ class MainActivity : ComponentActivity() {
  private lateinit var references:LocalReferenceStore
  private lateinit var gesture:CastingSession
  private val handler=android.os.Handler(android.os.Looper.getMainLooper())
+ private val castTimeout=Runnable{if(::gesture.isInitialized){stopMovement();gesture.timeout()}}
+ private var primaryHeld=false
  private val flushCast=Runnable{gesture.flush()}
  private lateinit var macroStore:LocalMacroStore
  private var macroFingerprint by mutableStateOf<String?>(null)
@@ -506,9 +510,9 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){handler.removeCallbacks(castTimeout);primaryHeld=false;recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
-  if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15)startMovement() else stopMovement()}
+  if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15&&!primaryHeld){primaryHeld=true;startMovement();handler.postDelayed(castTimeout,8000)}else if(event.mask!=15){primaryHeld=false;handler.removeCallbacks(castTimeout);stopMovement()}}
   if(event is WandEvent.Motion){
    val missing=lastSequence.accept(event.sequence)?:return
    missingPackets+=missing.toLong()
@@ -1172,6 +1176,6 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onStop(){gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
+ override fun onStop(){handler.removeCallbacks(castTimeout);handler.removeCallbacks(secondTimeout);resetMotion();resetSecond();gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
+ override fun onDestroy() { handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }
