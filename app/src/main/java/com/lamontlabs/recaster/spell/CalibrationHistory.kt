@@ -8,6 +8,7 @@ data class CalibrationRecord(val target: String, val completedAt: Long, val summ
 
 class CalibrationHistory(private val preferences: SharedPreferences) {
     fun read(): List<CalibrationRecord> {
+        if (runCatching { preferences.getInt("schema_version", 1) }.getOrNull() != 1) return emptyList()
         val array = runCatching { JSONArray(preferences.getString("sessions", "[]") ?: "[]") }.getOrElse { return emptyList() }
         return (0 until array.length()).mapNotNull { index ->
             runCatching {
@@ -20,7 +21,9 @@ class CalibrationHistory(private val preferences: SharedPreferences) {
 
     fun append(session: CalibrationSession, completedAt: Long): Boolean {
         if (session.state != CalibrationSessionState.COMPLETED) return false
-        if (preferences.getInt("schema_version", 1) != 1) return false
+        if (runCatching { preferences.getInt("schema_version", 1) }.getOrNull() != 1) return false
+        // Preserve malformed payloads rather than silently replacing stored evidence.
+        if (runCatching { JSONArray(preferences.getString("sessions", "[]") ?: "[]") }.isFailure) return false
         val existing = read()
         if (existing.any { it.id == session.id }) return true
         val records = (existing + CalibrationRecord(session.target, completedAt, session.summary, session.id)).takeLast(200)
