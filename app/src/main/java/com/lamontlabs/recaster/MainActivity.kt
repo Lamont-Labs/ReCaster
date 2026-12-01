@@ -1060,6 +1060,7 @@ class MainActivity : ComponentActivity() {
            var glowing by remember { mutableStateOf(false) }
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
+           TextButton(onClick={if(mediaStore.files(entry.name,SpellMediaKind.AUDIO).isNotEmpty())playCue(entry.name) else mediaStatus="No local spell sound imported"}){Text("Play spell sound")}
            TextButton(onClick={closePayoff();showPayoff(mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath);if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
            TextButton(enabled=!mediaBusy,onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
            if(mediaStatus.isNotEmpty())Text(mediaStatus)
