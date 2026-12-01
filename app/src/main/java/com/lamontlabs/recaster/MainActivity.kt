@@ -55,6 +55,23 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
+ private val bulkMediaPicker=registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()){uris->
+  if(uris.isNotEmpty()&&!mediaBusy){
+   mediaBusy=true;mediaStatus="Importing media pack"
+   mediaWorker.execute{
+    var accepted=0;var unmatched=0;var rejected=0
+    for(uri in uris.take(512)){
+     try{
+      val filename=contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{cursor->if(cursor.moveToFirst())cursor.getString(0) else null}
+      val match=filename?.let{MediaFilename.match(it)}
+      if(match==null){unmatched++;continue}
+      mediaStore.import(match.spell,match.kind,uri);accepted++
+     }catch(e:Exception){rejected++}
+    }
+    runOnUiThread{if(!isDestroyed){mediaBusy=false;mediaStatus="Imported "+accepted+"; unmatched "+unmatched+"; rejected "+rejected+"; beyond limit "+(uris.size-512).coerceAtLeast(0)}}
+   }
+  }
+ }
  private fun playCue(name:String) {
   mediaPlayer?.release();mediaPlayer=null
   val local=mediaStore.files(name,SpellMediaKind.AUDIO).randomOrNull()
@@ -253,6 +270,7 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Spells") {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text("61 documented spells • 5 reconstructed effects")
+       OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("audio/*","video/*"))}){Text("Import media pack files")}
        Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it});Text("Automatic payoff videos")}
        if(mediaStatus.isNotEmpty())Text(mediaStatus)
        Text("Local gesture references: ${importedNames.size}/61")
