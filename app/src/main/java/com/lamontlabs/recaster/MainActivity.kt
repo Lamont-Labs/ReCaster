@@ -341,7 +341,7 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent")) { (destination,description) ->
+        items(listOf("Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
@@ -351,6 +351,57 @@ class MainActivity : ComponentActivity() {
           Column(Modifier.padding(20.dp)){Text(wizard.name.ifBlank{"Wizard profile"},style=MaterialTheme.typography.titleLarge);Text("House: "+wizard.house.name);Text("Personalize your wand and magic")}
          }
          Text("Offline companion • Personal use",style=MaterialTheme.typography.bodySmall)
+        }
+       }
+      } else if(page=="Restore") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         Text("Restoration center",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         Text("Prepare your offline magic library. No wand connection required.")
+         Text("Use only local files you are authorized to use. Nothing is uploaded.")
+        }
+        item{
+         OutlinedCard(Modifier.fillMaxWidth()){
+          Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+           Text("1. Gesture references",style=MaterialTheme.typography.titleLarge)
+           Text("${importedNames.size} of 61 spell references installed")
+           LinearProgressIndicator(progress={importedNames.size/61f},modifier=Modifier.fillMaxWidth())
+           Button(enabled=!referenceBusy&&!mediaBusy,onClick={bulkReferencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Select gesture SVG files")}
+           Text(importStatus)
+          }
+         }
+        }
+        item{
+         OutlinedCard(Modifier.fillMaxWidth()){
+          Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+           Text("2. Wand and box effects",style=MaterialTheme.typography.titleLarge)
+           Text(if(macroFingerprint==null)"No imported effect library" else "Library fingerprint: "+macroFingerprint!!.take(12))
+           Button(enabled=!referenceBusy&&!mediaBusy,onClick={macroPicker.launch(arrayOf("application/json","text/plain","application/octet-stream"))}){Text("Select spellbook JSON")}
+           Text(macroStatus)
+          }
+         }
+        }
+        item{
+         OutlinedCard(Modifier.fillMaxWidth()){
+          Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+           Text("3. Magical audio and video",style=MaterialTheme.typography.titleLarge)
+           val audioCount=remember(mediaStatus,mediaBusy){SpellCatalog.entries.count{mediaStore.files(it.name,SpellMediaKind.AUDIO).isNotEmpty()}}
+           val videoCount=remember(mediaStatus,mediaBusy){SpellCatalog.entries.count{mediaStore.files(it.name,SpellMediaKind.VIDEO).isNotEmpty()}}
+           val guardians=remember(mediaStatus,mediaBusy){mediaStore.patronusNames().size}
+           Text("Spells with audio: $audioCount / 61")
+           Text("Spells with payoff video: $videoCount / 61")
+           Text("Patronus guardians: $guardians")
+           Button(enabled=!mediaBusy&&!referenceBusy,onClick={bulkMediaPicker.launch(arrayOf("audio/*","video/*"))}){Text("Select media files")}
+           Text(mediaStatus)
+          }
+         }
+        }
+        item{
+         Text("4. Personalize and connect",style=MaterialTheme.typography.titleLarge)
+         Text("Set your wizard profile, then connect your wand and box when available. Imported content does not establish hardware compatibility.")
+         OutlinedButton(onClick={page="Profile"}){Text("Wizard profile")}
+         OutlinedButton(onClick={page="Devices"}){Text("Device diagnostics")}
+         OutlinedButton(onClick={page="Home"}){Text("Return home")}
         }
        }
       } else if(page=="Profile") {
