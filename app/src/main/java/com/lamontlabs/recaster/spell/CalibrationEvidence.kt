@@ -4,6 +4,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object CalibrationEvidence {
+    private fun digest(payload: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(payload.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    fun seal(payload: String): String = JSONObject()
+        .put("envelopeVersion", 1).put("algorithm", "SHA-256")
+        .put("payload", payload).put("checksum", digest(payload)).toString(2)
+
+    fun verify(envelope: String): Boolean = runCatching {
+        val item = JSONObject(envelope)
+        item.getInt("envelopeVersion") == 1 && item.getString("algorithm") == "SHA-256" &&
+            java.security.MessageDigest.isEqual(
+                digest(item.getString("payload")).toByteArray(Charsets.UTF_8),
+                item.getString("checksum").toByteArray(Charsets.UTF_8))
+    }.getOrDefault(false)
+
     fun encode(records: List<CalibrationRecord>, exportedAt: Long): String {
         val sessions = JSONArray()
         records.forEach { record ->
