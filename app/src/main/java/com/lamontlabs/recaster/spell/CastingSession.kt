@@ -3,6 +3,7 @@ import com.lamontlabs.recaster.ble.*
 
 class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:(SpellMatch)->Unit){
  var onUnrecognized:()->Unit={}
+ var onCalibration:(CalibrationQuality,Int)->Unit={_,_->}
  var onLiveTrace:(List<ReferencePoint>)->Unit={}
  var onTrace:(List<ReferencePoint>)->Unit={}
  var onInvalidCapture:()->Unit={}
@@ -23,19 +24,21 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
   if(result!=null&&!resolved){resolved=true;onMatch(SpellMatch(result.name,(1-result.distance).coerceIn(0.0,1.0),false))}
   else if(miss&&!resolved){resolved=true;onUnrecognized()}
  }
- fun reset(){onLiveTrace(emptyList());projector.cancel();idle.clear();held=false;capturing=false;sequence=null;firmwareSeen=false;resolved=false;touchCycle=false;pending=null;validUnmatched=false}
+ fun reset(){onCalibration(CalibrationQuality.WAITING,0);onLiveTrace(emptyList());projector.cancel();idle.clear();held=false;capturing=false;sequence=null;firmwareSeen=false;resolved=false;touchCycle=false;pending=null;validUnmatched=false}
  fun accept(event:WandEvent){
   when(event){
    is WandEvent.Touch->{
     val next=event.mask==15
     if(next&&!held){
      flush();firmwareSeen=false;resolved=false;touchCycle=true
+     val quality=projector.quality(idle.toList())
      capturing=projector.calibrate(idle.toList())&&projector.begin()
+     onCalibration(if(capturing)CalibrationQuality.CAPTURING else quality,idle.size)
      idle.clear();onLiveTrace(emptyList())
     }
     if(!next&&held){
      if(capturing&&!firmwareSeen){val trace=projector.finish();if(trace!=null)onTrace(trace.toList()) else onInvalidCapture();pending=trace?.let(matcher::match);validUnmatched=trace!=null&&pending==null}else {projector.cancel();if(!firmwareSeen)onInvalidCapture()}
-     capturing=false;idle.clear()
+     capturing=false;idle.clear();onCalibration(CalibrationQuality.WAITING,0)
     }
     held=next
    }
@@ -46,7 +49,7 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
     }
     sequence=event.sequence
     if(held){if(capturing){event.samples.forEach(projector::accept);onLiveTrace(projector.snapshot())}else onLiveTrace(emptyList())}
-    else event.samples.forEach{if(idle.size==100)idle.removeFirst();idle.addLast(it)}
+    else {event.samples.forEach{if(idle.size==100)idle.removeFirst();idle.addLast(it)};onCalibration(projector.quality(idle.toList()),idle.size)}
    }
    is WandEvent.Spell->{
     pending=null;validUnmatched=false
