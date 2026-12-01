@@ -11,13 +11,16 @@ class CalibrationHistoryTest {
         arrayOf(SharedPreferences::class.java)) { _, method, args ->
         when (method.name) {
             "getString", "getInt" -> values[args!![0] as String] ?: args[1]
+            "contains" -> values.containsKey(args!![0] as String)
             "edit" -> {
                 val pending = mutableMapOf<String, Any>()
+                val removed = mutableSetOf<String>()
                 Proxy.newProxyInstance(SharedPreferences.Editor::class.java.classLoader,
                     arrayOf(SharedPreferences.Editor::class.java)) { proxy, edit, inputs ->
                     when (edit.name) {
                         "putString", "putInt" -> { pending[inputs!![0] as String] = inputs[1]!!; proxy }
-                        "commit" -> { values.putAll(pending); true }
+                        "remove" -> { removed.add(inputs!![0] as String); proxy }
+                        "commit" -> { removed.forEach { values.remove(it) }; values.putAll(pending); true }
                         else -> error(edit.name)
                     }
                 }
@@ -33,7 +36,8 @@ class CalibrationHistoryTest {
     @Test fun roundTripAndDuplicatePrevention() {
         val session = completed()
         assertTrue(CalibrationHistory(prefs).append(session, 123L))
-        assertTrue(CalibrationHistory(prefs).append(session, 456L))
+        assertFalse(CalibrationHistory(prefs).append(session, 456L))
+        assertTrue(CalibrationHistory(prefs).append(session, 123L))
         val record = CalibrationHistory(prefs).read().single()
         assertEquals(session.id, record.id)
         assertEquals(123L, record.completedAt)
@@ -95,5 +99,31 @@ class CalibrationHistoryTest {
 
     @Test fun emptyStorageIsValid() {
         assertEquals("valid", CalibrationHistory(prefs).integrityStatus())
+    }
+    @Test fun checkpointSurvivesRecoveryInstanceReplacement() {
+        val history = CalibrationHistory(prefs)
+        values["schema_version"] = 2
+        val session = completed()
+        assertFalse(CalibrationCheckpoint(prefs, history).submit(session, 123))
+        assertTrue(values.containsKey("pending"))
+        values["schema_version"] = 1
+        val restored = CalibrationCheckpoint(prefs, history)
+        assertTrue(restored.hasPending)
+        assertTrue(restored.retry())
+        assertFalse(restored.hasPending)
+        assertEquals(session.id, history.read().single().id)
+        assertEquals(123L, history.read().single().completedAt)
+    }
+
+    @Test fun alreadyCommittedCheckpointIsReconciledWithoutDuplicate() {
+        val history = CalibrationHistory(prefs)
+        val session = completed()
+        assertTrue(history.append(session, 123))
+        values["pending"] = org.json.JSONObject().put("version", 1).put("id", session.id)
+            .put("target", session.target).put("time", 123)
+            .put("attempts", 1).put("successes", 1).toString()
+        assertTrue(CalibrationCheckpoint(prefs, history).retry())
+        assertEquals(1, history.read().size)
+        assertFalse(values.containsKey("pending"))
     }
 }
