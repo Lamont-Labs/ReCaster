@@ -7,7 +7,10 @@ data class QuickDraw(val spell:String,val readyAt:Long,val opponentMs:Long,val r
  fun cast(name:String?,now:Long):QuickDraw{
   if(result!=null)return this
   val elapsed=now-readyAt
-  val outcome=when{elapsed<0->QuickDrawOutcome.FALSE_START;elapsed>=opponentMs->QuickDrawOutcome.LOSS;!spell.equals(name,true)->QuickDrawOutcome.WRONG_SPELL;else->QuickDrawOutcome.WIN}
+  if(elapsed<0)return this
+  if(elapsed>=opponentMs)return tick(now)
+  if(!spell.equals(name,true))return this
+  val outcome=QuickDrawOutcome.WIN
   return copy(result=QuickDrawResult(outcome,elapsed.takeIf{it>=0&&it<opponentMs}))
  }
  companion object{
