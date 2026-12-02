@@ -162,10 +162,10 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   try {
    val c=g.getService(wandService)?.getCharacteristic(notifyUuid)
    val d=c?.getDescriptor(cccd)
-   if(c==null || d==null || !g.setCharacteristicNotification(c,true)) { status("Live notifications unavailable"); return }
+   if(c==null || d==null || !g.setCharacteristicNotification(c,true)) { status("Live notifications unavailable"); recoverConnection(); return }
    val ok=if(Build.VERSION.SDK_INT>=33) g.writeDescriptor(d,BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)==BluetoothStatusCodes.SUCCESS
    else { d.value=BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE; g.writeDescriptor(d) }
-   if(!ok) status("Notification subscription could not start")
+   if(!ok) { status("Notification subscription could not start"); recoverConnection() }
   } catch(_: SecurityException) { recoverConnection() }
  }
  @SuppressLint("MissingPermission")
@@ -250,7 +250,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   override fun onServicesDiscovered(g: BluetoothGatt,s: Int) {
    handler.post {
     if(g !== gatt) return@post
-    if(s!=BluetoothGatt.GATT_SUCCESS) { status("Service discovery failed: $s"); return@post }
+    if(s!=BluetoothGatt.GATT_SUCCESS) { status("Service discovery failed: $s"); recoverConnection(); return@post }
     status("Discovered ${g.services.size} services")
     val c=g.getService(batteryService)?.getCharacteristic(batteryLevel)
     if(c!=null) try { if(!g.readCharacteristic(c)) subscribe(g) } catch(_: SecurityException) { recoverConnection() } else subscribe(g)
@@ -265,7 +265,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   @Deprecated("Legacy Android callback")
   override fun onCharacteristicRead(g: BluetoothGatt,c: BluetoothGattCharacteristic,s: Int) { if(Build.VERSION.SDK_INT<33) { battery(g,c,c.value ?: byteArrayOf(),s); handler.post { subscribe(g) } } }
   override fun onCharacteristicRead(g: BluetoothGatt,c: BluetoothGattCharacteristic,value: ByteArray,s: Int) { battery(g,c,value,s); handler.post { subscribe(g) } }
-  override fun onDescriptorWrite(g: BluetoothGatt,d: BluetoothGattDescriptor,s: Int) { handler.post { if(g===gatt && d.uuid==cccd) { subscribed=s==BluetoothGatt.GATT_SUCCESS; if(subscribed)handler.removeCallbacks(connectionTimeout); status(if(subscribed) "Live notifications enabled" else "Notification subscription failed: $s") } } }
+  override fun onDescriptorWrite(g: BluetoothGatt,d: BluetoothGattDescriptor,s: Int) { handler.post { if(g===gatt && d.uuid==cccd) { subscribed=s==BluetoothGatt.GATT_SUCCESS; if(subscribed){handler.removeCallbacks(connectionTimeout);status("Live notifications enabled")}else{status("Notification subscription failed: $s");recoverConnection()} } } }
   @Deprecated("Legacy Android callback")
   override fun onCharacteristicChanged(g: BluetoothGatt,c: BluetoothGattCharacteristic) { if(Build.VERSION.SDK_INT<33) receive(g,c,c.value?.copyOf() ?: byteArrayOf()) }
   override fun onCharacteristicChanged(g: BluetoothGatt,c: BluetoothGattCharacteristic,value: ByteArray) { receive(g,c,value) }
