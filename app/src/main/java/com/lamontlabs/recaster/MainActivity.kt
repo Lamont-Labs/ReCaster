@@ -302,6 +302,10 @@ class MainActivity : ComponentActivity() {
   }catch(e:Exception){movementPlayer?.release();movementPlayer=null}
  }
  private fun wandStatus(value:String){
+  if(value.startsWith("Scan")||value=="Bluetooth permissions required"||value=="Bluetooth unavailable or disabled"){
+   discoveryStatus=value
+   return
+  }
   status=value
   if(value=="Live notifications enabled"&&!wandReady){
    wandReady=true
@@ -357,6 +361,7 @@ class MainActivity : ComponentActivity() {
  }
  private val devices = mutableStateListOf<DiscoveredDevice>()
  private var status by mutableStateOf("Ready to scan")
+ private var discoveryStatus by mutableStateOf("")
  private var battery by mutableStateOf<Int?>(null)
  private var motionPackets by mutableStateOf(0L)
  private var motionSamples by mutableStateOf(0L)
@@ -1248,6 +1253,7 @@ class MainActivity : ComponentActivity() {
       Text("Wand & box diagnostics",style=MaterialTheme.typography.titleMedium)
       Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
        Text(status)
+       if(discoveryStatus.isNotEmpty())Text(discoveryStatus)
        Text(battery?.let { "Wand battery: $it%" } ?: "Wand battery: not available")
        Text(boxStatus)
        Text(boxBattery?.let { "Box battery: $it%" } ?: "Box battery: not available")
