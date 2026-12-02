@@ -10,6 +10,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +68,88 @@ private fun ArcaneBackdrop(){
    val x=((i*137+19)%997)/997f*size.width
    val y=((i*263+71)%991)/991f*size.height
    drawCircle(ArcaneGold.copy(alpha=0.10f+(i%5)*0.035f),radius=(0.5f+i%3*0.35f).dp.toPx(),center=Offset(x,y))
+  }
+ }
+}
+
+
+// Original ReCaster vector emblems: illustrative artwork, not casting gestures.
+private val SpellArtwork=mapOf(
+ "Aberto" to "M30 80 V20 H70 V80 M30 20 L58 30 V70 L30 80 M49 49 H53",
+ "Accio" to "M15 25 L45 50 L15 75 M35 25 L65 50 L35 75 M76 40 L86 50 L76 60",
+ "Aguamenti" to "M50 12 Q18 53 28 70 Q50 94 72 70 Q82 53 50 12 M36 62 Q40 74 50 75",
+ "Alohomora" to "M28 48 V32 Q28 12 50 12 Q72 12 72 32 M22 48 H78 V83 H22 Z M50 59 V72",
+ "Appare Vestigium" to "M20 70 Q10 54 28 44 Q46 48 39 65 Z M55 39 Q45 23 63 13 Q81 17 74 34 Z M22 80 H36 M57 49 H71",
+ "Arania Exumai" to "M50 30 Q30 30 30 52 Q30 75 50 75 Q70 75 70 52 Q70 30 50 30 M35 38 L15 20 M30 48 L10 43 M30 58 L10 65 M35 68 L15 85 M65 38 L85 20 M70 48 L90 43 M70 58 L90 65 M65 68 L85 85 M15 90 L85 10",
+ "Ascendio" to "M25 55 L50 20 L75 55 M35 72 L50 50 L65 72 M50 50 V90",
+ "Bombarda" to "M50 12 L58 37 L84 20 L69 45 L92 50 L69 59 L84 82 L58 68 L50 92 L42 68 L16 82 L31 59 L8 50 L31 45 L16 20 L42 37 Z",
+ "Brachiabindo" to "M20 20 L36 42 L64 58 L80 80 M80 20 L64 42 L36 58 L20 80 M28 35 L72 65 M28 65 L72 35",
+ "Cantis" to "M30 72 V25 L75 15 V62 M30 72 Q10 60 18 80 Q30 90 30 72 M75 62 Q55 50 63 70 Q75 80 75 62",
+ "Colloportus" to "M20 15 H80 V85 H20 Z M35 25 V75 M65 25 V75 M28 50 H72 M45 43 L55 57 M55 43 L45 57",
+ "Colloshoo" to "M20 22 V55 L40 67 V80 H10 V65 L20 55 M65 22 V55 L85 67 V80 H55 V65 L65 55 M8 90 H92",
+ "Colovaria" to "M50 12 L82 38 L70 80 H30 L18 38 Z M50 12 V50 L18 38 M50 50 L82 38 M50 50 L70 80 M50 50 L30 80",
+ "Confringo" to "M15 75 L42 48 L32 35 L60 12 L52 40 L78 35 L58 57 L85 80 M40 65 L30 88",
+ "Confundo" to "M50 50 Q20 15 15 50 Q15 85 50 75 Q85 65 75 35 Q65 10 40 25 Q20 40 50 60 Q65 65 65 45",
+ "Depulso" to "M20 50 H80 M58 28 L80 50 L58 72 M18 25 L35 50 L18 75",
+ "Descendo" to "M25 45 L50 80 L75 45 M35 28 L50 50 L65 28 M50 10 V50",
+ "Evanesco" to "M20 25 H65 V70 H20 Z M72 25 H80 M85 40 H92 M72 55 H80 M82 72 H90 M50 15 V8",
+ "Everte Statum" to "M25 20 L50 35 L40 55 L70 75 M40 55 L15 65 M50 35 L75 25 M70 75 L90 70 M70 75 L65 90",
+ "Expecto Patronum" to "M25 82 Q20 55 45 42 L40 25 L25 10 M40 25 L55 10 M45 42 L60 35 L75 45 L65 55 L50 55 Q70 70 75 85 M25 82 H75",
+ "Expelliarmus" to "M15 80 L72 23 M65 15 L80 30 M20 72 L30 82 M45 20 L35 10 M82 50 L94 55 M50 85 L55 95",
+ "Expulso" to "M50 50 L15 15 M50 50 L85 15 M50 50 L15 85 M50 50 L85 85 M15 35 V15 H35 M65 15 H85 V35 M15 65 V85 H35 M65 85 H85 V65",
+ "Finestra" to "M15 15 H85 V85 H15 Z M50 15 V85 M15 50 H85 M50 50 L70 25 M50 50 L30 75",
+ "Finite" to "M20 20 L80 80 M80 20 L20 80 M50 12 V20 M50 80 V88 M12 50 H20 M80 50 H88",
+ "Flagrate" to "M15 80 Q35 10 50 40 Q65 65 85 15 M30 70 L65 70 M40 82 H75",
+ "Flipendo" to "M20 65 Q10 20 50 20 Q90 20 80 65 M65 50 L80 65 L95 50 M20 80 H60",
+ "Fulgari" to "M50 10 L28 52 H48 L40 90 L78 42 H55 Z",
+ "Glacius" to "M50 10 V90 M15 30 L85 70 M15 70 L85 30 M38 18 L50 30 L62 18 M38 82 L50 70 L62 82 M15 45 L32 40 L28 23 M72 77 L68 60 L85 55",
+ "Herbivicus" to "M50 88 V35 M50 55 Q12 55 15 20 Q50 20 50 55 M50 70 Q88 70 85 35 Q50 35 50 70",
+ "Immobulus" to "M25 20 H40 V80 H25 Z M60 20 H75 V80 H60 Z",
+ "Impedimenta" to "M15 20 H85 M15 40 H85 M15 60 H85 M15 80 H85 M30 20 V80 M70 20 V80",
+ "Incarcerous" to "M20 20 H80 V80 H20 Z M35 20 V80 M50 20 V80 M65 20 V80 M20 35 H80 M20 65 H80",
+ "Incendio" to "M50 10 Q85 45 75 72 Q50 98 25 72 Q12 50 42 25 Q38 55 55 50 Q65 35 50 10 Z M50 60 Q30 80 50 85 Q70 80 50 60",
+ "Langlock" to "M15 45 Q50 15 85 45 Q50 85 15 45 M25 45 H75 M40 35 V60 M60 35 V60",
+ "Locomotor" to "M20 45 H70 V75 H20 Z M25 85 H35 M55 85 H65 M70 25 H90 M80 15 L90 25 L80 35",
+ "Lumos" to "M50 10 V25 M50 75 V90 M10 50 H25 M75 50 H90 M22 22 L33 33 M67 67 L78 78 M22 78 L33 67 M67 33 L78 22 M50 30 Q70 30 70 50 Q70 70 50 70 Q30 70 30 50 Q30 30 50 30 Z",
+ "Lumos Maxima" to "M50 5 L60 35 L90 20 L72 45 L98 50 L72 60 L90 85 L60 70 L50 98 L40 70 L10 85 L28 60 L2 50 L28 45 L10 20 L40 35 Z M50 40 L60 50 L50 60 L40 50 Z",
+ "Meteolojinx" to "M15 45 Q10 25 35 25 Q50 5 65 25 Q90 25 85 45 Z M35 55 L25 70 M55 55 L45 70 M75 55 L65 70 M50 72 L42 90",
+ "Nox" to "M65 12 Q15 20 20 60 Q35 95 80 75 Q45 70 45 40 Q45 25 65 12 Z M75 20 L85 30 M85 20 L75 30",
+ "Orchideous" to "M50 55 V90 M50 55 Q10 55 20 30 Q35 20 50 40 Q35 5 55 10 Q75 15 60 40 Q90 20 90 45 Q90 65 50 55 Z M50 75 L25 65 M50 80 L75 70",
+ "Pestis Incendium" to "M15 80 Q10 50 35 45 Q20 25 45 10 Q40 45 60 40 Q85 20 85 55 Q95 80 65 90 M35 80 L45 65 L55 80 L65 65",
+ "Petrificus Totalus" to "M40 12 H60 V30 H40 Z M25 35 H75 V65 H60 V90 H40 V65 H25 Z M50 35 V90",
+ "Piertotum Locomotor" to "M35 10 H65 V30 H35 Z M25 35 H75 V65 H60 L75 90 M40 65 L25 90 M25 35 L10 60 M75 35 L90 15",
+ "Protego" to "M50 10 L82 25 V50 Q80 75 50 90 Q20 75 18 50 V25 Z M50 25 L65 35 V50 Q65 65 50 75 Q35 65 35 50 V35 Z",
+ "Quietus" to "M15 40 H30 L50 20 V80 L30 60 H15 Z M65 40 Q75 50 65 60 M80 45 L90 55",
+ "Reducto" to "M20 20 H80 V80 H20 Z M50 20 L42 42 L62 55 L50 80 M20 50 L42 42 M62 55 L80 40",
+ "Reparo" to "M20 20 H80 V80 H20 Z M50 20 L42 42 L62 55 L50 80 M35 32 L55 38 M48 52 L66 45 M45 70 L65 68",
+ "Rictusempra" to "M15 50 Q50 95 85 50 M20 35 Q30 20 40 35 M60 35 Q70 20 80 35 M35 65 H65",
+ "Riddikulus" to "M20 70 L50 15 L80 70 Z M10 75 H90 M40 40 L60 55 M60 40 L40 55 M50 15 V5",
+ "Salvio Hexia" to "M50 10 L90 30 L80 75 L50 90 L20 75 L10 30 Z M25 50 L42 67 L75 32",
+ "Scourgify" to "M25 80 L65 25 M55 15 L80 35 M20 65 L40 80 L25 95 L5 80 Z M15 25 H35 M25 15 V35 M75 65 H95 M85 55 V75",
+ "Silencio" to "M15 40 H30 L50 20 V80 L30 60 H15 Z M65 35 L90 65 M90 35 L65 65",
+ "Sonorus" to "M10 40 H25 L45 20 V80 L25 60 H10 Z M55 35 Q75 50 55 65 M65 20 Q95 50 65 80",
+ "Stupefy" to "M10 50 L40 35 L35 15 L60 40 L90 25 L75 50 L90 75 L60 60 L35 85 L40 65 Z",
+ "The Cheering Charm" to "M50 15 Q85 15 85 50 Q85 85 50 85 Q15 85 15 50 Q15 15 50 15 Z M30 55 Q50 80 70 55 M30 35 H38 M62 35 H70",
+ "The Force Spell" to "M15 20 Q55 20 55 50 Q55 80 15 80 M35 20 Q75 20 75 50 Q75 80 35 80 M55 20 Q95 20 95 50 Q95 80 55 80",
+ "The Pepper-Breath Hex" to "M15 35 Q30 20 45 35 L60 50 L45 65 Q30 80 15 65 M60 40 L80 25 M65 50 H95 M60 60 L80 75",
+ "The Sleeping Charm" to "M60 12 Q15 20 20 60 Q35 95 80 75 Q45 70 45 40 Q45 25 60 12 Z M65 15 H90 L65 40 H90",
+ "Ventus" to "M10 35 H70 Q95 35 85 15 Q75 5 65 20 M10 50 H85 M10 65 H60 Q85 65 75 85 Q65 95 55 80",
+ "Verdimillious" to "M50 10 L58 40 L90 50 L58 60 L50 90 L42 60 L10 50 L42 40 Z M15 15 L30 30 M70 70 L85 85",
+ "Wingardium Leviosa" to "M20 80 Q35 25 80 10 Q85 55 45 65 L20 80 M35 65 L70 25 M15 90 H85"
+)
+@Composable
+private fun SpellEmblem(name:String,category:String,modifier:Modifier=Modifier){
+ val path=remember(name){androidx.compose.ui.graphics.vector.PathParser().parsePathString(SpellArtwork.getValue(name)).toPath()}
+ val tint=when(category){"Curse"->Color(0xFFFF816D);"Jinx"->Color(0xFFBDA0FF);"Hex"->Color(0xFFF0A4C8);"Spell"->Color(0xFF83D8FF);else->ArcaneGold}
+ Canvas(modifier){
+  val r=size.minDimension/2f
+  drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=0.23f),Color(0xFF100D19)),radius=r),radius=r)
+  drawCircle(tint.copy(alpha=0.55f),radius=r*0.94f,style=Stroke(1.dp.toPx()))
+  drawCircle(tint.copy(alpha=0.18f),radius=r*0.82f,style=Stroke(1.dp.toPx()))
+  val scale=size.minDimension*0.70f/100f
+  withTransform({translate(center.x-50f*scale,center.y-50f*scale);scale(scale,scale,pivot=Offset.Zero)}){
+   drawPath(path,tint.copy(alpha=0.18f),style=Stroke(width=8f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+   drawPath(path,tint,style=Stroke(width=2.8f,cap=StrokeCap.Round,join=StrokeJoin.Round))
   }
  }
 }
@@ -1230,7 +1315,7 @@ class MainActivity : ComponentActivity() {
          val mastery=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL).successes.coerceIn(0,10)}
          OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
           Row(verticalAlignment=Alignment.CenterVertically){
-           Text("✧",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
+           SpellEmblem(entry.name,entry.category,Modifier.size(76.dp))
            Spacer(Modifier.width(12.dp))
            Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
           }
