@@ -5,20 +5,27 @@ import org.junit.Assert.*
 
 class ConnectionCapabilityTest {
  @Test fun missingWriterRejected(){
-  for(kind in listOf(DeviceKind.WAND,DeviceKind.BOX))
-   assertNotNull(ConnectionCapability.failure(kind,false,false,247))
+  assertNotNull(ConnectionCapability.failure(false,false))
+  assertNotNull(ConnectionCapability.failure(false,true))
  }
  @Test fun unsupportedWriteModeRejected(){
-  for(kind in listOf(DeviceKind.WAND,DeviceKind.BOX))
-   assertNotNull(ConnectionCapability.failure(kind,true,false,247))
+  assertNotNull(ConnectionCapability.failure(true,false))
  }
  @Test fun wandMotionBoundary(){
-  assertNotNull(ConnectionCapability.failure(DeviceKind.WAND,true,true,234))
-  assertNull(ConnectionCapability.failure(DeviceKind.WAND,true,true,235))
-  assertNull(ConnectionCapability.failure(DeviceKind.WAND,true,true,247))
+  assertFalse(ConnectionCapability.supportsMotion(DeviceKind.WAND,234))
+  assertTrue(ConnectionCapability.supportsMotion(DeviceKind.WAND,235))
+  assertTrue(ConnectionCapability.supportsMotion(DeviceKind.WAND,247))
  }
- @Test fun boxExemptFromMotionMtu(){
-  for(mtu in listOf(23,64,234,235,247,517))
-   assertNull(ConnectionCapability.failure(DeviceKind.BOX,true,true,mtu))
+ @Test fun boxDoesNotRequireOrEnableMotion(){
+  for(mtu in listOf(23,64,234,235,247,517)){
+   assertNull(ConnectionCapability.failure(true,true))
+   assertFalse(ConnectionCapability.supportsMotion(DeviceKind.BOX,mtu))
+  }
+ }
+ @Test fun reducedMtuPreservesConnectionButNotMotion(){
+  for(mtu in listOf(23,64,234)){
+   assertNull(ConnectionCapability.failure(true,true))
+   assertFalse(ConnectionCapability.supportsMotion(DeviceKind.WAND,mtu))
+  }
  }
 }
