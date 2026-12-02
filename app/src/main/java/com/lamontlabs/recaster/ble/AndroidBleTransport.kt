@@ -66,18 +66,21 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private var effectActive=false
  var ambientColor:Int=0x003060
  private var welcomeActive=false
+ private var colorPreviewActive=false
  fun previewAmbientColor():Boolean {
   if(kind!=DeviceKind.WAND||castingGlow||effectActive)return false
-  return playEffect(CastingLighting.colorPreview(ambientColor))
+  val accepted=playEffect(CastingLighting.colorPreview(ambientColor))
+  colorPreviewActive=accepted&&effectActive
+  return accepted
  }
  fun playWelcome():Boolean {
   if(kind!=DeviceKind.WAND||castingGlow)return false
   val accepted=playEffect(ConnectionLighting.steps(ambientColor))
-  welcomeActive=accepted
+  welcomeActive=accepted&&effectActive
   return accepted
  }
  fun interruptWelcome(){
-  if(!welcomeActive)return
+  if(!welcomeActive&&!colorPreviewActive)return
   cancelEffect()
   glowCleanup=enqueue(EffectEncoder.packets((0..3).map{EffectStep.Light(it,0,0,0,0)},mtu))
  }
@@ -109,7 +112,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   glowCleanup=enqueue(EffectEncoder.packets((0..3).map{EffectStep.Light(it,0,0,0,0)},mtu))
  }
  private val advanceEffect=Runnable{sendEffectFrame()}
- private fun cancelEffect(){welcomeActive=false;handler.removeCallbacks(advanceEffect);effectFrames.clear();effectActive=false;effectWait=0;effectBatch=false}
+ private fun cancelEffect(){welcomeActive=false;colorPreviewActive=false;handler.removeCallbacks(advanceEffect);effectFrames.clear();effectActive=false;effectWait=0;effectBatch=false}
  private fun sendEffectFrame(){
   if(!effectActive)return
   if(commands.active){handler.postDelayed(advanceEffect,20);return}
