@@ -771,12 +771,18 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Your magic library",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-         Text("Prepare your offline magic library. No wand connection required.")
-         Text("Use only local files you are authorized to use. Nothing is uploaded.")
+         Text("Restore your spell effects, movements, sounds and videos in one step. No wand connection required.")
+         Text("Use a ZIP of resources you are authorized to use. Everything stays on this phone.")
+         OutlinedButton(onClick={
+          val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Blues-Hailfire/OpenCaster/blob/main/docs/media.md"))
+          runCatching{startActivity(intent)}.onFailure{archiveStatus="Could not open resource guide"}
+         }){Text("Where to find your magic library")}
+         Text("Already have a library ZIP? Select it below.",style=MaterialTheme.typography.bodyMedium)
          Button(enabled=!mediaBusy&&!referenceBusy,onClick={archivePicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Restore magic library")}
          Text(archiveStatus)
          Text("Imports incrementally; earlier entries remain if an archive fails.")
         }
+        item{ Text("Individual files (optional)",style=MaterialTheme.typography.titleMedium) }
         item{
          OutlinedCard(Modifier.fillMaxWidth()){
           Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
