@@ -311,6 +311,7 @@ class MainActivity : ComponentActivity() {
    wandReady=true
    if(hardwareEffects&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))transport.playWelcome()
    if(lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))playEvent(MagicEvent.WAND_AWAKE)
+   primaryMotion=transport.startMotion()
   }
   if(value.startsWith("Motion interrupted"))resetMotion()
   if(value.startsWith("Disconnected")||value.startsWith("BLE write")||value=="BLE command rejected"||value.startsWith("Connection failed")||value=="Connection unavailable"||value=="Connection rejected"){
@@ -654,7 +655,7 @@ class MainActivity : ComponentActivity() {
    }
   },{ wandStatus(it) },{ battery=it },{playerWands.route(WandPlayer.ONE,it)})
   boxTransport=AndroidBleTransport(this,{}, {boxStatus=it;if(it.startsWith("Disconnected"))boxBattery=null},{boxBattery=it})
-  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it=="Live notifications enabled"&&hardwareEffects&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))secondTransport.playWelcome();if(it.startsWith("Motion interrupted")){resetSecond();if(localPhysical){localDuel=null;localPhysical=false}};if(it.startsWith("Disconnected")||it.startsWith("Connection failed")||it=="Connection unavailable"||it=="Connection rejected"){if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
+  secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it=="Live notifications enabled"){if(hardwareEffects&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))secondTransport.playWelcome();secondMotion=secondTransport.startMotion()};if(it.startsWith("Motion interrupted")){resetSecond();if(localPhysical){localDuel=null;localPhysical=false}};if(it.startsWith("Disconnected")||it.startsWith("Connection failed")||it=="Connection unavailable"||it=="Connection rejected"){if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
   applyWandColor(wandColor)
   restoreConnections()
   setContent {
@@ -950,8 +951,8 @@ class MainActivity : ComponentActivity() {
          if(round==null||round.finished){
           if(round!=null)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins";WandPlayer.TWO->"Player 2 wins";null->"No winner"})
           Button(enabled=!localMatchFinished,onClick={localPhysical=false;localDuel=LocalDuel.start(listOf("Lumos","Nox"),challengeNow())}){Text("Simulated round")}
-          Button(enabled=!localMatchFinished&&wandReady&&secondStatus=="Live notifications enabled",onClick={cancelCalibrationPractice();localPhysical=true;localDuel=LocalDuel.start(if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())importedNames.sorted() else listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
-          Text("Start motion on both wands to use imported spell references; otherwise rounds use Lumos firmware recognition.")
+          Button(enabled=!localMatchFinished&&wandReady&&(secondStatus=="Live notifications enabled"||secondStatus.startsWith("Motion unavailable:")),onClick={cancelCalibrationPractice();localPhysical=true;localDuel=LocalDuel.start(if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())importedNames.sorted() else listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
+          Text("Motion starts automatically on supported wands. Without motion on both wands, rounds use Lumos firmware recognition.")
           TextButton(onClick={localOne=0;localTwo=0;localRounds=0;localDuel=null;localPhysical=false}){Text("New match / rematch")}
          }else{
           Text(round.spell,style=MaterialTheme.typography.headlineLarge)
@@ -1274,7 +1275,7 @@ class MainActivity : ComponentActivity() {
       Text("Player 2: $secondStatus • Battery: "+(secondBattery?.let{"$it%"}?:"Unknown"))
       Text("Player 2 last spell: $secondSpell • Motion packets: $secondPackets")
       Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-       OutlinedButton(onClick={if(secondTransport.startMotion()){resetSecond();secondMotion=true}}){Text("Start P2 motion")}
+       OutlinedButton(enabled=!secondMotion,onClick={if(secondTransport.startMotion()){resetSecond();secondMotion=true}}){Text("Start P2 motion")}
        OutlinedButton(onClick={if(secondTransport.stopMotion()){secondMotion=false;resetSecond()}}){Text("Stop P2 motion")}
       }
       OutlinedButton(onClick={forgetConnection("secondary");secondTransport.disconnect();secondMotion=false;resetSecond();playerWands.remove(WandPlayer.TWO);applyWandColor(wandColor);secondBattery=null;secondSpell="None";secondStatus="Disconnected"}){Text("Disconnect player 2")}
@@ -1283,7 +1284,7 @@ class MainActivity : ComponentActivity() {
       Text("Last recognized spell: $lastSpell")
       Text(recognitionDetail)
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-       OutlinedButton(onClick={if(transport.startMotion()){resetMotion();primaryMotion=true;status="Motion start queued"}else status="Motion start unavailable"}){Text("Start motion")}
+       OutlinedButton(enabled=!primaryMotion,onClick={if(transport.startMotion()){resetMotion();primaryMotion=true;status="Motion start queued"}else status="Motion start unavailable"}){Text("Start motion")}
        OutlinedButton(onClick={if(transport.stopMotion()){resetMotion();primaryMotion=false;status="Motion stop queued"} else status="Motion stop unavailable"}){Text("Stop motion")}
       }
       Text("Nearby Magic Caster devices",style=MaterialTheme.typography.titleMedium)
