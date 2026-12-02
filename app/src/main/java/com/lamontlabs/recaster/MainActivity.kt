@@ -217,6 +217,31 @@ private fun ArcaneNavIcon(destination:String,selected:Boolean){
  }
 }
 
+
+private val HouseEmblems=mapOf(
+ WizardHouse.NONE to "M50 8 L60 38 L92 50 L60 62 L50 92 L40 62 L8 50 L40 38 Z",
+ WizardHouse.GRYFFINDOR to "M22 82 L28 55 L18 38 L32 18 L48 25 L62 12 L82 30 L78 49 L64 56 L70 80 L50 72 L35 90 Z M38 40 L45 43 M62 40 L55 43 M43 58 L50 64 L57 58",
+ WizardHouse.HUFFLEPUFF to "M15 50 Q15 22 50 18 Q85 22 85 50 L74 77 L50 90 L26 77 Z M32 25 L42 65 L50 78 L58 65 L68 25 M28 48 L38 52 M62 52 L72 48",
+ WizardHouse.RAVENCLAW to "M50 78 L12 28 L37 39 L50 15 L63 39 L88 28 L50 78 Z M50 78 L50 92 M24 44 L42 54 M76 44 L58 54 M50 15 L58 22 L50 30",
+ WizardHouse.SLYTHERIN to "M72 18 Q28 5 25 35 Q25 55 60 48 Q85 45 78 67 Q70 92 32 82 L20 72 M72 18 L88 23 L76 30 Z M78 22 L80 22"
+)
+@Composable
+private fun HouseInsignia(house:WizardHouse,modifier:Modifier=Modifier){
+ val emblem=remember(house){androidx.compose.ui.graphics.vector.PathParser().parsePathString(HouseEmblems.getValue(house)).toPath()}
+ val tint=Color(android.graphics.Color.parseColor("#"+house.color))
+ Canvas(modifier){
+  val r=size.minDimension*0.48f
+  drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=0.65f),ArcaneInk),radius=r),radius=r)
+  drawCircle(ArcaneGold.copy(alpha=0.75f),radius=r,style=Stroke(1.dp.toPx()))
+  drawCircle(ArcaneGold.copy(alpha=0.3f),radius=r*0.87f,style=Stroke(1.dp.toPx()))
+  val factor=size.minDimension*0.65f/100f
+  withTransform({translate(center.x-50f*factor,center.y-50f*factor);scale(factor,factor,pivot=Offset.Zero)}){
+   drawPath(emblem,ArcaneGold.copy(alpha=0.18f),style=Stroke(9f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+   drawPath(emblem,ArcaneGold,style=Stroke(3f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+  }
+ }
+}
+
 class MainActivity : ComponentActivity() {
  private lateinit var secureLighting:SecureLightingStore
  private var wandColor by mutableStateOf(0x003060)
@@ -1099,10 +1124,8 @@ class MainActivity : ComponentActivity() {
          val mastered=totals.count{it.mastered}
          val houseTint=Color(android.graphics.Color.parseColor("#"+wizard.house.color))
          Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(houseTint.copy(alpha=0.65f),ArcaneInk)),RoundedCornerShape(24.dp)).border(1.dp,ArcaneGold.copy(alpha=0.65f),RoundedCornerShape(24.dp)).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
-          Box(contentAlignment=Alignment.Center){
-           ArcaneSigil(Modifier.size(144.dp))
-           Text(wizard.house.name.take(1),fontFamily=FontFamily.Serif,fontSize=42.sp,color=ArcaneGold)
-          }
+          Text("MAGICAL IDENTITY",style=MaterialTheme.typography.labelSmall,color=ArcaneGold,letterSpacing=2.sp)
+          HouseInsignia(wizard.house,Modifier.size(156.dp))
           Text(wizard.name.ifBlank{"Wizard"},style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
           Text(wizard.house.name.lowercase().replaceFirstChar{it.uppercase()},style=MaterialTheme.typography.titleMedium)
           Text("Patronus • "+wizard.patronus.ifBlank{"Random"})
@@ -1112,7 +1135,17 @@ class MainActivity : ComponentActivity() {
            Column(horizontalAlignment=Alignment.CenterHorizontally){Text(totals.sumOf{it.successes.toLong()}.toString(),style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Successful casts",style=MaterialTheme.typography.labelSmall)}
            Column(horizontalAlignment=Alignment.CenterHorizontally){Text("$mastered / "+totals.size,style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Mastered spells",style=MaterialTheme.typography.labelSmall)}
           }
-          LinearProgressIndicator(progress={mastered.toFloat()/totals.size.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
+          val practiced=totals.count{it.successes>0}
+          Text("SPELLBOOK PROGRESSION",style=MaterialTheme.typography.labelSmall,color=ArcaneGold,letterSpacing=1.sp)
+          Canvas(Modifier.fillMaxWidth().height(24.dp)){
+           val count=totals.size.coerceAtLeast(1)
+           val cell=size.width/count
+           totals.forEachIndexed{index,stats->
+            val fill=if(stats.mastered)ArcaneGold else if(stats.successes>0)Color(0xFFB9A1D0) else Color(0xFF51435D)
+            drawRoundRect(fill,topLeft=Offset(index*cell,0f),size=androidx.compose.ui.geometry.Size((cell*0.72f).coerceAtLeast(0.5f),size.height),cornerRadius=androidx.compose.ui.geometry.CornerRadius(cell*0.25f))
+           }
+          }
+          Text("$mastered mastered • ${practiced-mastered} in progress • ${totals.size-practiced} not started",style=MaterialTheme.typography.labelMedium)
           Text("Ten successful physical casts master a spell.",style=MaterialTheme.typography.bodySmall)
          }
          Button(onClick={page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
@@ -1123,9 +1156,9 @@ class MainActivity : ComponentActivity() {
         items(WizardHouse.entries){house->
          OutlinedCard(onClick={wizard=wizard.copy(house=house);MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}},modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(android.graphics.Color.parseColor("#"+house.color)).copy(alpha=if(wizard.house==house)0.45f else 0.15f))){
           Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-           Box(Modifier.size(24.dp).background(Color(android.graphics.Color.parseColor("#"+house.color)),CircleShape))
-           Text(house.name.lowercase().replaceFirstChar{it.uppercase()},Modifier.padding(start=12.dp))
-           Spacer(Modifier.weight(1f));if(wizard.house==house)Text("Selected")
+           HouseInsignia(house,Modifier.size(52.dp))
+           Text(if(house==WizardHouse.NONE)"No House selected" else house.name.lowercase().replaceFirstChar{it.uppercase()},Modifier.padding(start=12.dp).weight(1f),style=MaterialTheme.typography.titleMedium)
+           if(wizard.house==house)Text("Selected",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)
           }
          }
         }
