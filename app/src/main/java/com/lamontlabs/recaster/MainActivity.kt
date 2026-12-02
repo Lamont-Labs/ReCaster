@@ -34,6 +34,15 @@ class MainActivity : ComponentActivity() {
  private lateinit var settings:LocalSettings
  private var colorRevision by mutableStateOf(0)
  private val wandColors=listOf("Blue" to 0x003060,"Red" to 0x600000,"Green" to 0x006000,"Gold" to 0x604800,"Purple" to 0x480060,"White" to 0x606060)
+ private fun changeWandColor(rgb:Int){
+  val beforeOne=transport.ambientColor
+  val beforeTwo=secondTransport.ambientColor
+  applyWandColor(rgb)
+  if(hardwareEffects){
+   if(beforeOne!=transport.ambientColor)transport.previewAmbientColor()
+   if(beforeTwo!=secondTransport.ambientColor)secondTransport.previewAmbientColor()
+  }
+ }
  private fun applyWandColor(rgb:Int){
   wandColor=rgb
   transport.ambientColor=playerWands.address(WandPlayer.ONE)?.let{settings.individualColor(it)}?:rgb
@@ -850,16 +859,16 @@ class MainActivity : ComponentActivity() {
          Text("Settings",style=MaterialTheme.typography.headlineMedium)
          Text("Default wand color")
          wandColors.forEach{(name,rgb)->
-          Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wandColor==rgb,onClick={settings.wandColor=rgb;applyWandColor(rgb)});Box(Modifier.size(24.dp).background(Color(0xFF000000.toInt() or rgb),CircleShape));Text(name,Modifier.padding(start=8.dp))}
+          Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wandColor==rgb,onClick={settings.wandColor=rgb;changeWandColor(rgb)});Box(Modifier.size(24.dp).background(Color(0xFF000000.toInt() or rgb),CircleShape));Text(name,Modifier.padding(start=8.dp))}
          }
          WandPlayer.entries.forEach{player->
           val address=remember(colorRevision,player){playerWands.address(player)}
           if(address!=null){
            val selected=remember(colorRevision,address){settings.individualColor(address)}
            Text("Player "+(if(player==WandPlayer.ONE)"1" else "2")+" wand color")
-           Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=selected==null,onClick={settings.setIndividualColor(address,null);applyWandColor(wandColor)});Text("Use default")}
+           Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=selected==null,onClick={settings.setIndividualColor(address,null);changeWandColor(wandColor)});Text("Use default")}
            wandColors.forEach{(name,rgb)->
-            Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=selected==rgb,onClick={settings.setIndividualColor(address,rgb);applyWandColor(wandColor)});Text(name)}
+            Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=selected==rgb,onClick={settings.setIndividualColor(address,rgb);changeWandColor(wandColor)});Text(name)}
            }
           }
          }
