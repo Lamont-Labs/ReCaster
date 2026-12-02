@@ -1143,23 +1143,50 @@ class MainActivity : ComponentActivity() {
         }
        }
       } else if(page=="Duel") {
-       Text("Practice duel",style=MaterialTheme.typography.titleLarge)
-       Text("Simulated opponent • turn-based")
-       Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        DuelDifficulty.entries.forEach { d -> TextButton(onClick={difficulty=d}) { Text(if(d==difficulty) "[${d.name}]" else d.name) } }
-       }
-       Text("Your health: ${duelState.health}")
-       LinearProgressIndicator(progress={duelState.health/100f},modifier=Modifier.fillMaxWidth())
-       Text("Opponent health: ${duelState.opponent}")
-       LinearProgressIndicator(progress={duelState.opponent/100f},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD96577))
-       Text("Turn ${duelState.turn} • ${duelState.outcome}")
-       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        items(listOf("Incendio","Wingardium Leviosa","Protego")) { name ->
-         Button(onClick={duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()) { Text(name) }
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         Text("THE DUELING CHAMBER",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+         Text("Practice duel",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         Text("Simulated opponent • turn-based",color=MaterialTheme.colorScheme.secondary)
+         Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+          DuelDifficulty.entries.forEach{d->FilterChip(selected=d==difficulty,onClick={difficulty=d},label={Text(d.name.lowercase().replaceFirstChar{it.uppercase()})})}
+         }
+         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF35243F),ArcaneInk)),RoundedCornerShape(24.dp)).border(1.dp,ArcaneGold.copy(alpha=0.5f),RoundedCornerShape(24.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+           Text("YOU",color=ArcaneGold);Text("OPPONENT",color=Color(0xFFD96577))
+          }
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp)){
+           Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+            Text(duelState.health.toString(),style=MaterialTheme.typography.headlineMedium,color=ArcaneGold)
+            LinearProgressIndicator(progress={duelState.health.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
+           }
+           Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+            Text(duelState.opponent.toString(),style=MaterialTheme.typography.headlineMedium,color=Color(0xFFD96577))
+            LinearProgressIndicator(progress={duelState.opponent.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD96577))
+           }
+          }
+          Box(Modifier.fillMaxWidth().height(160.dp),contentAlignment=Alignment.Center){
+           ArcaneSigil(Modifier.size(160.dp))
+           Text(if(duelState.outcome==DuelOutcome.ACTIVE)"VS" else if(duelState.opponent<=0)"VICTORY" else "DUEL ENDED",fontFamily=FontFamily.Serif,color=ArcaneGold,style=MaterialTheme.typography.titleLarge)
+          }
+          Text("Turn ${duelState.turn} • ${duelState.outcome}",modifier=Modifier.align(Alignment.CenterHorizontally))
+         }
+         Text("Choose your spell",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
+        }
+        items(listOf("Incendio","Wingardium Leviosa","Protego")){name->
+         OutlinedCard(onClick={duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))){
+          Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+           Text("✧",color=ArcaneGold,style=MaterialTheme.typography.headlineMedium)
+           Spacer(Modifier.width(12.dp))
+           Text(name,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
+          }
+         }
+        }
+        item{
+         OutlinedButton(onClick={duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()){Text("Miss cast")}
+         Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)},modifier=Modifier.fillMaxWidth()){Text("New duel")}
         }
        }
-       OutlinedButton(onClick={duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE) { Text("Miss cast") }
-       Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)}) { Text("New duel") }
       } else if(page=="Spells") {
        var spellSearch by rememberSaveable{mutableStateOf("")}
        var selectedSpell by rememberSaveable{mutableStateOf("")}
