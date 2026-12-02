@@ -1,0 +1,91 @@
+name: Recovered permanent APK delivery
+run-name: Recovered permanent release - ${{ github.sha }}
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/recovered-release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: recaster-permanent-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'Lamont-Labs/ReCaster' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[recovered-release]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      JAVA_TOOL_OPTIONS: -XX:+PerfDisableSharedMem
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 emulator system-images;android-30;default;x86_64'
+      - name: Check release verification policy
+        run: python3 -m unittest discover -s scripts/release/tests -v
+      - name: Import the original-key-signed APK and verify its exact application source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/recover_import.py
+      - name: Enable KVM on the ephemeral runner
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod 660 /dev/kvm
+          fi
+      - name: Verify in-place update and application data preservation
+        run: >-
+          python3 scripts/release/upgrade_smoke.py
+          --apk release-out/ReCaster-0.2.1-v3-permanent-signed.apk
+          --output release-out/upgrade-verification.json --evidence upgrade-evidence
+      - name: Upload verified public release files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: recaster-recovered-permanent-${{ github.sha }}
+          path: release-out/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain public acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: recaster-recovered-checks-${{ github.sha }}
+          path: |
+            app/build/test-results/test*UnitTest/TEST-*.xml
+            app/build/reports/lint-results-*.xml
+            upgrade-evidence/*
+          if-no-files-found: warn
+          retention-days: 7
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'build-tools;35.0.0'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: recaster-recovered-permanent-${{ github.sha }}
+          path: release-out
+      - name: Reverify and publish the permanently signed APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/release_tools.py publish --directory release-out

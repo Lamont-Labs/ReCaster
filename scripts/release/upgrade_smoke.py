@@ -75,10 +75,20 @@ def smoke(apk, output, evidence):
         return command(['shell', '-n', *args], **kwargs)
 
     def ui():
-        shell('uiautomator', 'dump', '/sdcard/recaster-upgrade-ui.xml', timeout=120)
-        xml = command(['exec-out', 'cat', '/sdcard/recaster-upgrade-ui.xml'])
-        (evidence / 'last-ui.xml').write_bytes(xml)
-        return ET.fromstring(xml), xml
+        for attempt in range(3):
+            shell('uiautomator', 'dump', '/sdcard/recaster-upgrade-ui.xml', timeout=60)
+            xml = command(['exec-out', 'cat', '/sdcard/recaster-upgrade-ui.xml'])
+            (evidence / 'last-ui.xml').write_bytes(xml)
+            tree = ET.fromstring(xml)
+            labels = {node.attrib.get('text', '') for node in tree.iter('node')}
+            if "System UI isn't responding" not in labels:
+                return tree, xml
+            wait = next((node for node in tree.iter('node') if node.attrib.get('text') == 'Wait'), None)
+            require(wait is not None and bounds(wait), 'Emulator System UI stalled without a recovery control')
+            box = bounds(wait)
+            shell('input', 'tap', str((box[0] + box[2]) // 2), str((box[1] + box[3]) // 2))
+            time.sleep(2)
+        raise ReleaseError('Android System UI remained unresponsive')
 
     def bounds(node):
         values = re.findall(r'\d+', node.attrib.get('bounds', ''))

@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   plan:
-    if: github.repository == 'Lamont-Labs/ReCaster' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'Lamont-Labs/ReCaster' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !contains(github.event.head_commit.message, '[recovered-release]')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
