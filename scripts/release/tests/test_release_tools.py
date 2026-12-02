@@ -68,6 +68,57 @@ class ReleasePolicyTests(unittest.TestCase):
     def test_main_push_is_eligible(self):
         tools.trusted_main({'GITHUB_REPOSITORY': tools.REPOSITORY, 'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'push'})
 
+    def test_signing_preflight_reports_missing_secret_names_without_values(self):
+        env = {
+            'RECASTER_KEYSTORE_BASE64': '',
+            'RECASTER_STORE_PASSWORD': 'store-value-must-not-appear',
+            'RECASTER_KEY_ALIAS': 'recaster',
+            'RECASTER_KEY_PASSWORD': '',
+        }
+        with self.assertRaisesRegex(tools.ReleaseError, 'RECASTER_KEYSTORE_BASE64, RECASTER_KEY_PASSWORD') as error:
+            tools.signing_secret_preflight(env)
+        self.assertNotIn('store-value-must-not-appear', str(error.exception))
+
+    def test_signing_preflight_rejects_wrong_alias(self):
+        env = {
+            'RECASTER_KEYSTORE_BASE64': 'present',
+            'RECASTER_STORE_PASSWORD': 'present',
+            'RECASTER_KEY_ALIAS': 'not-recaster',
+            'RECASTER_KEY_PASSWORD': 'present',
+        }
+        with self.assertRaisesRegex(tools.ReleaseError, 'expected recaster'):
+            tools.signing_secret_preflight(env)
+
+    def test_signing_preflight_accepts_all_required_names(self):
+        env = {
+            'RECASTER_KEYSTORE_BASE64': 'test-only-placeholder',
+            'RECASTER_STORE_PASSWORD': 'test-only-placeholder',
+            'RECASTER_KEY_ALIAS': 'recaster',
+            'RECASTER_KEY_PASSWORD': 'test-only-placeholder',
+        }
+        tools.signing_secret_preflight(env)
+
+    def test_release_workflow_preflights_before_android_setup_and_signer_restore(self):
+        workflow = (tools.ROOT / '.github/workflows/release.yml').read_text()
+        preflight = workflow.index('Check permanent signing secrets before Android setup')
+        java_setup = workflow.index('actions/setup-java@')
+        signer_restore = workflow.index('Restore and verify the original permanent signer')
+        gradle_setup = workflow.index('gradle/actions/setup-gradle@')
+        android_setup = workflow.index('android-actions/setup-android@')
+        self.assertLess(preflight, java_setup)
+        self.assertLess(java_setup, signer_restore)
+        self.assertLess(signer_restore, gradle_setup)
+        self.assertLess(signer_restore, android_setup)
+
+    def test_signer_verification_workflow_is_main_only_and_non_publishing(self):
+        workflow = (tools.ROOT / '.github/workflows/signing-verify.yml').read_text()
+        self.assertIn('workflow_dispatch:', workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn('environment: recaster-release', workflow)
+        self.assertIn('verify-signer --output signer-verification.json', workflow)
+        self.assertNotIn('assembleRelease', workflow)
+        self.assertNotIn('release_tools.py publish', workflow)
+
     def test_missing_signer_fails_without_creating_a_key(self):
         env = {'GITHUB_REPOSITORY': tools.REPOSITORY, 'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'push'}
         with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, {**env, 'RUNNER_TEMP': directory}, clear=True):

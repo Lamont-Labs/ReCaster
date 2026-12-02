@@ -71,4 +71,4 @@ Next actions are release operations, not additional feature development: establi
 
 ### Private release operations — 2026-12-02
 
-Permanent signing is now enrolled, with an encrypted owner backup and separate recovery credentials. A compact-screen emulator check exposed a release-blocking Spellbook layout issue: fixed import controls could consume all available height and hide the spell list. The existing controls now scroll with the existing list. No new features, resources, firmware changes or redesign were introduced. Private release verification records accompany the signed APK; physical wand and box acceptance remains outstanding.
+The v0.2.1 APK was published by a one-time recovered-APK import after it had already been signed and tested outside GitHub Actions. That publication did not establish persistent GitHub signing-secret availability. The owner has an encrypted permanent-signing backup and separate recovery file; see [signing recovery and verification](docs/signing.md) before any future permanent release. Physical wand and box acceptance remains outstanding.

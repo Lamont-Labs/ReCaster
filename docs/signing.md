@@ -12,9 +12,9 @@ ReCaster has one enrolled permanent signing identity. Recover and reuse it. Neve
 
 The repository stays public. Public signed APK distribution is authorized. Private keys, passwords, recovery files and encoded keystore contents must never enter commits, logs, artifacts or releases. Retain independent owner-controlled encrypted backups.
 
-## Protected GitHub signing environment
+## GitHub-owned signing environment
 
-The permanent release workflow is `.github/workflows/release.yml`. Its build job uses the `recaster-release` GitHub environment. Configure that environment with a deployment branch policy allowing only the branch `main`, and no routine manual approval requirement. Four encrypted environment secrets are required:
+GitHub Actions is the durable source of signing credentials. Releases do not depend on a Replit session, Replit secrets, a developer workstation, or a runner surviving between jobs. The permanent release workflow is `.github/workflows/release.yml`; its build job uses the `recaster-release` GitHub environment. Configure that environment with a custom deployment branch policy allowing only the branch `main`, and no routine manual approval requirement. Four encrypted environment secrets are required:
 
 - `RECASTER_KEYSTORE_BASE64`: the existing PKCS12 file encoded as Base64.
 - `RECASTER_STORE_PASSWORD`: the existing store password.
@@ -25,9 +25,23 @@ Enroll using GitHub's encrypted Secrets API or authenticated `gh secret set --en
 
 Default workflow permissions remain read-only. Only the separate publish job receives `contents: write`; it has no signing environment. Actions are pinned to full commit SHAs. Signing configuration caching is disabled, and the runner key lives outside the checkout and Gradle caches.
 
+The release job checks for all four non-empty environment secrets immediately after checkout, before Java, Gradle, or Android SDK setup. It then verifies the certificate fingerprint and proves the original private key can sign and verify a temporary in-memory challenge before installing Gradle or Android tooling. Diagnostics name missing or invalid fields but never print secret values. Release signing remains fail-closed.
+
+After the original secrets are enrolled, run **Verify permanent Android signer** from the `main` branch. This workflow uses a fresh GitHub-hosted runner, verifies the pinned certificate and private-key access, and retains only a non-secret JSON report. It does not build an APK, create a tag, publish a release, or consume a version code. Repeat it after credential recovery or environment changes to prove GitHub can independently restore the signer.
+
+### Owner recovery and backup procedure
+
+1. Recover `ReCaster-Permanent-Signing-Backup-PRIVATE.zip` and `ReCaster-Signing-Recovery-PRIVATE.txt` from the owner's encrypted backups. Treat both files and every password in them as private signing material.
+2. On a trusted owner-controlled device, verify the backup opens and contains the original PKCS12 signer. Confirm its exported certificate SHA-256 is exactly `D5FA68130A3CB6CF4E5C159438578833100DAA419CD072C89F5B88EB1330FBB6`. Never generate a replacement if any check fails.
+3. Add the original PKCS12 bytes encoded as Base64 and the original passwords directly to the four encrypted `recaster-release` environment secret fields listed above. Keep the alias `recaster`. Do not send the archive, recovery text, encoded keystore, or passwords in chat or commit them anywhere.
+4. Keep at least two encrypted, owner-controlled backups in separate locations, and retain recovery credentials separately. Test that a backup can be restored periodically. Do not store backups in the public repository, GitHub artifacts/releases, workflow logs, or Replit Secrets.
+5. Run the non-publishing signer verification from `main`, then let the ordinary release workflow perform the full v0.2.2 acceptance gates. Do not retry publication until the original signer verification passes.
+
+The prior v0.2.1 publication used a one-time recovered-APK import: its release manifest records `one_time_recovered_apk_import: true` and `build_origin: Work; original recovered permanent signer`. GitHub Actions imported and verified an APK that was already signed elsewhere; that successful publication did not prove the GitHub environment held persistent signer secrets. Public APK signature reports prove the certificate identity, not possession or recovery of its private key.
+
 ## Release through ordinary GitHub development
 
-Commit application changes to `main`, increase the literal `versionCode` in `app/build.gradle.kts` above published releases, and update `versionName` as appropriate. The main push automatically starts permanent release generation. Work and manual workflow dispatch are not needed once the signing environment is enrolled and verified.
+Commit application changes to `main`, increase the literal `versionCode` in `app/build.gradle.kts` above published releases, and update `versionName` as appropriate. The main push automatically starts permanent release generation. Manual workflow dispatch is not needed once the signing environment is enrolled and verified.
 
 An ordinary commit with an already-published code skips release generation. A commit message containing `[release]` explicitly requests a release and fails if the code has not increased. Optional workflow dispatch also accepts only `main`. Pull requests, fork repositories and other branches cannot sign.
 
