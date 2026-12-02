@@ -196,6 +196,27 @@ private fun CastOutcome(visual:CastVisual){
  }
 }
 
+
+private val ArcaneNavigationPaths=mapOf(
+ "Home" to "M12 45 L50 12 L88 45 M22 39 V86 H78 V39 M40 86 V60 H60 V86 M50 22 V38",
+ "Devices" to "M18 83 L75 26 M13 78 L23 88 M69 20 L81 32 M77 8 V18 M87 18 H97 M87 8 L94 1 M45 18 L50 28 L60 33 L50 38 L45 48 L40 38 L30 33 L40 28 Z",
+ "Spells" to "M50 25 Q32 12 10 20 V78 Q32 70 50 84 Q68 70 90 78 V20 Q68 12 50 25 Z M50 25 V84 M20 34 Q33 30 41 38 M20 48 Q33 44 41 52 M60 38 Q70 30 80 34 M60 52 Q70 44 80 48",
+ "Duel" to "M17 13 L78 74 M83 13 L22 74 M12 8 L17 25 L29 13 Z M88 8 L83 25 L71 13 Z M65 76 L80 61 M20 61 L35 76 M78 74 L88 84 M22 74 L12 84"
+)
+@Composable
+private fun ArcaneNavIcon(destination:String,selected:Boolean){
+ val path=remember(destination){androidx.compose.ui.graphics.vector.PathParser().parsePathString(ArcaneNavigationPaths.getValue(destination)).toPath()}
+ val tint=if(selected)ArcaneGold else Color(0xFFB4A6C5)
+ Canvas(Modifier.size(32.dp)){
+  val scale=size.minDimension/100f
+  if(selected)drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=0.22f),Color.Transparent),radius=size.minDimension/2),radius=size.minDimension/2)
+  withTransform({scale(scale,scale,pivot=Offset.Zero)}){
+   if(selected)drawPath(path,tint.copy(alpha=0.2f),style=Stroke(9f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+   drawPath(path,tint,style=Stroke(4f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+  }
+ }
+}
+
 class MainActivity : ComponentActivity() {
  private lateinit var secureLighting:SecureLightingStore
  private var wandColor by mutableStateOf(0x003060)
@@ -833,7 +854,7 @@ class MainActivity : ComponentActivity() {
   applyWandColor(wandColor)
   restoreConnections()
   setContent {
-   MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
+   MaterialTheme(colorScheme=darkColorScheme(primary=ArcaneGold,onPrimary=Color(0xFF211708),primaryContainer=Color(0xFF49371C),onPrimaryContainer=Color(0xFFFFE7AD),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSecondary=Color(0xFF251A36),secondaryContainer=Color(0xFF382A4C),onSecondaryContainer=Color(0xFFE9D9FF),onSurface=Color(0xFFF1E8D8),onSurfaceVariant=Color(0xFFC8BED1),outline=Color(0xFF766580),outlineVariant=Color(0xFF44364F)),shapes=Shapes(small=RoundedCornerShape(10.dp),medium=RoundedCornerShape(16.dp),large=RoundedCornerShape(22.dp),extraLarge=RoundedCornerShape(28.dp)),typography=Typography(headlineLarge=TextStyle(fontFamily=FontFamily.Serif,fontSize=32.sp,lineHeight=39.sp),headlineMedium=TextStyle(fontFamily=FontFamily.Serif,fontSize=27.sp,lineHeight=34.sp),headlineSmall=TextStyle(fontFamily=FontFamily.Serif,fontSize=23.sp,lineHeight=30.sp),labelLarge=TextStyle(fontWeight=FontWeight.Medium,fontSize=14.sp,lineHeight=20.sp,letterSpacing=0.5.sp))) {
     Surface(Modifier.fillMaxSize()) {
      Box(Modifier.fillMaxSize()){
      ArcaneBackdrop()
@@ -875,9 +896,17 @@ class MainActivity : ComponentActivity() {
         }
        }
       }else{
-      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-       Text("RECASTER",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
-       TextButton(onClick={page="Profile"}){Text("Wizard")}
+      Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        ArcaneSigil(Modifier.size(42.dp))
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)){
+         Text("RECASTER",style=MaterialTheme.typography.headlineSmall,color=ArcaneGold,letterSpacing=1.4.sp)
+         Text("YOUR MAGICAL COMPANION",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary,letterSpacing=0.7.sp)
+        }
+        OutlinedButton(onClick={page="Profile"},contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),border=androidx.compose.foundation.BorderStroke(1.dp,ArcaneGold.copy(alpha=0.4f))){Text("Wizard")}
+       }
+       Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent,ArcaneGold.copy(alpha=0.55f),Color.Transparent))))
       }
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
       val duel=remember(difficulty){Duel(difficulty)}
@@ -1662,9 +1691,9 @@ class MainActivity : ComponentActivity() {
        item { Text("No firmware changes.",style=MaterialTheme.typography.bodySmall) }
       }
       }
-      NavigationBar(containerColor=Color(0xF2110D1A),tonalElevation=0.dp) {
+      NavigationBar(modifier=Modifier.border(1.dp,Brush.horizontalGradient(listOf(Color(0xFF49371C),Color(0xFF68513A),Color(0xFF49371C))),RoundedCornerShape(22.dp)),containerColor=Color(0xF2110D1A),tonalElevation=0.dp,windowInsets=WindowInsets(0,0,0,0)) {
        listOf("Home","Devices","Spells","Duel").forEach { destination ->
-        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
+        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={ArcaneNavIcon(destination,page==destination)},label={Text(destination)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
        }
       }
       }
