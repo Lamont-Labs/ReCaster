@@ -931,15 +931,35 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Profile") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Wizard profile",style=MaterialTheme.typography.headlineMedium)
+         Text("YOUR WIZARD",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+         Text("Magical identity",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
          val totals=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
-         Text("Physical casts: "+totals.sumOf{it.successes.toLong()}+" / "+totals.sumOf{it.attempts.toLong()})
-         Text("Mastered spells: "+totals.count{it.mastered}+" / "+totals.size)
+         val mastered=totals.count{it.mastered}
+         val houseTint=Color(android.graphics.Color.parseColor("#"+wizard.house.color))
+         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(houseTint.copy(alpha=0.65f),ArcaneInk)),RoundedCornerShape(24.dp)).border(1.dp,ArcaneGold.copy(alpha=0.65f),RoundedCornerShape(24.dp)).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+          Box(contentAlignment=Alignment.Center){
+           ArcaneSigil(Modifier.size(144.dp))
+           Text(wizard.house.name.take(1),fontFamily=FontFamily.Serif,fontSize=42.sp,color=ArcaneGold)
+          }
+          Text(wizard.name.ifBlank{"Wizard"},style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
+          Text(wizard.house.name.lowercase().replaceFirstChar{it.uppercase()},style=MaterialTheme.typography.titleMedium)
+          Text("Patronus • "+wizard.patronus.ifBlank{"Random"})
+          if(wizard.wandName.isNotBlank())Text(wizard.wandName)
+          HorizontalDivider(color=ArcaneGold.copy(alpha=0.3f))
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
+           Column(horizontalAlignment=Alignment.CenterHorizontally){Text(totals.sumOf{it.successes.toLong()}.toString(),style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Successful casts",style=MaterialTheme.typography.labelSmall)}
+           Column(horizontalAlignment=Alignment.CenterHorizontally){Text("$mastered / "+totals.size,style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Mastered spells",style=MaterialTheme.typography.labelSmall)}
+          }
+          LinearProgressIndicator(progress={mastered.toFloat()/totals.size.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
+          Text("Ten successful physical casts master a spell.",style=MaterialTheme.typography.bodySmall)
+         }
+         Button(onClick={page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
+         Text("Customize your identity",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
          OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
-         Text("Choose your house")
+         Text("Choose your House",style=MaterialTheme.typography.titleMedium)
         }
         items(WizardHouse.entries){house->
-         OutlinedCard(onClick={wizard=wizard.copy(house=house);MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}},modifier=Modifier.fillMaxWidth()){
+         OutlinedCard(onClick={wizard=wizard.copy(house=house);MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}},modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(android.graphics.Color.parseColor("#"+house.color)).copy(alpha=if(wizard.house==house)0.45f else 0.15f))){
           Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
            Box(Modifier.size(24.dp).background(Color(android.graphics.Color.parseColor("#"+house.color)),CircleShape))
            Text(house.name.lowercase().replaceFirstChar{it.uppercase()},Modifier.padding(start=12.dp))
@@ -948,8 +968,9 @@ class MainActivity : ComponentActivity() {
          }
         }
         item{
+         Text("Your Patronus",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
          OutlinedTextField(value=wizard.patronus,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(patronus=v)},label={Text("Patronus preference")},singleLine=true)
-         Text("Imported guardians: "+mediaStore.patronusNames().size)
+         Text(if(mediaStore.patronusNames().isEmpty())"Guardian videos are not yet available in your magic library." else "Choose your guardian or let magic decide.")
          Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wizard.patronus.isBlank()||PatronusMedia.key(wizard.patronus)=="random",onClick={wizard=wizard.copy(patronus="Random")});Text("Random")}
          mediaStore.patronusNames().forEach{guardian->
           Row(verticalAlignment=Alignment.CenterVertically){
@@ -958,10 +979,9 @@ class MainActivity : ComponentActivity() {
            TextButton(onClick={closePayoff();showPayoff(mediaStore.patronusVideo(guardian)?.absolutePath)}){Text("Preview")}
           }
          }
-         OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("video/*"))}){Text("Import guardian videos")}
-         Text(mediaStatus)
+         TextButton(onClick={page="Restore"}){Text("Manage magic library")}
          OutlinedTextField(value=wizard.wandName,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(wandName=v)},label={Text("Wand nickname")},singleLine=true)
-         Button(onClick={wizardStatus=if(wizardStore.save(wizard))"Profile saved" else "Save failed"}){Text("Save profile")}
+         Button(modifier=Modifier.fillMaxWidth(),onClick={wizardStatus=if(wizardStore.save(wizard))"Profile saved" else "Save failed"}){Text("Save profile")}
          TextButton(onClick={if(wizardStore.reset()){wizard=WizardProfile();wizardStatus="Profile reset"}}){Text("Reset profile")}
          Text(wizardStatus)
         }
