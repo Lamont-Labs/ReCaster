@@ -14,3 +14,4 @@ __pycache__/
 *.pyc
 release-out/
 upgrade-evidence/
+generated-artifacts/

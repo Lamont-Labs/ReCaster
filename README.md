@@ -2,15 +2,15 @@
 
 ## Permanent APK releases
 
-Download owner installations and updates from [GitHub Releases](https://github.com/Lamont-Labs/ReCaster/releases/latest). The original code-1 APK under `downloads/` is retained for installation-continuity testing.
+Download the publicly accessible owner release from [GitHub Releases](https://github.com/Lamont-Labs/ReCaster/releases/latest). ReCaster is intended only for the owner's personal use. The code-1 APK under `downloads/` is a historical sample signed with the retired key and is not used for current update testing.
 
 Permanent release automation is defined in [release.yml](.github/workflows/release.yml). Once its encrypted signing environment is enrolled and verified, an increasing version code pushed to `main` builds, tests, verifies and publishes a permanently signed update automatically. See [signing and recovery policy](docs/signing.md). Debug CI artifacts are explicitly labeled and are not permanent updates. Physical wand/box compatibility remains untested.
 
-## Original permanent baseline
+## Historical signing baseline
 
-[Original 0.1.0 APK — upgrade-test fixture](https://github.com/Lamont-Labs/ReCaster/raw/refs/heads/main/downloads/ReCaster-0.1.0-v1-permanent-signed.apk). Use GitHub Releases above for current premium updates.
+[Original 0.1.0 APK — historical sample](https://github.com/Lamont-Labs/ReCaster/raw/refs/heads/main/downloads/ReCaster-0.1.0-v1-permanent-signed.apk). This APK uses the retired signing identity and cannot update v0.2.2.
 
-Application ID: `com.lamontlabs.recaster` · versionCode `1` · Android API 26 or newer. The owner authorized public APK and checksum delivery on 2026-12-02. Signing keys, passwords and recovery files remain private. See [download verification](downloads/README.md).
+Application ID: `com.lamontlabs.recaster` · versionCode `1` · Android API 26 or newer. Public APK and checksum delivery is owner-authorized; the app is intended for personal use only. Signing keys, passwords and recovery files remain private. See [download verification](downloads/README.md) and [signing and recovery policy](docs/signing.md).
 
 Unofficial native Android companion for discontinued Magic Caster Wand hardware.
 
@@ -63,12 +63,12 @@ A private candidate may be prepared before hardware acceptance, but must be labe
 
 ## Historical readiness review — 2026-12-02
 
-Owner decision: repository remains public. Keep permanent signing credentials private. Public APK and checksum delivery was subsequently authorized by the owner on 2026-12-02.
+Owner decision: repository and release APK remain publicly accessible; ReCaster is intended for the owner's personal use. Keep permanent signing credentials private.
 
-Functional development is frozen at validated source commit 752f6cbe94d8696dc8ff7ad740cd0215c0da3961. [Android CI 46924360211](https://github.com/Lamont-Labs/ReCaster/actions/runs/46924360211) passed assembly, unit tests and lint; debug artifact 15630712963 was available at review. Expected regression inventory is 348; exact executed count not independently confirmed. Task 154 remains blocked on owner-controlled signing environment and private delivery; task 155 review is complete. No permanent signed APK or physical acceptance is claimed.
+Functional development is frozen at validated source commit 752f6cbe94d8696dc8ff7ad740cd0215c0da3961. Prior Android CI passed assembly, unit tests and lint; physical wand and box compatibility remains unverified. The v0.2.1 public APK was imported after it had been signed outside GitHub Actions; that did not prove persistent GitHub signer access.
 
-Next actions are release operations, not additional feature development: establish permanent signer outside public GitHub artifacts, build and verify release APK, deliver privately, verify installation and update continuity, import lawful local resources, and test wand/box after gift presentation. No firmware changes. Reopen development only for demonstrated acceptance failures.
+Next actions are release operations, not additional feature development: complete PR #2, verify fresh-runner access, publish v0.2.2 with the new permanent signer, and verify same-signer update continuity. No firmware changes. Reopen development only for demonstrated acceptance failures.
 
-### Private release operations — 2026-12-02
+### Signing infrastructure status — 2026-12-02
 
-The v0.2.1 APK was published by a one-time recovered-APK import after it had already been signed and tested outside GitHub Actions. That publication did not establish persistent GitHub signing-secret availability. The owner has an encrypted permanent-signing backup and separate recovery file; see [signing recovery and verification](docs/signing.md) before any future permanent release. Physical wand and box acceptance remains outstanding.
+The new permanent signer is enrolled in the `recaster-release` GitHub environment, restricted to `main`. PR #2 contains the release preflight, two-runner signer verification and v0.2.2 release gates. The new certificate requires a one-time uninstall of v0.2.1 before installing v0.2.2; uninstalling removes local app data. See [signing recovery and verification](docs/signing.md). Physical wand and box acceptance remains outstanding.

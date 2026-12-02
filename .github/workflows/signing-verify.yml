@@ -1,5 +1,5 @@
 name: Verify permanent Android signer
-run-name: Verify original ReCaster signer
+run-name: Verify ReCaster signer on two fresh runners
 on:
   workflow_dispatch:
 permissions:
@@ -9,7 +9,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
+    name: Signer verification runner ${{ matrix.runner_instance }}
     if: github.repository == 'Lamont-Labs/ReCaster' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner_instance: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: recaster-release
@@ -29,12 +34,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Verify original certificate and private-key access
+      - name: Verify certificate and private-key access on this runner
         env:
           RECASTER_KEYSTORE_BASE64: ${{ secrets.RECASTER_KEYSTORE_BASE64 }}
           RECASTER_STORE_PASSWORD: ${{ secrets.RECASTER_STORE_PASSWORD }}
           RECASTER_KEY_ALIAS: ${{ secrets.RECASTER_KEY_ALIAS }}
           RECASTER_KEY_PASSWORD: ${{ secrets.RECASTER_KEY_PASSWORD }}
+          SIGNER_VERIFICATION_RUNNER: ${{ matrix.runner_instance }}
         run: python3 scripts/release/release_tools.py verify-signer --output signer-verification.json
       - name: Remove temporary signing material
         if: always()
@@ -42,7 +48,7 @@ jobs:
       - name: Retain non-secret signer verification evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: recaster-signer-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          name: recaster-signer-verification-${{ github.run_id }}-runner-${{ matrix.runner_instance }}
           path: signer-verification.json
           if-no-files-found: error
           retention-days: 30

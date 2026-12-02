@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Install the original permanent APK, create data through its UI, and update it."""
+"""Install v0.2.2 fresh, then verify a later same-signer update preserves app data."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,8 +10,7 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-from release_tools import (APPLICATION_ID, BASELINE_SHA256, ROOT, ReleaseError,
-                           inspect_apk, require, source_version)
+from release_tools import APPLICATION_ID, ReleaseError, inspect_apk, require, source_version
 
 
 def preferences(data):
@@ -20,12 +18,11 @@ def preferences(data):
             for node in ET.fromstring(data)}
 
 
-def smoke(apk, output, evidence):
+def smoke(apk, update_apk, output, evidence):
     version = source_version()
-    checked, _, _ = inspect_apk(apk, version)
-    baseline = ROOT / 'downloads/ReCaster-0.1.0-v1-permanent-signed.apk'
-    require(hashlib.sha256(baseline.read_bytes()).hexdigest() == BASELINE_SHA256, 'Original permanent APK fixture changed')
-    inspect_apk(baseline, {'version_code': 1, 'version_name': '0.1.0'})
+    release_checked, _, _ = inspect_apk(apk, version)
+    update_version = {**version, 'version_code': version['version_code'] + 1}
+    update_checked, _, _ = inspect_apk(update_apk, update_version)
     sdk = Path(os.environ.get('ANDROID_HOME') or os.environ['ANDROID_SDK_ROOT'])
     emulator = sdk / 'emulator/emulator'
     image = Path(os.environ.get('RECASTER_SYSTEM_IMAGE', str(sdk / 'system-images/android-30/default/x86_64')))
@@ -108,7 +105,7 @@ def smoke(apk, output, evidence):
                 shell('input', 'swipe', '360', '1140', '360', '680', '400')
             else:
                 time.sleep(1)
-        raise ReleaseError(f'Baseline UI control is inaccessible: {text}')
+        raise ReleaseError(f'Release UI control is inaccessible: {text}')
 
     log_path = evidence / 'emulator.log'
     process = None
@@ -135,8 +132,15 @@ def smoke(apk, output, evidence):
         shell('input', 'keyevent', 'KEYCODE_WAKEUP')
         shell('wm', 'dismiss-keyguard')
         shell('input', 'keyevent', '82')
-        require(b'Success' in command(['install', '-r', '--no-streaming', str(baseline)], save='baseline-install.txt', timeout=240), 'Original permanent APK installation failed')
-        require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='baseline-launch.txt', timeout=240), 'Original permanent APK launch failed')
+        prior_package = command(['shell', '-n', 'pm', 'path', APPLICATION_ID], tolerate=True)
+        removed_old_identity = bool(b'package:' in prior_package)
+        if removed_old_identity:
+            require(b'Success' in command(['uninstall', APPLICATION_ID], save='previous-identity-uninstall.txt', timeout=120),
+                    'The prior signing identity could not be removed from the clean test emulator')
+        require(b'Success' in command(['install', '--no-streaming', str(apk)], save='release-fresh-install.txt', timeout=240),
+                'The v0.2.2 APK did not install fresh after the signing-identity reset')
+        require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='release-launch.txt', timeout=240),
+                'The fresh v0.2.2 APK did not launch')
         click_text('Spells')
         tree, _ = ui()
         switches = [node for node in tree.iter('node') if node.attrib.get('checkable') == 'true']
@@ -148,7 +152,7 @@ def smoke(apk, output, evidence):
         click_text('View details', scroll=True)
         click_text('Simulate successful cast', scroll=True)
         _, xml = ui()
-        (evidence / 'baseline-practice-ui.xml').write_bytes(xml)
+        (evidence / 'release-practice-ui.xml').write_bytes(xml)
         require(b'Simulated practice: 1/1' in xml, 'Practice record was not created through the baseline UI')
         shell('am', 'force-stop', APPLICATION_ID)
         before = {}
@@ -157,10 +161,12 @@ def smoke(apk, output, evidence):
             before[filename] = preferences(data)
         require(any(key.endswith(':attempts') and value[1] == '1' for key, value in before['spell_progress_v1.xml'].items()), 'Baseline practice storage is empty')
         require(before['recaster_settings_v1.xml'].get('auto_video', (None, None))[1] == 'true', 'Baseline preference was not saved')
-        require(b'Success' in command(['install', '-r', '--no-streaming', str(apk)], save='upgrade-install.txt', timeout=240), 'In-place permanent update failed')
-        require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='upgrade-launch.txt', timeout=240), 'Premium APK launch failed')
+        require(b'Success' in command(['install', '-r', '--no-streaming', str(update_apk)], save='future-update-install.txt', timeout=240),
+                'The same-signer future update did not install in place')
+        require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='future-update-launch.txt', timeout=240),
+                'The future-update APK did not launch')
         package = shell('dumpsys', 'package', APPLICATION_ID, save='upgraded-package.txt').decode()
-        require(f"versionCode={version['version_code']}" in package, 'Installed update has the wrong versionCode')
+        require(f"versionCode={update_version['version_code']}" in package, 'Installed future update has the wrong versionCode')
         preserved = {}
         for filename in before:
             data = shell('cat', f'/data/user/0/{APPLICATION_ID}/shared_prefs/{filename}', save='after-' + filename)
@@ -170,8 +176,15 @@ def smoke(apk, output, evidence):
         crashes = command(['logcat', '-d', '-b', 'crash', '-v', 'threadtime'], save='crash-log.txt')
         require(APPLICATION_ID.encode() not in crashes, 'ReCaster crashed during the installation acceptance test')
         (evidence / 'premium-launch.png').write_bytes(command(['exec-out', 'screencap', '-p']))
-        result = dict(passed=True, baseline_version_code=1, upgraded_version_code=version['version_code'],
-                      baseline_apk_sha256=BASELINE_SHA256, upgraded_apk_sha256=checked['apk_sha256'],
+        result = dict(passed=True, fresh_install_after_identity_reset=True,
+                      previous_identity_removed_from_emulator=removed_old_identity,
+                      release_version_code=version['version_code'],
+                      future_update_version_code=update_version['version_code'],
+                      release_apk_sha256=release_checked['apk_sha256'],
+                      future_update_apk_sha256=update_checked['apk_sha256'],
+                      release_certificate_sha256=release_checked['certificate_sha256'],
+                      future_update_certificate_sha256=update_checked['certificate_sha256'],
+                      future_update_passed=True,
                       android_api=30, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],
@@ -198,10 +211,11 @@ def smoke(apk, output, evidence):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--apk', type=Path, required=True)
+    parser.add_argument('--update-apk', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--evidence', type=Path, required=True)
     args = parser.parse_args()
     try:
-        smoke(args.apk, args.output, args.evidence)
+        smoke(args.apk, args.update_apk, args.output, args.evidence)
     except ReleaseError as error:
         raise SystemExit(f'Upgrade acceptance failed: {error}')
