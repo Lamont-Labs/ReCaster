@@ -778,9 +778,9 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        items(listOf("Casting" to "Live wand motion and spell feedback","Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
+        items(listOf("Casting" to "Live wand motion and spell feedback","Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Restore movement guides, spell effects and audiovisual resources","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
+          Column(Modifier.padding(20.dp)){Text(if(destination=="Restore")"Magic library" else destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
         }
         item {
@@ -991,6 +991,7 @@ class MainActivity : ComponentActivity() {
         item{
          Text("Settings",style=MaterialTheme.typography.headlineMedium)
          TextButton(onClick={onboarding=0}){Text("Replay welcome journey")}
+         OutlinedButton(onClick={page="Restore"},modifier=Modifier.fillMaxWidth()){Text("Manage magic library")}
          Text("Default wand color")
          wandColors.forEach{(name,rgb)->
           Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wandColor==rgb,onClick={settings.wandColor=rgb;changeWandColor(rgb)});Box(Modifier.size(24.dp).background(Color(0xFF000000.toInt() or rgb),CircleShape));Text(name,Modifier.padding(start=8.dp))}
@@ -1197,7 +1198,7 @@ class MainActivity : ComponentActivity() {
        Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
        Text("Learn the incantations. Practice the movements. Master your spells.",color=MaterialTheme.colorScheme.secondary)
        OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
-       if(importedNames.isEmpty()) TextButton(onClick={page="Restore"}){Text("Set up your magic library")}
+       if(importedNames.size<SpellCatalog.entries.size) TextButton(onClick={page="Restore"}){Text("Magic library • ${importedNames.size} / ${SpellCatalog.entries.size} movement guides")}
        Text(practiceStatus)
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
        var advanced by rememberSaveable{mutableStateOf(false)}
@@ -1279,7 +1280,7 @@ class MainActivity : ComponentActivity() {
             Text(wizardStatus)
            }
            Text("Casting movement",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
-           if(entry.name !in importedNames)Text("Movement guide not installed. You can restore your magic library in Settings or Home.")
+           if(entry.name !in importedNames){Text("Movement guide not installed.");TextButton(onClick={page="Restore"}){Text("Open magic library")}}
            val trace=remember(entry.name,importedNames,importStatus){references.records().firstOrNull{it.name==entry.name}?.let{GestureNormalization.normalize(GestureReferenceParser.parse(it.name,it.path).points)}}
            if(trace!=null){
             var demoSpeed by remember(entry.name){mutableStateOf(1f)}
