@@ -1386,26 +1386,73 @@ class MainActivity : ComponentActivity() {
               demoPlaying=false
              }
             }
-            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(160.dp).background(Color(0xFF100D19))){
-             val scale=minOf(size.width,size.height)*0.78f
-             fun point(p:ReferencePoint)=androidx.compose.ui.geometry.Offset(size.width/2+p.x.toFloat()*scale,size.height/2+p.y.toFloat()*scale)
-             trace.zipWithNext().forEach{(a,b)->drawLine(Color(0xFFE9C77B),point(a),point(b),strokeWidth=4.dp.toPx())}
-             drawCircle(Color(0xFF72B8A4),radius=6.dp.toPx(),center=point(trace.first()))
-             drawCircle(Color(0xFFD96577),radius=5.dp.toPx(),center=point(trace.last()))
-             if(demoPlaying){
-              val position=demoProgress.value*(trace.size-1)
-              val index=position.toInt().coerceIn(0,trace.size-2)
-              val fraction=(position-index).coerceIn(0f,1f)
-              val a=point(trace[index]);val b=point(trace[index+1])
-              val tip=a+(b-a)*fraction
-              for(i in 0 until index)drawLine(Color(0xFFFFF0B0),point(trace[i]),point(trace[i+1]),strokeWidth=5.dp.toPx())
-              drawLine(Color(0xFFFFF0B0),a,tip,strokeWidth=5.dp.toPx())
-              drawCircle(Color(0xFFE9C77B).copy(alpha=0.25f),radius=13.dp.toPx(),center=tip)
-              drawCircle(Color.White,radius=5.dp.toPx(),center=tip)
+            Canvas(Modifier.fillMaxWidth().height(240.dp).background(Color(0xFF100D19),RoundedCornerShape(16.dp))){
+             val scale=minOf(size.width,size.height)*0.72f
+             fun point(p:ReferencePoint)=Offset(size.width/2+p.x.toFloat()*scale,size.height/2+p.y.toFloat()*scale)
+             val radius=size.minDimension*0.43f
+             drawCircle(Brush.radialGradient(listOf(Color(0x333F286F),Color.Transparent),radius=radius),radius=radius)
+             for(r in listOf(0.45f,0.72f,1f))drawCircle(ArcaneGold.copy(alpha=0.12f),radius=radius*r,style=Stroke(1.dp.toPx()))
+             for(i in 0 until 24){
+              val angle=i*Math.PI/12
+              fun tick(r:Float)=center+Offset((kotlin.math.cos(angle)*r).toFloat(),(kotlin.math.sin(angle)*r).toFloat())
+              drawLine(ArcaneGold.copy(alpha=0.24f),tick(radius*0.94f),tick(radius),strokeWidth=1.dp.toPx())
              }
+             val points=trace.map{point(it)}
+             val lengths=points.zipWithNext().map{(a,b)->(b-a).getDistance()}
+             val total=lengths.sum()
+             points.zipWithNext().forEach{(a,b)->
+              drawLine(ArcaneGold.copy(alpha=0.12f),a,b,strokeWidth=10.dp.toPx(),cap=StrokeCap.Round)
+              drawLine(ArcaneGold.copy(alpha=0.65f),a,b,strokeWidth=2.5.dp.toPx(),cap=StrokeCap.Round)
+             }
+             if(total>0f){
+              // Direction markers are spaced by actual path length, not sample count.
+              fun at(distance:Float):Pair<Offset,Offset>{
+               var remaining=distance.coerceIn(0f,total)
+               for(i in lengths.indices){
+                val length=lengths[i]
+                if(length>0f&&(remaining<=length||i==lengths.lastIndex)){
+                 val delta=points[i+1]-points[i]
+                 return (points[i]+delta*(remaining/length).coerceIn(0f,1f)) to (delta/length)
+                }
+                remaining-=length
+               }
+               return points.last() to Offset.Zero
+              }
+              for(fraction in listOf(0.25f,0.5f,0.75f)){
+               val (tip,direction)=at(total*fraction)
+               val back=tip-direction*7.dp.toPx()
+               val side=Offset(-direction.y,direction.x)*4.dp.toPx()
+               drawLine(ArcaneGold,back+side,tip,strokeWidth=1.5.dp.toPx(),cap=StrokeCap.Round)
+               drawLine(ArcaneGold,back-side,tip,strokeWidth=1.5.dp.toPx(),cap=StrokeCap.Round)
+              }
+              if(demoPlaying){
+               var remaining=demoProgress.value*total
+               for(i in lengths.indices){
+                val length=lengths[i]
+                if(length<=0f)continue
+                val end=points[i]+(points[i+1]-points[i])*(remaining/length).coerceIn(0f,1f)
+                if(remaining>0f){
+                 drawLine(ArcaneGold.copy(alpha=0.25f),points[i],end,strokeWidth=12.dp.toPx(),cap=StrokeCap.Round)
+                 drawLine(Color(0xFFFFF0B0),points[i],end,strokeWidth=4.dp.toPx(),cap=StrokeCap.Round)
+                }
+                remaining-=length
+                if(remaining<=0f)break
+               }
+               val (tip,_)=at(demoProgress.value*total)
+               drawCircle(Brush.radialGradient(listOf(Color.White,ArcaneGold.copy(alpha=0.45f),Color.Transparent),center=tip,radius=18.dp.toPx()),radius=18.dp.toPx(),center=tip)
+               drawCircle(Color.White,radius=4.dp.toPx(),center=tip)
+              }
+             }
+             drawCircle(Color(0xFF72B8A4),radius=6.dp.toPx(),center=points.first())
+             drawCircle(Color(0xFFD96577),radius=5.dp.toPx(),center=points.last(),style=Stroke(2.dp.toPx()))
              if(capturedTarget==entry.name)capturedTrace.zipWithNext().forEach{(a,b)->drawLine(Color(0xFF83CFFF),point(a),point(b),strokeWidth=2.dp.toPx())}
             }
-            Text("Green: start • Red: finish • Blue: last captured gesture")
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+             Text("● Start",color=Color(0xFF72B8A4),style=MaterialTheme.typography.labelMedium)
+             Text("› Direction",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)
+             Text("○ Finish",color=Color(0xFFD96577),style=MaterialTheme.typography.labelMedium)
+            }
+            if(capturedTarget==entry.name)Text("Blue: your last captured movement",color=Color(0xFF83CFFF),style=MaterialTheme.typography.labelMedium)
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
              listOf(0.5f,1f,1.5f).forEach{speed->
               FilterChip(selected=demoSpeed==speed,onClick={demoSpeed=speed},label={Text("${speed}x")})
