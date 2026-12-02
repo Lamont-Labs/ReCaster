@@ -47,7 +47,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  }
  fun startMotion():Boolean {
   check(Looper.myLooper()==Looper.getMainLooper())
-  if(kind!=DeviceKind.WAND || mtu<235 || streaming) return false
+  if(kind!=DeviceKind.WAND || mtu<ConnectionCapability.MOTION_MTU || streaming) return false
   streaming=enqueue(listOf(byteArrayOf(0x31),byteArrayOf(0x30,0,0x80.toByte())))
   if(streaming){watchdog.start(android.os.SystemClock.elapsedRealtime());handler.postDelayed(motionCheck,500)}
   return streaming
@@ -252,12 +252,9 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
     if(g !== gatt) return@post
     if(s!=BluetoothGatt.GATT_SUCCESS) { status("Service discovery failed: $s"); recoverConnection(); return@post }
     val writer=g.getService(wandService)?.getCharacteristic(writeUuid)
-    if(writer==null||(writer.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)==0){
-     status("Connection failed: required command characteristic unavailable")
-     recoverConnection();return@post
-    }
-    if(kind==DeviceKind.WAND&&mtu<235){
-     status("Connection failed: motion MTU $mtu below required 235")
+    val failure=ConnectionCapability.failure(kind,writer!=null,writer?.let{(it.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0}?:false,mtu)
+    if(failure!=null){
+     status("Connection failed: $failure")
      recoverConnection();return@post
     }
     status("Discovered ${g.services.size} services")
