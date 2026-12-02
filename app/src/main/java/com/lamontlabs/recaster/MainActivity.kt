@@ -283,6 +283,44 @@ private fun DuelArena(state:DuelState,spell:String?){
  }
 }
 
+
+@Composable
+private fun DevicePortrait(box:Boolean,ready:Boolean,connecting:Boolean){
+ val tint=if(ready)Color(0xFF9DD8BE) else ArcaneGold
+ val aura by animateFloatAsState(if(ready)1f else if(connecting)0.65f else 0.2f,label="device illumination")
+ Canvas(Modifier.size(88.dp)){
+  val r=size.minDimension*0.46f
+  drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=aura*0.22f),Color.Transparent),radius=r),radius=r)
+  drawCircle(tint.copy(alpha=aura*0.5f),radius=r,style=Stroke(1.dp.toPx()))
+  val path=androidx.compose.ui.graphics.vector.PathParser().parsePathString(if(box)"M12 38 L50 20 L88 38 V72 L50 90 L12 72 Z M12 38 L50 56 L88 38 M50 56 V90 M40 51 L40 63 L60 54 V42" else "M16 84 L23 89 L82 18 L85 9 L76 14 Z M24 74 L31 80 M30 66 L37 72 M36 59 L43 65").toPath()
+  val factor=size.minDimension*0.76f/100f
+  withTransform({translate(center.x-50f*factor,center.y-50f*factor);scale(factor,factor,pivot=Offset.Zero)}){
+   drawPath(path,tint.copy(alpha=aura*0.25f),style=Stroke(8f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+   drawPath(path,tint,style=Stroke(2.8f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+  }
+ }
+}
+@Composable
+private fun DeviceConnectionCard(title:String,detail:String,ready:Boolean,battery:Int?,box:Boolean=false){
+ val connecting=!ready&&(detail.startsWith("Connecting")||detail.startsWith("Connected;")||detail.startsWith("Discovered "))
+ val tint=if(ready)Color(0xFF9DD8BE) else if(connecting)ArcaneGold else MaterialTheme.colorScheme.onSurfaceVariant
+ OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF191422)),border=androidx.compose.foundation.BorderStroke(1.dp,tint.copy(alpha=0.35f))){
+  Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+   DevicePortrait(box,ready,connecting)
+   Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Text(title,style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
+    Text(if(ready)"CONNECTED" else if(connecting)"CONNECTING" else "NOT READY",style=MaterialTheme.typography.labelSmall,color=tint)
+    Text(detail,style=MaterialTheme.typography.bodySmall)
+    if(connecting)LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=tint)
+    if(battery!=null&&battery in 0..100){
+     Text("Battery • $battery%",style=MaterialTheme.typography.labelSmall)
+     LinearProgressIndicator(progress={battery/100f},modifier=Modifier.fillMaxWidth(),color=if(battery<=15)Color(0xFFD96577) else tint)
+    }else Text("Battery unavailable",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+   }
+  }
+ }
+}
+
 class MainActivity : ComponentActivity() {
  private lateinit var secureLighting:SecureLightingStore
  private var wandColor by mutableStateOf(0x003060)
@@ -1713,17 +1751,16 @@ class MainActivity : ComponentActivity() {
       var showDiagnostics by rememberSaveable { mutableStateOf(false) }
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
        item {
-      Text("Wands & presentation box",style=MaterialTheme.typography.titleMedium)
-      Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
-       Text(if(wandReady)"Primary wand connected" else status)
-       if(discoveryStatus.isNotEmpty())Text(discoveryStatus)
-       Text(battery?.let { "Wand battery: $it%" } ?: "Wand battery: not available")
-       Text(boxStatus)
-       Text(boxBattery?.let { "Box battery: $it%" } ?: "Box battery: not available")
-      } }
+      Text("YOUR MAGICAL DEVICES",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+      Text("Wands & presentation box",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+      DeviceConnectionCard("Primary wand",if(wandReady)if(primaryMotion)"Motion stream enabled" else "Connected • motion unavailable" else status,wandReady,battery)
+      DeviceConnectionCard("Presentation box",if(boxStatus=="Live notifications enabled")"Notifications enabled" else boxStatus,boxStatus=="Live notifications enabled",boxBattery,box=true)
+      DeviceConnectionCard("Player 2 wand",if(secondReady)if(secondMotion)"Motion stream enabled" else "Connected • motion unavailable" else secondStatus,secondReady,secondBattery)
+      if(discoveryStatus.isNotEmpty())Text(discoveryStatus,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+      if(discoveryStatus=="Scanning for wand and box")LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-       Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
-       OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()}) { Text("Stop") }
+       Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Find devices") }
+       OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()}) { Text("Stop scan") }
       }
       OutlinedButton(onClick={autoDiscoverPrimary=false;forgetConnection("primary");transport.disconnect();playerWands.remove(WandPlayer.ONE);applyWandColor(wandColor);wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
@@ -1734,7 +1771,6 @@ class MainActivity : ComponentActivity() {
       Text(effectStatus)
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
       OutlinedButton(onClick={autoDiscoverBox=false;forgetConnection("box");boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
-      Text("Player 2: $secondStatus • Battery: "+(secondBattery?.let{"$it%"}?:"Unknown"))
       OutlinedButton(onClick={showDiagnostics=!showDiagnostics}){Text(if(showDiagnostics)"Hide diagnostics" else "Show diagnostics")}
       if(showDiagnostics){
       Text("Player 2 last spell: $secondSpell • Motion packets: $secondPackets")
