@@ -664,16 +664,13 @@ class MainActivity : ComponentActivity() {
     Surface(Modifier.fillMaxSize()) {
      Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF21192C),Color(0xFF090910)))).safeDrawingPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
       var page by rememberSaveable { mutableStateOf("Home") }
-      Text("RECASTER",style=MaterialTheme.typography.headlineLarge,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
-      Text("Your magical companion",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.secondary)
+      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+       Text("RECASTER",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
+       TextButton(onClick={page="Profile"}){Text("Wizard")}
+      }
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
       val duel=remember(difficulty){Duel(difficulty)}
       var duelState by remember(difficulty){mutableStateOf(duel.state)}
-      NavigationBar(containerColor=Color(0xFF191622)) {
-       listOf("Home","Devices","Spells","Duel").forEach { destination ->
-        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)})
-       }
-      }
       videoFile?.let{file->
        val revision=playbackRevision
        androidx.compose.ui.window.Dialog(onDismissRequest={closePayoff()}){
@@ -773,10 +770,10 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Restore") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Restoration center",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         Text("Your magic library",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
          Text("Prepare your offline magic library. No wand connection required.")
          Text("Use only local files you are authorized to use. Nothing is uploaded.")
-         Button(enabled=!mediaBusy&&!referenceBusy,onClick={archivePicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Import restoration ZIP")}
+         Button(enabled=!mediaBusy&&!referenceBusy,onClick={archivePicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Restore magic library")}
          Text(archiveStatus)
          Text("Imports incrementally; earlier entries remain if an archive fails.")
         }
@@ -822,7 +819,7 @@ class MainActivity : ComponentActivity() {
          Text("4. Personalize and connect",style=MaterialTheme.typography.titleLarge)
          Text("Set your wizard profile, then connect your wand and box when available. Imported content does not establish hardware compatibility.")
          OutlinedButton(onClick={page="Profile"}){Text("Wizard profile")}
-         OutlinedButton(onClick={page="Devices"}){Text("Device diagnostics")}
+         OutlinedButton(onClick={page="Devices"}){Text("Connect your wand")}
          OutlinedButton(onClick={page="Home"}){Text("Return home")}
         }
        }
@@ -1041,8 +1038,15 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item {
          Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-       Text("Spellbook",style=MaterialTheme.typography.titleLarge)
+       Text("THE SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+       Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+       Text("Learn the incantations. Practice the movements. Master your spells.",color=MaterialTheme.colorScheme.secondary)
+       if(importedNames.isEmpty()) TextButton(onClick={page="Restore"}){Text("Set up your magic library")}
        Text(practiceStatus)
+       practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
+       var advanced by rememberSaveable{mutableStateOf(false)}
+       TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide practice tools" else "Practice tools")}
+       if(advanced){
        if(activeCheckpointBlocked){
         Text("Active checkpoint blocked")
         TextButton(onClick={cancelCalibrationPractice(true)}){Text("Discard blocked checkpoint")}
@@ -1059,26 +1063,18 @@ class MainActivity : ComponentActivity() {
        }
        OutlinedButton(onClick={calibrationExporter.launch("recaster-calibration.json")}){Text("Export calibration evidence")}
        if(calibrationExportStatus.isNotEmpty()) Text(calibrationExportStatus)
-       practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
-       Text("61 documented spells • 5 reconstructed effects")
-       OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("audio/*","video/*"))}){Text("Import media pack files")}
-       Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it});Text("Automatic payoff videos")}
-       if(mediaStatus.isNotEmpty())Text(mediaStatus)
-       Text("Local gesture references: ${importedNames.size}/61")
-       LinearProgressIndicator(progress={importedNames.size/61f},modifier=Modifier.fillMaxWidth())
-       OutlinedButton(enabled=!referenceBusy,onClick={bulkReferencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text(if(referenceBusy)"Importing references…" else "Import gesture library")}
-       Text("Select SVG files named after their spells. Existing references with matching names are replaced.")
-       OutlinedButton(onClick={macroPicker.launch(arrayOf("application/json","text/plain","application/octet-stream"))}){Text("Import spellbook JSON")}
-       macroFingerprint?.let{Text("Local effect library: "+it.take(12));TextButton(onClick={if(macroStore.clear()){macroFingerprint=null;macroStatus="Local effects removed"}}){Text("Remove imported effects")}}
-       if(macroStatus.isNotEmpty())Text(macroStatus)
-       if(importStatus.isNotEmpty())Text(importStatus)
+       }
          }
         }
         val orderedSpells=SpellCatalog.entries.sortedWith(compareBy({macroStore.information(it.name)["required_level"]?.toIntOrNull()?.takeIf{level->level>0}?:it.referenceLevel},{it.name}))
         items(orderedSpells,key={it.name}) { entry ->
          var expanded by remember { mutableStateOf(false) }
-         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
-          Text(entry.name,style=MaterialTheme.typography.titleLarge)
+         OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+          Row(verticalAlignment=Alignment.CenterVertically){
+           Text("✧",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
+           Spacer(Modifier.width(12.dp))
+           Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
+          }
           val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
           Text(originalInfo["description"]?:entry.description)
           TextButton(onClick={expanded=!expanded}) { Text(if(expanded) "Hide details" else "View details") }
@@ -1313,6 +1309,11 @@ class MainActivity : ComponentActivity() {
        }
        item { Text("No firmware changes.",style=MaterialTheme.typography.bodySmall) }
       }
+      }
+      NavigationBar(containerColor=Color(0xFF191622)) {
+       listOf("Home","Devices","Spells","Duel").forEach { destination ->
+        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)})
+       }
       }
      }
     }
