@@ -20,4 +20,7 @@ class RestorationArchiveTest{
  @Test(expected=IllegalArgumentException::class) fun countLimit(){RestorationArchive.read(archive("a","b").inputStream(),RestorationArchive.Limits(entries=1)){_,_->false}}
  @Test fun interruption(){var count=0;try{RestorationArchive.read(archive("a","b","c").inputStream()){_,_->if(++count==2)error("Interrupted");true};fail("Expected interruption")}catch(e:IllegalStateException){assertEquals("Interrupted",e.message)};assertEquals(2,count)}
  @Test fun empty(){assertEquals(0,RestorationArchive.read(archive().inputStream()){_,_->true}.accepted)}
+ @Test fun invalidResourceDoesNotAbort(){val r=RestorationArchive.read(archive("bad.svg","good.svg").inputStream()){n,s->if(n=="bad.svg"){s.read();require(false)};assertArrayEquals(byteArrayOf(1,2,3),s.readBytes());true};assertEquals(1,r.rejected);assertEquals(1,r.accepted)}
+ @Test fun malformedJsonDoesNotAbort(){val r=RestorationArchive.read(archive("spellbook.json","good.svg").inputStream()){n,_->if(n=="spellbook.json")throw org.json.JSONException("Malformed");true};assertEquals(1,r.rejected);assertEquals(1,r.accepted)}
+ @Test(expected=IllegalStateException::class) fun rejectedEntryStillCountsExpansion(){RestorationArchive.read(archive("bad.svg").inputStream(),RestorationArchive.Limits(entryBytes=2)){_,_->require(false);true}}
 }
