@@ -251,6 +251,15 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
    handler.post {
     if(g !== gatt) return@post
     if(s!=BluetoothGatt.GATT_SUCCESS) { status("Service discovery failed: $s"); recoverConnection(); return@post }
+    val writer=g.getService(wandService)?.getCharacteristic(writeUuid)
+    if(writer==null||(writer.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)==0){
+     status("Connection failed: required command characteristic unavailable")
+     recoverConnection();return@post
+    }
+    if(kind==DeviceKind.WAND&&mtu<235){
+     status("Connection failed: motion MTU $mtu below required 235")
+     recoverConnection();return@post
+    }
     status("Discovered ${g.services.size} services")
     val c=g.getService(batteryService)?.getCharacteristic(batteryLevel)
     if(c!=null) try { if(!g.readCharacteristic(c)) subscribe(g) } catch(_: SecurityException) { recoverConnection() } else subscribe(g)
