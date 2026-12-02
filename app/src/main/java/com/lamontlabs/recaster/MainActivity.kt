@@ -706,7 +706,43 @@ class MainActivity : ComponentActivity() {
      Box(Modifier.fillMaxSize()){
      ArcaneBackdrop()
      Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+      val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
+      var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
       var page by rememberSaveable { mutableStateOf("Home") }
+      if(onboarding>=0){
+       LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally){
+        item{
+         Spacer(Modifier.height(20.dp))
+         ArcaneSigil(Modifier.size(200.dp))
+         Text("R E C A S T E R",style=MaterialTheme.typography.headlineLarge,fontFamily=FontFamily.Serif,color=ArcaneGold)
+         Spacer(Modifier.height(12.dp))
+         Text("CHAPTER "+(onboarding+1)+" OF 3",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
+        }
+        item{
+         Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+          Text(listOf("Magic awaits","Find your magic","Awaken your wand")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
+          Text(listOf("Enter a world of spells, enchantments and discovery.","Create your wizard identity and explore your spellbook at your own pace.","Connect your Magic Caster Wand when it is ready, or explore the spellbook without it.")[onboarding])
+          if(onboarding==1){
+           OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+           WizardHouse.entries.forEach{house->
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+             RadioButton(selected=wizard.house==house,onClick={wizard=wizard.copy(house=house)})
+             Text(house.name.lowercase().replaceFirstChar{it.uppercase()})
+            }
+           }
+          }
+          Button(modifier=Modifier.fillMaxWidth(),onClick={
+           if(onboarding==1&&!wizardStore.save(wizard)){wizardStatus="Could not save profile"}
+           else if(onboarding<2){wizardStatus="";onboarding++}
+           else{welcomePrefs.edit().putBoolean("complete",true).apply();onboarding=-1;page="Devices"}
+          }){Text(listOf("Enter","Continue","Connect my wand")[onboarding])}
+          if(onboarding==1&&wizardStatus.isNotEmpty())Text(wizardStatus)
+          if(onboarding==2)OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={welcomePrefs.edit().putBoolean("complete",true).apply();onboarding=-1;page="Spells"}){Text("Explore without a wand")}
+          if(onboarding>0)TextButton(onClick={onboarding--}){Text("Back")}
+         }
+        }
+       }
+      }else{
       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
        Text("RECASTER",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
        TextButton(onClick={page="Profile"}){Text("Wizard")}
@@ -914,6 +950,7 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Settings",style=MaterialTheme.typography.headlineMedium)
+         TextButton(onClick={onboarding=0}){Text("Replay welcome journey")}
          Text("Default wand color")
          wandColors.forEach{(name,rgb)->
           Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wandColor==rgb,onClick={settings.wandColor=rgb;changeWandColor(rgb)});Box(Modifier.size(24.dp).background(Color(0xFF000000.toInt() or rgb),CircleShape));Text(name,Modifier.padding(start=8.dp))}
@@ -1363,6 +1400,7 @@ class MainActivity : ComponentActivity() {
        listOf("Home","Devices","Spells","Duel").forEach { destination ->
         NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
        }
+      }
       }
      }
      }
