@@ -154,6 +154,48 @@ private fun SpellEmblem(name:String,category:String,modifier:Modifier=Modifier){
  }
 }
 
+
+private data class CastVisual(val spell:String?,val mastered:Boolean=false,val revision:Long=0)
+@Composable
+private fun CastOutcome(visual:CastVisual){
+ val progress=remember(visual.revision){androidx.compose.animation.core.Animatable(0f)}
+ LaunchedEffect(visual.revision){progress.animateTo(1f,androidx.compose.animation.core.tween(1600,easing=androidx.compose.animation.core.LinearEasing))}
+ val entry=visual.spell?.let{SpellCatalog.find(it)}
+ val tint=when(entry?.name){
+  "Incendio","Confringo","Pestis Incendium"->Color(0xFFFF8B46)
+  "Glacius","Aguamenti"->Color(0xFF83D8FF)
+  "Herbivicus","Verdimillious"->Color(0xFF91D9A2)
+  "Expecto Patronum","Protego"->Color(0xFFB9DFFF)
+  "Nox"->Color(0xFFBDA0FF)
+  null->Color(0xFFD96577)
+  else->ArcaneGold
+ }
+ Box(Modifier.fillMaxWidth().height(172.dp).background(Color(0xFF100D19),RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){
+  Canvas(Modifier.fillMaxSize()){
+   val p=progress.value
+   val r=size.minDimension*0.43f
+   val fade=(1f-p).coerceIn(0f,1f)
+   drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=0.18f+fade*0.24f),Color.Transparent),radius=r),radius=r)
+   for(i in 0 until 3){
+    val phase=(p+i*0.22f).coerceIn(0f,1f)
+    drawCircle(tint.copy(alpha=(1f-phase)*0.45f),radius=r*(0.2f+phase*0.8f),style=Stroke(2.dp.toPx()))
+   }
+   for(i in 0 until 36){
+    val angle=i*2.39996323
+    val distance=r*(0.15f+p*0.85f)*(0.45f+(i%7)*0.08f)
+    val pt=center+Offset((kotlin.math.cos(angle)*distance).toFloat(),(kotlin.math.sin(angle)*distance).toFloat())
+    drawCircle(tint.copy(alpha=fade*(0.4f+i%4*0.15f)),radius=(1f+i%3).dp.toPx(),center=pt)
+   }
+  }
+  Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
+   if(entry!=null)SpellEmblem(entry.name,entry.category,Modifier.size(88.dp))
+   else Text("×",color=tint,fontSize=48.sp)
+   Text(if(visual.mastered)"SPELL MASTERED" else if(entry!=null)"SPELL RECOGNIZED" else "NO MATCH",color=tint,style=MaterialTheme.typography.labelMedium,letterSpacing=1.sp)
+   Text(entry?.name?:"Try the movement again",color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleMedium)
+  }
+ }
+}
+
 class MainActivity : ComponentActivity() {
  private lateinit var secureLighting:SecureLightingStore
  private var wandColor by mutableStateOf(0x003060)
@@ -371,6 +413,7 @@ class MainActivity : ComponentActivity() {
  private fun closePayoff(){pendingPayoffs.clear();showPayoff(null)}
  private fun advancePayoff(){showPayoff(pendingPayoffs.removeFirstOrNull())}
  private fun queueCelebration(){
+  castVisual?.let{if(it.spell!=null)castVisual=it.copy(mastered=true,revision=it.revision+1L)}
   if(!autoVideo)return
   val file=mediaStore.eventFile(MagicEvent.CELEBRATION)?.absolutePath?:return
   if(videoFile==null)showPayoff(file)
@@ -495,6 +538,8 @@ class MainActivity : ComponentActivity() {
  private var motionSamples by mutableStateOf(0L)
  private var missingPackets by mutableStateOf(0L)
  private val lastSequence=MotionSequenceGate()
+ private var castVisual by mutableStateOf<CastVisual?>(null)
+ private fun showCastVisual(name:String?){castVisual=CastVisual(name,revision=(castVisual?.revision?:0L)+1L)}
  private var lastSpell by mutableStateOf("None")
  private var calibrationQuality by mutableStateOf(CalibrationQuality.WAITING)
  private var calibrationSamples by mutableStateOf(0)
@@ -540,6 +585,7 @@ class MainActivity : ComponentActivity() {
  private var hardwareEffects by mutableStateOf(false)
  private var effectStatus by mutableStateOf("Hardware playback disabled")
  private fun playSpellPayoff(name:String){
+   showCastVisual(name)
    if(autoVideo){
     val payoff=mediaStore.files(name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath
     val patronus=if(name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?.absolutePath else null
@@ -549,6 +595,7 @@ class MainActivity : ComponentActivity() {
    }
  }
  private fun failedCastLight(target:AndroidBleTransport){
+  showCastVisual(null)
   if(!hardwareEffects)return
   target.playEffect(com.lamontlabs.recaster.ble.CastingLighting.failure())
  }
@@ -913,6 +960,7 @@ class MainActivity : ComponentActivity() {
           trace.lastOrNull()?.let{drawCircle(Color(0x33E9C77B),18.dp.toPx(),point(it));drawCircle(Color(0x77E9C77B),9.dp.toPx(),point(it));drawCircle(Color(0xFFFDF1CF),4.dp.toPx(),point(it))}
          }
            }
+           if(!castingTouch)castVisual?.let{CastOutcome(it)}
            Text("LAST SPELL",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
            Text(lastSpell,style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
           }
