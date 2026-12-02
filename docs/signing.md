@@ -1,27 +1,52 @@
-# Permanent signing policy
+# Permanent Android signing and automated releases
 
-Application ID: com.lamontlabs.recaster. Keep this ID unchanged. Increase versionCode for each delivered update.
+ReCaster has one enrolled permanent signing identity. Recover and reuse it. Never generate a replacement for a normal build or update. Debug-signed APKs cannot update the permanent installation.
 
-Generate the permanent key only in an owner-controlled private environment using keytool -genkeypair -keystore recaster-release.p12 -storetype PKCS12 -alias recaster -keyalg RSA -keysize 3072 -validity 10000. Keep encrypted backups and passwords separately. Never commit the key or credentials.
+| Property | Enrolled value |
+| --- | --- |
+| Application ID | `com.lamontlabs.recaster` |
+| Keystore / alias | PKCS12 / `recaster` |
+| Key | RSA 3072, SHA256withRSA |
+| Certificate expires | April 19, 2054 |
+| Certificate SHA-256 | `D5FA68130A3CB6CF4E5C159438578833100DAA419CD072C89F5B88EB1330FBB6` |
 
-Set RECASTER_KEYSTORE to the absolute local key path, RECASTER_STORE_PASSWORD and RECASTER_KEY_PASSWORD to the corresponding passwords, and RECASTER_KEY_ALIAS to recaster. Run gradle --no-daemon :app:assembleRelease. Verify with apksigner verify --verbose --print-certs on the release APK. Record the public certificate SHA-256 fingerprint and compare it for every update. Public delivery of the verified APK and checksum was authorized by the owner on 2026-12-02. Keep all signing credentials private.
+The repository stays public. Public signed APK distribution is authorized. Private keys, passwords, recovery files and encoded keystore contents must never enter commits, logs, artifacts or releases. Retain independent owner-controlled encrypted backups.
 
-Debug CI remains independent of the permanent key. Debug APKs are not guaranteed to update across runners or over release builds. Do not install debug builds as the permanent personal installation. Keep the repository public. The owner authorized public APK and checksum delivery on 2026-12-02. Signing keys, passwords and recovery files must never be uploaded to the repository, releases or Actions artifacts.
+## Protected GitHub signing environment
 
-Acceptance: install a signed baseline, create practice records, build a higher versionCode with the same certificate, install with adb install -r, verify records survive. Public APK delivery is authorized. Keep permanent signing credentials outside public workflows and artifacts.
+The permanent release workflow is `.github/workflows/release.yml`. Its build job uses the `recaster-release` GitHub environment. Configure that environment with a deployment branch policy allowing only the branch `main`, and no routine manual approval requirement. Four encrypted environment secrets are required:
 
-## Permanent signer enrolled — 2026-12-02
+- `RECASTER_KEYSTORE_BASE64`: the existing PKCS12 file encoded as Base64.
+- `RECASTER_STORE_PASSWORD`: the existing store password.
+- `RECASTER_KEY_ALIAS`: `recaster`.
+- `RECASTER_KEY_PASSWORD`: the existing key password.
 
-The initial permanent key has been generated. An encrypted PKCS12 backup and a separate password recovery file have been retained privately for the owner. A restore check confirmed that the backup opens and reproduces the enrolled certificate. Do not generate another key for normal updates.
+Enroll using GitHub's encrypted Secrets API or authenticated `gh secret set --env recaster-release --repo Lamont-Labs/ReCaster`, supplying values through standard input. Do not use command arguments, workflow inputs or source files for secret values. Verify the four secret names, the main-only environment branch policy, and a successful signing workflow before treating enrollment as operational. Secret names alone do not establish that their values work.
 
-- Application ID: `com.lamontlabs.recaster`
-- Alias: `recaster`
-- Algorithm: RSA 3072, SHA256withRSA
-- Certificate SHA-256: `D5FA68130A3CB6CF4E5C159438578833100DAA419CD072C89F5B88EB1330FBB6`
-- Certificate valid until: 2054-04-19
+Default workflow permissions remain read-only. Only the separate publish job receives `contents: write`; it has no signing environment. Actions are pinned to full commit SHAs. Signing configuration caching is disabled, and the runner key lives outside the checkout and Gradle caches.
 
-The private key, password, recovery files and download locations are deliberately absent from this repository. The owner must keep independent encrypted backups and retain the passwords separately in a password manager. Never use a debug signer as a replacement.
+## Release through ordinary GitHub development
 
-For an update, restore the existing private keystore outside the checkout, keep the application ID unchanged, increase `versionCode` above the last installed release, and provide the four `RECASTER_*` environment variables described above. Run `gradle --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease`. Require a successful build, verify the APK with `apksigner verify --verbose --print-certs`, and require the certificate SHA-256 to match this enrollment exactly. Check the application ID and version using `aapt2 dump badging`. Publish only the verified APK and checksum through the approved GitHub delivery path and verify `adb install -r` preserves existing data.
+Commit application changes to `main`, increase the literal `versionCode` in `app/build.gradle.kts` above published releases, and update `versionName` as appropriate. The main push automatically starts permanent release generation. Work and manual workflow dispatch are not needed once the signing environment is enrolled and verified.
 
-VersionCode 1 is the initial permanent release baseline. A versionCode 2 APK may be produced locally for update verification; it is a test artifact, not a public release. Future delivered updates must have a higher versionCode than the owner's installed build. Signing and emulator checks do not establish physical wand or box compatibility.
+An ordinary commit with an already-published code skips release generation. A commit message containing `[release]` explicitly requests a release and fails if the code has not increased. Optional workflow dispatch also accepts only `main`. Pull requests, fork repositories and other branches cannot sign.
+
+Tags use `v0.2.1-v3`; assets use `ReCaster-0.2.1-v3-permanent-signed.apk`. Code 3 exceeds the original code 1 and previous code 2 debug/test builds. Concurrent release workflows are serialized. Missing credentials fail closed; no replacement key or debug fallback is generated.
+
+## Publication gates
+
+1. Check trusted repository/main/event context, literal app identity and version, and prior published APK version codes.
+2. Restore the original key into a unique private runner-temporary directory and verify its pinned certificate before Gradle uses it.
+3. Run release security tests, debug and release regressions, debug and release lint, and permanent release assembly.
+4. Verify APK certificate, single signer, application ID, version, launcher, non-debuggable state, alignment and checksum; record actual test/lint counts and source commit.
+5. Remove temporary signing files, including on failure. No private key directory is uploaded or cached.
+6. Install the checksum-pinned original permanent APK in an API 30 emulator. Create a practice record and playback preference through its UI, install the new APK with `adb install -r`, launch it, and verify data preservation.
+7. Transfer only approved public release output to a separate publish job. Reverify the APK and installation evidence there.
+8. Create/resume a draft GitHub Release, upload assets, download the uploaded APK and verify its signature/checksum before publishing.
+9. Check the publicly downloadable APK SHA-256 after publication.
+
+The ordinary `android.yml` workflow stays debug-only and labels its artifact `recaster-debug-NOT-a-permanent-release`. Owners should install the permanent APK from GitHub Releases. Routine updates must not uninstall the existing app. The original code-1 APK in `downloads/` remains the pinned upgrade-acceptance fixture.
+
+Release assets contain the APK, checksum, release manifest, signature/package evidence and upgrade result. Test XML, lint XML and emulator evidence are separate seven-day artifacts. No signing private key, password or recovery file is published.
+
+Emulator acceptance verifies installation continuity and the specific synthetic practice/preference data created by the test. It does not establish physical wand/box compatibility or exhaustive original feature parity.

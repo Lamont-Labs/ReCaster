@@ -4,3 +4,13 @@ local.properties
 .idea/
 *.jks
 *.keystore
+
+.kotlin/
+*.p12
+*.pfx
+*Signing-Recovery*
+*Signing-Backup*
+__pycache__/
+*.pyc
+release-out/
+upgrade-evidence/

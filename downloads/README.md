@@ -1,4 +1,6 @@
-# ReCaster Android APK
+# Original permanent APK — installation-test fixture
+
+Current premium owner installations and updates come from [GitHub Releases](https://github.com/Lamont-Labs/ReCaster/releases/latest). This folder retains the original permanent signing baseline for automated update-continuity testing.
 
 [Download ReCaster-0.1.0-v1-permanent-signed.apk](https://github.com/Lamont-Labs/ReCaster/raw/refs/heads/main/downloads/ReCaster-0.1.0-v1-permanent-signed.apk)
 
@@ -15,4 +17,4 @@ This is the exact permanent-key-signed release APK verified before upload. Both 
 
 The owner approved public delivery of this APK and checksum on 2026-12-02. Signing private keys, passwords, keystores and recovery files are not included. Physical wand and box compatibility remains untested.
 
-The companion `.apk.sha256` file contains the APK checksum. On an Android phone, download the APK and open it to install. If an older debug-signed installation conflicts, preserve any needed local data before removing that old installation.
+The companion `.apk.sha256` file contains the baseline checksum. Routine permanent updates install over the existing application with the same signer and preserve data. Use the current permanent APK from GitHub Releases for updates.
