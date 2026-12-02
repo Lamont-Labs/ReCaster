@@ -24,11 +24,12 @@ object RestorationArchive{
     val entry=zip.nextEntry?:break
     require(++count<=limits.entries){"Too many entries"}
     var bytes=0L
+    var expansionExceeded=false
     val bounded=object:InputStream(){
      override fun read():Int{val b=ByteArray(1);return if(read(b,0,1)<0)-1 else b[0].toInt() and 255}
      override fun read(b:ByteArray,off:Int,len:Int):Int{
       val n=zip.read(b,off,len)
-      if(n>0){bytes+=n;total+=n;check(bytes<=limits.entryBytes&&total<=limits.totalBytes){"Archive expansion limit"}}
+      if(n>0){bytes+=n;total+=n;if(bytes>limits.entryBytes||total>limits.totalBytes){expansionExceeded=true;error("Archive expansion limit")}}
       return n
      }
      override fun close(){}
@@ -36,7 +37,12 @@ object RestorationArchive{
     val name=filename(entry.name)
     if(entry.isDirectory)skipped++
     else if(name==null||!seen.add(name.lowercase(java.util.Locale.ROOT)))rejected++
-    else if(consume(name,bounded))accepted++ else skipped++
+    else {
+     try{if(consume(name,bounded))accepted++ else skipped++}
+     catch(e:IllegalArgumentException){if(expansionExceeded)throw e;rejected++}
+     catch(e:org.json.JSONException){if(expansionExceeded)throw e;rejected++}
+    }
+    check(!expansionExceeded){"Archive expansion limit"}
     val buffer=ByteArray(8192)
     while(bounded.read(buffer)>=0){}
     zip.closeEntry()
