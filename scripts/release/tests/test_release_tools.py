@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -35,6 +36,27 @@ class ReleasePolicyTests(unittest.TestCase):
             lambda control, scroll=False: clicks.append((control, scroll)))
         self.assertFalse(completed)
         self.assertEqual(clicks, [])
+
+    def test_smoke_targets_playback_switch_by_its_label(self):
+        tree = ET.fromstring(
+            '<hierarchy><node>'
+            '<node text="Other option" checkable="true" checked="false" bounds="[20,100][70,140]" />'
+            '<node text="Automatic payoff videos" bounds="[120,196][430,236]" />'
+            '<node text="" checkable="true" checked="false" bounds="[20,192][72,240]" />'
+            '</node></hierarchy>'
+        )
+        target = smoke_tools.checkable_for_label(tree, 'Automatic payoff videos')
+        self.assertEqual(target.attrib['bounds'], '[20,192][72,240]')
+
+    def test_smoke_rejects_unrelated_control_when_playback_switch_is_missing(self):
+        tree = ET.fromstring(
+            '<hierarchy><node>'
+            '<node text="Automatic payoff videos" bounds="[120,196][430,236]" />'
+            '<node text="Other option" checkable="true" checked="false" bounds="[20,100][70,140]" />'
+            '</node></hierarchy>'
+        )
+        with self.assertRaisesRegex(tools.ReleaseError, 'not aligned'):
+            smoke_tools.checkable_for_label(tree, 'Automatic payoff videos')
 
     def test_initial_release_exceeds_all_known_code_two_deliveries(self):
         self.assertTrue(tools.release_plan(self.version(), [])['release_required'])
