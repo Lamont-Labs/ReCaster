@@ -1,5 +1,11 @@
 # ReCaster
 
+## Download the Android APK
+
+[Download ReCaster 0.1.0 — permanently signed APK](https://github.com/Lamont-Labs/ReCaster/raw/refs/heads/main/downloads/ReCaster-0.1.0-v1-permanent-signed.apk)
+
+Application ID: `com.lamontlabs.recaster` · versionCode `1` · Android API 26 or newer. The owner authorized public APK and checksum delivery on 2026-12-02. Signing keys, passwords and recovery files remain private. See [download verification](downloads/README.md).
+
 Unofficial native Android companion for discontinued Magic Caster Wand hardware.
 
 ## Mission
@@ -37,11 +43,11 @@ The remaining pre-gift release sequence is fixed:
 - 154: Private signed release candidate using the owner-controlled permanent signer.
 - 155: Release readiness review and explicit outstanding acceptance gates.
 
-No optional features or speculative hardware changes. No public APK, proprietary assets in Git, firmware updates or premature hardware opening.
+No optional features or speculative hardware changes. No proprietary assets in Git, firmware updates or premature hardware opening. Public delivery of the verified APK was authorized by the owner on 2026-12-02.
 
 ### Release gates
 
-- Signed APK: permanent key is enrolled and privately backed up; see [signing policy](docs/signing.md). Final signed APK delivery and evidence stay private. Debug CI is not permanent signing.
+- Signed APK: permanent key is enrolled and privately backed up; see [signing policy](docs/signing.md). Public delivery of the verified APK and checksum is authorized; signing credentials remain private. Debug CI is not permanent signing.
 - Resource restoration: actual original assets have not been verified; synthetic fixtures do not establish original asset compatibility.
 - Installation: verify on a supported Android environment, including same-signer update continuity when available.
 - Physical acceptance: deferred until gift presentation; verify discovery, connection, battery, casting, lights, box and reconnect. Haptics remain disabled pending verified hardware behavior.
@@ -51,7 +57,7 @@ A private candidate may be prepared before hardware acceptance, but must be labe
 
 ## Final readiness review — 2026-12-02
 
-Owner decision: repository remains public. Keep permanent signing credentials and signed APK delivery outside public repository artifacts and releases.
+Owner decision: repository remains public. Keep permanent signing credentials private. Public APK and checksum delivery was subsequently authorized by the owner on 2026-12-02.
 
 Functional development is frozen at validated source commit 752f6cbe94d8696dc8ff7ad740cd0215c0da3961. [Android CI 46924360211](https://github.com/Lamont-Labs/ReCaster/actions/runs/46924360211) passed assembly, unit tests and lint; debug artifact 15630712963 was available at review. Expected regression inventory is 348; exact executed count not independently confirmed. Task 154 remains blocked on owner-controlled signing environment and private delivery; task 155 review is complete. No permanent signed APK or physical acceptance is claimed.
 
