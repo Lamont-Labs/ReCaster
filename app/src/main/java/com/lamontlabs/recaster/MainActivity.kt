@@ -596,9 +596,13 @@ class MainActivity : ComponentActivity() {
   if(connectionsRestored||!transport.hasPermissions())return
   connectionsRestored=true
   fun read(slot:String,kind:DeviceKind):DiscoveredDevice?{
-   val address=rememberedConnections.getString(slot+"_address",null)?:return null
-   val name=rememberedConnections.getString(slot+"_name",null)?:return null
-   if(!android.bluetooth.BluetoothAdapter.checkBluetoothAddress(address)||classifyDevice(name)!=kind)return null
+   val address=rememberedConnections.getString(slot+"_address",null)
+   val name=rememberedConnections.getString(slot+"_name",null)
+   if(address==null&&name==null)return null
+   if(address==null||name==null||!android.bluetooth.BluetoothAdapter.checkBluetoothAddress(address)||classifyDevice(name)!=kind){
+    forgetConnection(slot)
+    return null
+   }
    return DiscoveredDevice(address,name,kind,0)
   }
   read("primary",DeviceKind.WAND)?.let{if(playerWands.assign(WandPlayer.ONE,it)){applyWandColor(wandColor);transport.connect(it)}}
