@@ -66,6 +66,10 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private var effectActive=false
  var ambientColor:Int=0x003060
  private var welcomeActive=false
+ fun previewAmbientColor():Boolean {
+  if(kind!=DeviceKind.WAND||castingGlow||effectActive)return false
+  return playEffect(CastingLighting.colorPreview(ambientColor))
+ }
  fun playWelcome():Boolean {
   if(kind!=DeviceKind.WAND||castingGlow)return false
   val accepted=playEffect(ConnectionLighting.steps(ambientColor))
