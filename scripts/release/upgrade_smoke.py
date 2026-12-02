@@ -134,7 +134,7 @@ def smoke(apk, update_apk, output, evidence):
                     shell('input', 'tap', str((box[0] + box[2]) // 2), str((box[1] + box[3]) // 2))
                     return xml
             if scroll:
-                shell('input', 'swipe', '360', '1140', '360', '680', '400')
+                shell('input', 'swipe', '360', '1000', '360', '500', '400')
             else:
                 time.sleep(1)
         raise ReleaseError(f'Release UI control is inaccessible: {text}')
