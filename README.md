@@ -48,3 +48,11 @@ No optional features or speculative hardware changes. No public APK, proprietary
 - Original feature parity: incomplete evidence for unlock rules, environmental integrations and original presentation. Do not claim full parity.
 
 A private candidate may be prepared before hardware acceptance, but must be labeled hardware-unverified. Any extension beyond task 155 requires a concrete release blocker, not optional polish.
+
+## Final readiness review — 2026-12-02
+
+Owner decision: repository remains public. Keep permanent signing credentials and signed APK delivery outside public repository artifacts and releases.
+
+Functional development is frozen at validated source commit 752f6cbe94d8696dc8ff7ad740cd0215c0da3961. [Android CI 46924360211](https://github.com/Lamont-Labs/ReCaster/actions/runs/46924360211) passed assembly, unit tests and lint; debug artifact 15630712963 was available at review. Expected regression inventory is 348; exact executed count not independently confirmed. Task 154 remains blocked on owner-controlled signing environment and private delivery; task 155 review is complete. No permanent signed APK or physical acceptance is claimed.
+
+Next actions are release operations, not additional feature development: establish permanent signer outside public GitHub artifacts, build and verify release APK, deliver privately, verify installation and update continuity, import lawful local resources, and test wand/box after gift presentation. No firmware changes. Reopen development only for demonstrated acceptance failures.
