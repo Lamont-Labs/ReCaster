@@ -85,12 +85,10 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
    if(!castingGlow||!subscribed||kind!=DeviceKind.WAND)return
    var nextDelay=20L
    if(!commands.active&&!effectActive){
-    val intensity=if(glowPhase==1)35 else 100
-    val fade=if(glowPhase==0)150 else 800
-    val steps=listOf(EffectStep.Light(0,0,0,0,fade))+(1..3).map{EffectStep.Light(it,((ambientColor shr 16) and 255)*intensity/100,((ambientColor shr 8) and 255)*intensity/100,(ambientColor and 255)*intensity/100,fade)}
+    val steps=CastingLighting.breathing(ambientColor,glowPhase)
     if(enqueue(EffectEncoder.packets(steps,mtu))){
-     nextDelay=if(glowPhase==0)250L else 800L
-     glowPhase=if(glowPhase==1)2 else 1
+     nextDelay=CastingLighting.phaseDelay(glowPhase)
+     glowPhase=CastingLighting.nextPhase(glowPhase)
     }
    }
    if(castingGlow)handler.postDelayed(this,nextDelay)
