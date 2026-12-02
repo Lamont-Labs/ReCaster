@@ -15,9 +15,14 @@ import xml.etree.ElementTree as ET
 
 REPOSITORY = 'Lamont-Labs/ReCaster'
 APPLICATION_ID = 'com.lamontlabs.recaster'
-CERTIFICATE_SHA256 = 'D5FA68130A3CB6CF4E5C159438578833100DAA419CD072C89F5B88EB1330FBB6'
+CERTIFICATE_SHA256 = '63E3B500C99BA3BB14583504050965B636A58FF91B52B9C74E909EA6412D99B0'
 PREVIOUS_DISTRIBUTED_CODE = 2
-BASELINE_SHA256 = '1d091e27b0d67321bf6f5793c6d393ae27a92c4b5bb9b52b42165612c3216aaa'
+SIGNING_SECRET_NAMES = (
+    'RECASTER_KEYSTORE_BASE64',
+    'RECASTER_STORE_PASSWORD',
+    'RECASTER_KEY_ALIAS',
+    'RECASTER_KEY_PASSWORD',
+)
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -61,6 +66,14 @@ def trusted_main(env=None):
     require(env.get('GITHUB_REPOSITORY') == REPOSITORY, 'Release repository mismatch')
     require(env.get('GITHUB_REF') == 'refs/heads/main', 'Signing is restricted to main')
     require(env.get('GITHUB_EVENT_NAME') in ['push', 'workflow_dispatch'], 'Pull requests and untrusted events cannot sign releases')
+
+
+def signing_secret_preflight(env=None):
+    env = os.environ if env is None else env
+    missing = [name for name in SIGNING_SECRET_NAMES if not env.get(name, '').strip()]
+    require(not missing, 'Missing GitHub signing environment secrets: ' + ', '.join(missing))
+    require(env['RECASTER_KEY_ALIAS'] == 'recaster', 'Unexpected signing alias; expected recaster')
+    print('All four permanent signing secrets are present; secret values were not displayed.')
 
 
 def github_json(path):
@@ -117,9 +130,7 @@ def plan():
 
 def restore_signer():
     trusted_main()
-    names = ['RECASTER_KEYSTORE_BASE64', 'RECASTER_STORE_PASSWORD', 'RECASTER_KEY_ALIAS', 'RECASTER_KEY_PASSWORD']
-    require(all(os.environ.get(name) for name in names), 'Permanent signing secrets are unavailable; no APK will be signed')
-    require(os.environ['RECASTER_KEY_ALIAS'] == 'recaster', 'Unexpected signing alias')
+    signing_secret_preflight()
     parent = Path(os.environ['RUNNER_TEMP']).resolve()
     private = Path(tempfile.mkdtemp(prefix='recaster-signing-', dir=parent))
     private.chmod(0o700)
@@ -133,17 +144,102 @@ def restore_signer():
         key.write_bytes(decoded)
         key.chmod(0o600)
         certificate = private / 'certificate.der'
-        run(['keytool', '-J-XX:+PerfDisableSharedMem', '-exportcert', '-storetype', 'PKCS12',
-             '-keystore', str(key), '-alias', 'recaster', '-storepass:env', 'RECASTER_STORE_PASSWORD',
-             '-file', str(certificate)])
+        try:
+            run(['keytool', '-J-XX:+PerfDisableSharedMem', '-exportcert', '-storetype', 'PKCS12',
+                 '-keystore', str(key), '-alias', 'recaster', '-storepass:env', 'RECASTER_STORE_PASSWORD',
+                 '-file', str(certificate)])
+        except ReleaseError:
+            raise ReleaseError('Could not open the permanent PKCS12 keystore with alias recaster; verify the store password and encrypted backup.') from None
         require(hashlib.sha256(certificate.read_bytes()).hexdigest().upper() == CERTIFICATE_SHA256,
                 'Recovered signing secret does not match the permanent certificate')
+        probe = private / 'SignerKeyProbe.java'
+        probe.write_text("""import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.Key;
+import java.security.KeyStore;
+import java.security.PrivateKey;
+import java.security.Signature;
+
+public class SignerKeyProbe {
+    public static void main(String[] args) throws Exception {
+        char[] storePassword = System.getenv("RECASTER_STORE_PASSWORD").toCharArray();
+        char[] keyPassword = System.getenv("RECASTER_KEY_PASSWORD").toCharArray();
+        KeyStore store = KeyStore.getInstance("PKCS12");
+        try (InputStream input = Files.newInputStream(Path.of(args[0]))) {
+            store.load(input, storePassword);
+        }
+        Key key = store.getKey("recaster", keyPassword);
+        if (!(key instanceof PrivateKey)) {
+            throw new IllegalStateException("Signer alias does not contain a private key");
+        }
+        Signature signature = Signature.getInstance("SHA256withRSA");
+        byte[] challenge = "ReCaster permanent signer verification".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        signature.initSign((PrivateKey) key);
+        signature.update(challenge);
+        byte[] proof = signature.sign();
+        signature.initVerify(store.getCertificate("recaster"));
+        signature.update(challenge);
+        if (!signature.verify(proof)) {
+            throw new IllegalStateException("Signer challenge did not verify");
+        }
+        System.out.println("Permanent private-key challenge passed.");
+    }
+}
+""")
+        probe.chmod(0o600)
+        try:
+            result = subprocess.run(
+                ['java', '--source', '17', str(probe), str(key)],
+                capture_output=True,
+                text=True,
+            )
+            require(result.returncode == 0 and 'Permanent private-key challenge passed.' in result.stdout,
+                    'The permanent key alias or key password could not sign a verification challenge.')
+        finally:
+            probe.unlink(missing_ok=True)
         with open(os.environ['GITHUB_ENV'], 'a') as stream:
             stream.write(f'RECASTER_KEYSTORE={key}\nRECASTER_SIGNING_DIRECTORY={private}\n')
-        print('Original permanent signing certificate verified')
+        print('Permanent certificate and private-key access verified.')
+        return {'certificate_sha256': CERTIFICATE_SHA256, 'alias': 'recaster'}
     except BaseException:
         shutil.rmtree(private, ignore_errors=True)
         raise
+
+
+def verify_signer(output):
+    identity = restore_signer()
+    result = {
+        'verified': True,
+        'repository': REPOSITORY,
+        'ref': os.environ['GITHUB_REF'],
+        'source_commit': os.environ['GITHUB_SHA'],
+        'workflow_run_id': os.environ['GITHUB_RUN_ID'],
+        'workflow_run_attempt': os.environ['GITHUB_RUN_ATTEMPT'],
+        'workflow_job': os.environ.get('GITHUB_JOB'),
+        'runner_name': os.environ.get('RUNNER_NAME'),
+        'runner_os': os.environ.get('RUNNER_OS'),
+        'runner_arch': os.environ.get('RUNNER_ARCH'),
+        'verification_runner': os.environ.get('SIGNER_VERIFICATION_RUNNER'),
+        'certificate_sha256': identity['certificate_sha256'],
+        'key_alias': identity['alias'],
+        'private_key_challenge': 'SHA256withRSA sign/verify passed',
+        'apk_built': False,
+        'release_published': False,
+    }
+    report = Path(output)
+    report.write_text(json.dumps(result, indent=2) + '\n')
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary:
+        with open(summary, 'a') as stream:
+            stream.write(
+                '## ReCaster permanent signer verification\n\n'
+                '- Certificate fingerprint matched the pinned SHA-256.\n'
+                '- Permanent private key signed and verified an in-memory challenge.\n'
+                '- No APK was built and no release was published.\n'
+                f'- Evidence: `{report.name}`.\n'
+            )
+    print('Permanent signer verified on this runner; no APK was built or published.')
 
 
 def cleanup():
@@ -233,6 +329,25 @@ def prepare(apk, destination):
     print(json.dumps(metadata))
 
 
+def verify_upgrade_evidence(smoke, metadata, version):
+    require(smoke.get('passed') is True, 'Fresh-install and future-update acceptance is missing')
+    require(smoke.get('release_apk_sha256') == metadata['apk_sha256'],
+            'Fresh-install evidence belongs to a different release APK')
+    require(smoke.get('release_version_code') == version['version_code'],
+            'Fresh-install evidence has the wrong release version')
+    require(smoke.get('future_update_version_code') == version['version_code'] + 1,
+            'Future-update fixture did not use the next test-only version code')
+    require(smoke.get('release_certificate_sha256') == CERTIFICATE_SHA256
+            and smoke.get('future_update_certificate_sha256') == CERTIFICATE_SHA256,
+            'Fresh release and future-update fixture do not share the pinned certificate')
+    require(smoke.get('future_update_apk_sha256') and smoke.get('future_update_passed') is True,
+            'Same-signer future update was not verified')
+    require(smoke.get('fresh_install_after_identity_reset') is True,
+            'The release APK was not installed fresh after the signing-identity reset')
+    require(smoke.get('practice_preserved') is True and smoke.get('preferences_preserved') is True,
+            'Application data was not preserved across the same-signer update')
+
+
 def gh(args, *, input_text=None, check=True):
     completed = subprocess.run(['gh', *args], input=input_text, capture_output=True, text=True)
     if check:
@@ -250,8 +365,7 @@ def publish(directory):
     checked, _, _ = inspect_apk(directory / version['apk_name'], version)
     require(checked['apk_sha256'] == metadata['apk_sha256'], 'Release artifact checksum mismatch')
     smoke = json.loads((directory / 'upgrade-verification.json').read_text())
-    require(smoke.get('passed') is True and smoke.get('upgraded_apk_sha256') == metadata['apk_sha256'], 'In-place installation acceptance is missing or belongs to another APK')
-    require(smoke.get('practice_preserved') is True and smoke.get('preferences_preserved') is True, 'Data preservation acceptance failed')
+    verify_upgrade_evidence(smoke, metadata, version)
     for path in directory.iterdir():
         require(path.is_file() and path.name in [version['apk_name'], version['apk_name'] + '.sha256',
                 'release-manifest.json', 'upgrade-verification.json', 'signature-verification.txt', 'apk-manifest.txt'], 'Unexpected file in public release output')
@@ -260,11 +374,12 @@ def publish(directory):
     if not published:
         require(release_plan(version, inventory)['release_required'], 'Release versionCode must increase')
     existing = next((item for item in inventory if item.get('tag_name') == version['tag']), None)
-    notes = (f"Permanent-key-signed ReCaster {version['version_name']} (versionCode {version['version_code']}).\n\n"
+    notes = (f"ReCaster {version['version_name']} (versionCode {version['version_code']}), signed with the owner's new permanent key.\n\n"
              f"Application ID: `{APPLICATION_ID}`\n\nSource: `{metadata['source_commit']}`\n\n"
              f"APK SHA-256: `{metadata['apk_sha256']}`\n\nCertificate SHA-256: `{CERTIFICATE_SHA256}`\n\n"
-             "Debug and release regression and lint passed. Original permanent APK to this release installed in place with practice data and preferences preserved.\n\n"
-             "Physical wand and presentation-box compatibility remains untested. Signing keys and passwords are excluded.\n")
+              "Debug and release regression and lint passed. The v0.2.2 APK was installed fresh, then a separate test-only build with the same signer updated it in place; practice data and preferences were preserved.\n\n"
+              "**One-time signing reset:** installations signed with the previous key, including v0.2.1, must be uninstalled before installing this APK. Uninstalling removes local app data; back up anything needed first. Future releases signed with this new key can update in place.\n\n"
+              "This public release is for the owner's personal use. Physical wand and presentation-box compatibility remains untested. Signing keys and passwords are excluded.\n")
     if not existing:
         body = dict(tag_name=version['tag'], target_commitish=metadata['source_commit'],
                     name=f"ReCaster {version['version_name']} — permanent release (v{version['version_code']})",
@@ -292,22 +407,28 @@ def publish(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for name in ['plan', 'restore', 'cleanup']:
+    for name in ['plan', 'preflight', 'restore', 'cleanup']:
         commands.add_parser(name)
     verify = commands.add_parser('prepare')
     verify.add_argument('--apk', type=Path, required=True)
     verify.add_argument('--output', type=Path, required=True)
+    signer_check = commands.add_parser('verify-signer')
+    signer_check.add_argument('--output', type=Path, required=True)
     publication = commands.add_parser('publish')
     publication.add_argument('--directory', type=Path, required=True)
     args = parser.parse_args()
     if args.command == 'plan':
         plan()
+    elif args.command == 'preflight':
+        signing_secret_preflight()
     elif args.command == 'restore':
         restore_signer()
     elif args.command == 'cleanup':
         cleanup()
     elif args.command == 'prepare':
         prepare(args.apk, args.output)
+    elif args.command == 'verify-signer':
+        verify_signer(args.output)
     elif args.command == 'publish':
         publish(args.directory)
 

@@ -68,6 +68,101 @@ class ReleasePolicyTests(unittest.TestCase):
     def test_main_push_is_eligible(self):
         tools.trusted_main({'GITHUB_REPOSITORY': tools.REPOSITORY, 'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'push'})
 
+    def test_signing_preflight_reports_missing_secret_names_without_values(self):
+        env = {
+            'RECASTER_KEYSTORE_BASE64': '',
+            'RECASTER_STORE_PASSWORD': 'store-value-must-not-appear',
+            'RECASTER_KEY_ALIAS': 'recaster',
+            'RECASTER_KEY_PASSWORD': '',
+        }
+        with self.assertRaisesRegex(tools.ReleaseError, 'RECASTER_KEYSTORE_BASE64, RECASTER_KEY_PASSWORD') as error:
+            tools.signing_secret_preflight(env)
+        self.assertNotIn('store-value-must-not-appear', str(error.exception))
+
+    def test_signing_preflight_rejects_wrong_alias(self):
+        env = {
+            'RECASTER_KEYSTORE_BASE64': 'present',
+            'RECASTER_STORE_PASSWORD': 'present',
+            'RECASTER_KEY_ALIAS': 'not-recaster',
+            'RECASTER_KEY_PASSWORD': 'present',
+        }
+        with self.assertRaisesRegex(tools.ReleaseError, 'expected recaster'):
+            tools.signing_secret_preflight(env)
+
+    def test_signing_preflight_accepts_all_required_names(self):
+        env = {
+            'RECASTER_KEYSTORE_BASE64': 'test-only-placeholder',
+            'RECASTER_STORE_PASSWORD': 'test-only-placeholder',
+            'RECASTER_KEY_ALIAS': 'recaster',
+            'RECASTER_KEY_PASSWORD': 'test-only-placeholder',
+        }
+        tools.signing_secret_preflight(env)
+
+    def test_release_workflow_preflights_before_android_setup_and_signer_restore(self):
+        workflow = (tools.ROOT / '.github/workflows/release.yml').read_text()
+        preflight = workflow.index('Check permanent signing secrets before Android setup')
+        java_setup = workflow.index('actions/setup-java@')
+        signer_restore = workflow.index('Restore and verify the permanent signer')
+        gradle_setup = workflow.index('gradle/actions/setup-gradle@')
+        android_setup = workflow.index('android-actions/setup-android@')
+        self.assertLess(preflight, java_setup)
+        self.assertLess(java_setup, signer_restore)
+        self.assertLess(signer_restore, gradle_setup)
+        self.assertLess(signer_restore, android_setup)
+
+    def test_release_uses_private_code_five_fixture_for_same_signer_upgrade(self):
+        workflow = (tools.ROOT / '.github/workflows/release.yml').read_text()
+        future_build = workflow.index('Build private same-signer future-update fixture')
+        signer_cleanup = workflow.index('Remove temporary signing material')
+        emulator = workflow.index('Verify fresh install and same-signer future update')
+        self.assertLess(future_build, signer_cleanup)
+        self.assertLess(signer_cleanup, emulator)
+        self.assertIn('build_update_test_apk.py', workflow)
+        self.assertIn('--output "$RUNNER_TEMP/recaster-future-update-test.apk"', workflow)
+        self.assertIn('--update-apk "$RUNNER_TEMP/recaster-future-update-test.apk"', workflow)
+
+    def test_signer_verification_workflow_is_main_only_and_non_publishing(self):
+        workflow = (tools.ROOT / '.github/workflows/signing-verify.yml').read_text()
+        self.assertIn('workflow_dispatch:', workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn('environment: recaster-release', workflow)
+        self.assertIn('verify-signer --output signer-verification.json', workflow)
+        self.assertIn('runner_instance: [1, 2]', workflow)
+        self.assertIn('RUNNER_NAME', (tools.ROOT / 'scripts/release/release_tools.py').read_text())
+        self.assertNotIn('assembleRelease', workflow)
+        self.assertNotIn('release_tools.py publish', workflow)
+
+    def test_replacement_certificate_is_pinned(self):
+        self.assertEqual(
+            '63E3B500C99BA3BB14583504050965B636A58FF91B52B9C74E909EA6412D99B0',
+            tools.CERTIFICATE_SHA256,
+        )
+        self.assertNotEqual(
+            'D5FA68130A3CB6CF4E5C159438578833100DAA419CD072C89F5B88EB1330FBB6',
+            tools.CERTIFICATE_SHA256,
+        )
+
+    def test_publish_requires_fresh_install_and_same_signer_update_evidence(self):
+        version = self.version(4, '0.2.2')
+        metadata = {'apk_sha256': 'release-hash'}
+        evidence = {
+            'passed': True,
+            'fresh_install_after_identity_reset': True,
+            'release_apk_sha256': 'release-hash',
+            'release_version_code': 4,
+            'future_update_version_code': 5,
+            'future_update_apk_sha256': 'test-only-hash',
+            'release_certificate_sha256': tools.CERTIFICATE_SHA256,
+            'future_update_certificate_sha256': tools.CERTIFICATE_SHA256,
+            'future_update_passed': True,
+            'practice_preserved': True,
+            'preferences_preserved': True,
+        }
+        tools.verify_upgrade_evidence(evidence, metadata, version)
+        evidence['future_update_certificate_sha256'] = 'wrong-certificate'
+        with self.assertRaisesRegex(tools.ReleaseError, 'do not share the pinned certificate'):
+            tools.verify_upgrade_evidence(evidence, metadata, version)
+
     def test_missing_signer_fails_without_creating_a_key(self):
         env = {'GITHUB_REPOSITORY': tools.REPOSITORY, 'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'push'}
         with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, {**env, 'RUNNER_TEMP': directory}, clear=True):
