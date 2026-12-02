@@ -793,31 +793,50 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Casting") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Live casting",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-         Text(if(wandReady)"Release the pads and hold the wand still, pointed away from vertical." else "Connect your wand to begin.")
-         Text(when(calibrationQuality){
-          CalibrationQuality.WAITING->"Waiting for stationary motion samples"
-          CalibrationQuality.MOVING->"Hold still: rotation detected"
-          CalibrationQuality.ACCELERATION->"Hold steady: acceleration outside calibration range"
-          CalibrationQuality.ORIENTATION->"Tilt the wand away from vertical"
-          CalibrationQuality.READY->"Ready: hold all four pads to cast"
-          CalibrationQuality.CAPTURING->"Capturing gesture"
-         })
-         LinearProgressIndicator(progress={calibrationSamples.coerceAtMost(44)/44f},modifier=Modifier.fillMaxWidth())
-         Text("Stationary sample window: $calibrationSamples / 100")
-         Text(if(primaryMotion)"Motion recognition enabled" else "Motion recognition unavailable or stopped. Firmware spells may still be received.")
-         Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-          repeat(4){i->Text(if(touchMask and (1 shl i)!=0)"●" else "○",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.headlineMedium)}
+         var castingTools by rememberSaveable{mutableStateOf(false)}
+         Text("THE CASTING CHAMBER",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+         Text("Channel your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         val castingHint=when{
+          !wandReady->"Connect your wand to begin"
+          !primaryMotion->"Wand connected • motion unavailable"
+          castingTouch->"Draw your spell, then release"
+          calibrationQuality==CalibrationQuality.READY->"Hold all four pads to cast"
+          else->"Hold your wand still, tilted away from vertical"
          }
+         val aura by animateFloatAsState(if(castingTouch)1f else 0.25f,label="casting aura")
+         OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xD91C1428))){
+          Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+           Text(if(!wandReady)"WAND OFFLINE" else if(castingTouch)"CASTING" else "WAND CONNECTED",style=MaterialTheme.typography.labelLarge,color=if(wandReady)Color(0xFF9DD8BE) else MaterialTheme.colorScheme.secondary)
+           Text(castingHint)
+           Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            repeat(4){i->Box(Modifier.size(16.dp).border(1.dp,ArcaneGold,CircleShape).background(if(touchMask and (1 shl i)!=0)ArcaneGold else Color.Transparent,CircleShape))}
+           }
+           Box(Modifier.fillMaxWidth().border(1.dp,ArcaneGold.copy(alpha=aura),RoundedCornerShape(20.dp))){
          androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(300.dp).background(Color(0xFF100D19),RoundedCornerShape(20.dp))){
+          val radius=size.minDimension*0.43f
+          drawCircle(Brush.radialGradient(listOf(Color(0x553F286F),Color.Transparent),center=center,radius=radius),radius=radius)
+          for(r in listOf(1f,0.83f,0.52f))drawCircle(ArcaneGold.copy(alpha=0.22f),radius=radius*r,style=Stroke(width=1.dp.toPx()))
+          for(i in 0 until 32){
+           val a=i*Math.PI/16
+           fun tick(f:Float)=Offset(center.x+(kotlin.math.cos(a)*radius*f).toFloat(),center.y+(kotlin.math.sin(a)*radius*f).toFloat())
+           drawLine(ArcaneGold.copy(alpha=0.35f),tick(0.94f),tick(1f),strokeWidth=1.dp.toPx())
+          }
           val trace=liveTrace
           val scale=minOf(size.width,size.height)/180f
           fun point(p:ReferencePoint)=androidx.compose.ui.geometry.Offset(size.width/2+(p.x*scale).toFloat(),size.height/2+(p.y*scale).toFloat())
           trace.zipWithNext().forEach{(a,b)->drawLine(Color(0x44E9C77B),point(a),point(b),strokeWidth=9.dp.toPx());drawLine(Color(0xFFE9C77B),point(a),point(b),strokeWidth=2.dp.toPx())}
-          trace.lastOrNull()?.let{drawCircle(Color(0xFFFDF1CF),5.dp.toPx(),point(it))}
+          trace.lastOrNull()?.let{drawCircle(Color(0x33E9C77B),18.dp.toPx(),point(it));drawCircle(Color(0x77E9C77B),9.dp.toPx(),point(it));drawCircle(Color(0xFFFDF1CF),4.dp.toPx(),point(it))}
          }
-         Text("Last spell: "+lastSpell)
+           }
+           Text("LAST SPELL",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
+           Text(lastSpell,style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
+          }
+         }
+         if(!wandReady)Button(onClick={page="Devices"},modifier=Modifier.fillMaxWidth()){Text("Connect my wand")}
+         TextButton(onClick={castingTools=!castingTools}){Text(if(castingTools)"Hide casting diagnostics" else "Casting diagnostics")}
+         if(castingTools||traceArmed){
          Text(recognitionDetail)
+         Text("Stationary samples: $calibrationSamples")
          recognitionReport?.let{report->
           Text("Motion decision: "+report.decision.name.replace('_',' '))
           Text("Recognition computation: "+String.format(java.util.Locale.US,"%.2f",report.elapsedNanos/1000000.0)+" ms • "+report.candidates.size+" references")
@@ -843,6 +862,7 @@ class MainActivity : ComponentActivity() {
          var confirmClear by remember{mutableStateOf(false)}
          TextButton(enabled=traceCount>0,onClick={confirmClear=true}){Text("Delete recordings")}
          if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Delete all personal recordings?")},confirmButton={TextButton(onClick={confirmClear=false;traceArmed=false;traceStatus=runCatching{traceStore.clear();"Recordings deleted"}.getOrElse{"Deletion incomplete"};traceCount=traceStore.files().size}){Text("Delete")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Cancel")}})
+         }
          Button(onClick={page="Devices"}){Text("Connection and motion controls")}
         }
        }
