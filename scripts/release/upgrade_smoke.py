@@ -18,6 +18,14 @@ def preferences(data):
             for node in ET.fromstring(data)}
 
 
+def complete_first_run_if_present(labels, click_text):
+    if 'CHAPTER 1 OF 3' not in labels or 'Enter' not in labels:
+        return False
+    for control in ('Enter', 'Continue', 'Explore without a wand'):
+        click_text(control, scroll=True)
+    return True
+
+
 def smoke(apk, update_apk, output, evidence):
     version = source_version()
     release_checked, _, _ = inspect_apk(apk, version)
@@ -141,6 +149,9 @@ def smoke(apk, update_apk, output, evidence):
                 'The v0.2.2 APK did not install fresh after the signing-identity reset')
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='release-launch.txt', timeout=240),
                 'The fresh v0.2.2 APK did not launch')
+        tree, _ = ui()
+        labels = {node.attrib.get('text', '').strip() for node in tree.iter('node')}
+        complete_first_run_if_present(labels, click_text)
         click_text('Spells')
         tree, _ = ui()
         switches = [node for node in tree.iter('node') if node.attrib.get('checkable') == 'true']

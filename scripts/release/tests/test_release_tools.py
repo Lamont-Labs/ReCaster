@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import release_tools as tools
+import upgrade_smoke as smoke_tools
 
 
 class ReleasePolicyTests(unittest.TestCase):
@@ -16,6 +17,24 @@ class ReleasePolicyTests(unittest.TestCase):
 
     def published(self, code=3, draft=False):
         return {'draft': draft, 'assets': [{'name': f'ReCaster-0.2.1-v{code}-permanent-signed.apk'}]}
+
+    def test_clean_install_smoke_completes_first_run_onboarding(self):
+        clicks = []
+        completed = smoke_tools.complete_first_run_if_present(
+            {'CHAPTER 1 OF 3', 'Enter'},
+            lambda control, scroll=False: clicks.append((control, scroll)))
+        self.assertTrue(completed)
+        self.assertEqual(clicks, [
+            ('Enter', True), ('Continue', True), ('Explore without a wand', True)
+        ])
+
+    def test_smoke_skips_onboarding_for_an_already_completed_install(self):
+        clicks = []
+        completed = smoke_tools.complete_first_run_if_present(
+            {'Spells', 'Home'},
+            lambda control, scroll=False: clicks.append((control, scroll)))
+        self.assertFalse(completed)
+        self.assertEqual(clicks, [])
 
     def test_initial_release_exceeds_all_known_code_two_deliveries(self):
         self.assertTrue(tools.release_plan(self.version(), [])['release_required'])
