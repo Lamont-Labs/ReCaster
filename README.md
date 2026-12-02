@@ -24,4 +24,27 @@ Preserve original firmware. Never invoke DFU or undocumented writes. Audit upstr
 5. Training and progression
 6. Physical acceptance and signed APK
 
-Status: initialized; hardware compatibility and builds unverified.
+## Release candidate freeze
+
+Android debug build, unit tests and lint passed at commit fbe411e0753c095a6a6a7798dbe767a369dddcd9 ([CI evidence](https://github.com/Lamont-Labs/ReCaster/actions/runs/46920217835)). Physical hardware compatibility is not established.
+
+The remaining pre-gift release sequence is fixed:
+
+- 150: Release audit and scope freeze.
+- 151: Consumer casting interaction and release-blocking UI defects only.
+- 152: Original resource import compatibility; use lawful local resources or clearly identified synthetic fixtures.
+- 153: Final Android build, regression, lint and supported installation checks.
+- 154: Private signed release candidate using the owner-controlled permanent signer.
+- 155: Release readiness review and explicit outstanding acceptance gates.
+
+No optional features or speculative hardware changes. No public APK, proprietary assets in Git, firmware updates or premature hardware opening.
+
+### Release gates
+
+- Signed APK: permanent key enrollment is not confirmed; see [signing policy](docs/signing.md). Debug CI is not permanent signing.
+- Resource restoration: actual original assets have not been verified; synthetic fixtures do not establish original asset compatibility.
+- Installation: verify on a supported Android environment, including same-signer update continuity when available.
+- Physical acceptance: deferred until gift presentation; verify discovery, connection, battery, casting, lights, box and reconnect. Haptics remain disabled pending verified hardware behavior.
+- Original feature parity: incomplete evidence for unlock rules, environmental integrations and original presentation. Do not claim full parity.
+
+A private candidate may be prepared before hardware acceptance, but must be labeled hardware-unverified. Any extension beyond task 155 requires a concrete release blocker, not optional polish.
