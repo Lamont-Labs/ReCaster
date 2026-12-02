@@ -27,8 +27,23 @@ class CastingLightingTest {
   assertEquals(1600L,CastingLighting.phaseDelay(1)+CastingLighting.phaseDelay(2))
   assertEquals(listOf(1,2,1),(0..2).map{CastingLighting.nextPhase(it)})
  }
+ @Test fun colorPreviewPreservesRgbAndKeepsTipDark(){
+  for(rgb in listOf(0x003060,0x600000,0x006000,0x604800,0x480060,0x606060,0x123456)){
+   val expected=listOf(EffectStep.Light(0,0,0,0,250))+
+    (1..3).map{EffectStep.Light(it,(rgb shr 16) and 255,(rgb shr 8) and 255,rgb and 255,250)}+
+    EffectStep.Delay(1200)+(0..3).map{EffectStep.Light(it,0,0,0,250)}
+   assertEquals(expected,CastingLighting.colorPreview(rgb))
+  }
+ }
+ @Test fun colorPreviewDoesNotLeakPreviousColor(){
+  val first=CastingLighting.colorPreview(0x600000)
+  val second=CastingLighting.colorPreview(0x006000)
+  assertEquals(EffectStep.Light(1,96,0,0,250),first[1])
+  assertEquals(EffectStep.Light(1,0,96,0,250),second[1])
+  assertEquals(first,CastingLighting.colorPreview(0x600000))
+ }
  @Test fun allAnimationsRespectPacketLimitsAndExcludeBuzz(){
-  val sequences=listOf(CastingLighting.failure(),CastingLighting.success())+(0..2).map{CastingLighting.breathing(0xffffff,it)}
+  val sequences=listOf(CastingLighting.failure(),CastingLighting.success(),CastingLighting.colorPreview(0x123456))+(0..2).map{CastingLighting.breathing(0xffffff,it)}
   for(s in sequences){
    assertFalse(s.any{it is EffectStep.Buzz})
    for(mtu in listOf(23,64,247,517)){
