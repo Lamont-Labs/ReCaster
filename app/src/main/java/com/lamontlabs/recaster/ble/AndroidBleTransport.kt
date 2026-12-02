@@ -47,7 +47,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  }
  fun startMotion():Boolean {
   check(Looper.myLooper()==Looper.getMainLooper())
-  if(kind!=DeviceKind.WAND || mtu<ConnectionCapability.MOTION_MTU || streaming) return false
+  if(!ConnectionCapability.supportsMotion(kind,mtu) || streaming) return false
   streaming=enqueue(listOf(byteArrayOf(0x31),byteArrayOf(0x30,0,0x80.toByte())))
   if(streaming){watchdog.start(android.os.SystemClock.elapsedRealtime());handler.postDelayed(motionCheck,500)}
   return streaming
@@ -252,7 +252,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
     if(g !== gatt) return@post
     if(s!=BluetoothGatt.GATT_SUCCESS) { status("Service discovery failed: $s"); recoverConnection(); return@post }
     val writer=g.getService(wandService)?.getCharacteristic(writeUuid)
-    val failure=ConnectionCapability.failure(kind,writer!=null,writer?.let{(it.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0}?:false,mtu)
+    val failure=ConnectionCapability.failure(writer!=null,writer?.let{(it.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0}?:false)
     if(failure!=null){
      status("Connection failed: $failure")
      recoverConnection();return@post
@@ -271,7 +271,7 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
   @Deprecated("Legacy Android callback")
   override fun onCharacteristicRead(g: BluetoothGatt,c: BluetoothGattCharacteristic,s: Int) { if(Build.VERSION.SDK_INT<33) { battery(g,c,c.value ?: byteArrayOf(),s); handler.post { subscribe(g) } } }
   override fun onCharacteristicRead(g: BluetoothGatt,c: BluetoothGattCharacteristic,value: ByteArray,s: Int) { battery(g,c,value,s); handler.post { subscribe(g) } }
-  override fun onDescriptorWrite(g: BluetoothGatt,d: BluetoothGattDescriptor,s: Int) { handler.post { if(g===gatt && d.uuid==cccd) { subscribed=s==BluetoothGatt.GATT_SUCCESS; if(subscribed){handler.removeCallbacks(connectionTimeout);status("Live notifications enabled")}else{status("Notification subscription failed: $s");recoverConnection()} } } }
+  override fun onDescriptorWrite(g: BluetoothGatt,d: BluetoothGattDescriptor,s: Int) { handler.post { if(g===gatt && d.uuid==cccd) { subscribed=s==BluetoothGatt.GATT_SUCCESS; if(subscribed){handler.removeCallbacks(connectionTimeout);status("Live notifications enabled");if(kind==DeviceKind.WAND&&!ConnectionCapability.supportsMotion(kind,mtu))status("Motion unavailable: negotiated MTU $mtu below required ${ConnectionCapability.MOTION_MTU}")}else{status("Notification subscription failed: $s");recoverConnection()} } } }
   @Deprecated("Legacy Android callback")
   override fun onCharacteristicChanged(g: BluetoothGatt,c: BluetoothGattCharacteristic) { if(Build.VERSION.SDK_INT<33) receive(g,c,c.value?.copyOf() ?: byteArrayOf()) }
   override fun onCharacteristicChanged(g: BluetoothGatt,c: BluetoothGattCharacteristic,value: ByteArray) { receive(g,c,value) }
