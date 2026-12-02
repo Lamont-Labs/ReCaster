@@ -6,6 +6,13 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
@@ -27,6 +34,40 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.ble.*
 import com.lamontlabs.recaster.spell.*
+
+private val ArcaneGold=Color(0xFFE9C77B)
+private val ArcaneInk=Color(0xFF100D19)
+
+@Composable
+private fun ArcaneSigil(modifier:Modifier=Modifier){
+ Canvas(modifier){
+  val r=size.minDimension*0.43f
+  val c=center
+  drawCircle(Brush.radialGradient(listOf(Color(0x665D3899),Color.Transparent),center=c,radius=r*1.2f),radius=r*1.2f)
+  for(f in listOf(1f,0.86f,0.61f))drawCircle(ArcaneGold.copy(alpha=if(f==1f)0.65f else 0.25f),radius=r*f,style=Stroke(width=1.dp.toPx()))
+  for(i in 0 until 48){
+   val a=i*Math.PI/24
+   fun point(scale:Float)=Offset(c.x+(kotlin.math.cos(a)*r*scale).toFloat(),c.y+(kotlin.math.sin(a)*r*scale).toFloat())
+   drawLine(ArcaneGold.copy(alpha=if(i%4==0)0.8f else 0.25f),point(if(i%4==0)0.89f else 0.95f),point(1f),strokeWidth=1.dp.toPx())
+  }
+  val vertices=(0 until 8).map{i->val a=i*Math.PI/4-Math.PI/2;Offset(c.x+(kotlin.math.cos(a)*r*0.61).toFloat(),c.y+(kotlin.math.sin(a)*r*0.61).toFloat())}
+  for(i in vertices.indices)drawLine(ArcaneGold.copy(alpha=0.55f),vertices[i],vertices[(i+3)%8],strokeWidth=1.dp.toPx())
+  drawCircle(ArcaneGold,radius=3.dp.toPx())
+ }
+}
+
+@Composable
+private fun ArcaneBackdrop(){
+ Canvas(Modifier.fillMaxSize()){
+  drawRect(Brush.verticalGradient(listOf(Color(0xFF241831),ArcaneInk,Color(0xFF08070D))))
+  drawCircle(Brush.radialGradient(listOf(Color(0x443F286F),Color.Transparent),center=Offset(size.width*0.5f,size.height*0.24f),radius=size.width),radius=size.width,center=Offset(size.width*0.5f,size.height*0.24f))
+  for(i in 0 until 90){
+   val x=((i*137+19)%997)/997f*size.width
+   val y=((i*263+71)%991)/991f*size.height
+   drawCircle(ArcaneGold.copy(alpha=0.10f+(i%5)*0.035f),radius=(0.5f+i%3*0.35f).dp.toPx(),center=Offset(x,y))
+  }
+ }
+}
 
 class MainActivity : ComponentActivity() {
  private lateinit var secureLighting:SecureLightingStore
@@ -662,7 +703,9 @@ class MainActivity : ComponentActivity() {
   setContent {
    MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
     Surface(Modifier.fillMaxSize()) {
-     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF21192C),Color(0xFF090910)))).safeDrawingPadding().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+     Box(Modifier.fillMaxSize()){
+     ArcaneBackdrop()
+     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
       var page by rememberSaveable { mutableStateOf("Home") }
       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
        Text("RECASTER",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
@@ -690,9 +733,9 @@ class MainActivity : ComponentActivity() {
       if(page=="Home") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
-         Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp)) {
+         Card(Modifier.fillMaxWidth().border(1.dp,Brush.linearGradient(listOf(ArcaneGold.copy(alpha=0.8f),Color(0xFF58406E),ArcaneGold.copy(alpha=0.25f))),RoundedCornerShape(24.dp)),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xD91C1428))) {
           Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
-           Text("✦",style=MaterialTheme.typography.displayLarge,color=MaterialTheme.colorScheme.primary)
+           ArcaneSigil(Modifier.size(156.dp))
            Text("Magic awaits",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
            Text(if(wandReady)"Your wand is ready. Explore spells and begin casting." else "Connect your wand or explore offline.")
            Button(onClick={page=if(wandReady)"Spells" else "Devices"},modifier=Modifier.fillMaxWidth()){Text(if(wandReady)"Explore spells" else "Connect a device")}
@@ -1316,11 +1359,12 @@ class MainActivity : ComponentActivity() {
        item { Text("No firmware changes.",style=MaterialTheme.typography.bodySmall) }
       }
       }
-      NavigationBar(containerColor=Color(0xFF191622)) {
+      NavigationBar(containerColor=Color(0xF2110D1A),tonalElevation=0.dp) {
        listOf("Home","Devices","Spells","Duel").forEach { destination ->
-        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)})
+        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
        }
       }
+     }
      }
     }
    }
