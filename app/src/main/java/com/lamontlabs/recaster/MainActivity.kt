@@ -242,6 +242,47 @@ private fun HouseInsignia(house:WizardHouse,modifier:Modifier=Modifier){
  }
 }
 
+
+@Composable
+private fun DuelArena(state:DuelState,spell:String?){
+ val pulse=remember(state){androidx.compose.animation.core.Animatable(0f)}
+ LaunchedEffect(state){if(state.turn>0)pulse.animateTo(1f,androidx.compose.animation.core.tween(1000))}
+ val tint=when{state.outcome==DuelOutcome.VICTORY->ArcaneGold;state.outcome==DuelOutcome.DEFEAT->Color(0xFFD96577);spell=="Incendio"->Color(0xFFFF8B46);spell=="Protego"->Color(0xFF83D8FF);spell=="Wingardium Leviosa"->Color(0xFFBDA0FF);else->Color(0xFFD96577)}
+ Box(Modifier.fillMaxWidth().height(210.dp).background(Color(0xFF100D19),RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){
+  Canvas(Modifier.fillMaxSize()){
+   val w=size.width;val h=size.height
+   drawRect(Brush.verticalGradient(listOf(Color(0xFF30223F),Color(0xFF100D19),Color(0xFF20172B))))
+   for(i in 0..4){
+    val x=w*(i+0.5f)/5
+    val arch=androidx.compose.ui.graphics.Path().apply{moveTo(x-w*0.085f,h*0.68f);lineTo(x-w*0.085f,h*0.30f);quadraticBezierTo(x-w*0.085f,h*0.16f,x,h*0.08f);quadraticBezierTo(x+w*0.085f,h*0.16f,x+w*0.085f,h*0.30f);lineTo(x+w*0.085f,h*0.68f)}
+    drawPath(arch,Color(0xFF594263),style=Stroke(2.dp.toPx()))
+    drawLine(Color(0xFF49344F),Offset(x,h*0.12f),Offset(x,h*0.68f),strokeWidth=1.dp.toPx())
+   }
+   for(i in 0..6)drawLine(Color(0xFF594263).copy(alpha=0.45f),Offset(w*0.5f,h*0.66f),Offset(w*i/6f,h),strokeWidth=1.dp.toPx())
+   for(i in 1..4)drawLine(Color(0xFF594263).copy(alpha=0.45f),Offset(0f,h*(0.66f+i*0.08f)),Offset(w,h*(0.66f+i*0.08f)),strokeWidth=1.dp.toPx())
+   val p=pulse.value
+   if(state.turn>0){
+    val origin=Offset(w*0.24f,h*0.58f)
+    val target=Offset(w*0.76f,h*0.58f)
+    val tip=if(spell=="Protego")origin else if(spell==null)target+(origin-target)*p else origin+(target-origin)*p
+    val radius=h*(0.10f+p*0.16f)
+    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=(1f-p)*0.7f),Color.Transparent),center=tip,radius=radius),radius=radius,center=tip)
+    if(spell=="Protego")drawCircle(tint.copy(alpha=(1f-p)*0.8f),radius=radius,center=origin,style=Stroke(3.dp.toPx()))
+    else drawLine(tint.copy(alpha=(1f-p)*0.8f),if(spell==null)target else origin,tip,strokeWidth=4.dp.toPx(),cap=StrokeCap.Round)
+    for(i in 0 until 24){
+     val angle=i*2.39996323
+     val distance=radius*(0.35f+(i%5)*0.14f)
+     drawCircle(tint.copy(alpha=(1f-p)*0.8f),radius=2.dp.toPx(),center=tip+Offset((kotlin.math.cos(angle)*distance).toFloat(),(kotlin.math.sin(angle)*distance).toFloat()))
+    }
+   }
+  }
+  Column(horizontalAlignment=Alignment.CenterHorizontally){
+   ArcaneSigil(Modifier.size(104.dp))
+   Text(when(state.outcome){DuelOutcome.ACTIVE->if(state.turn==0)"VS" else spell?:"Missed cast";DuelOutcome.VICTORY->"VICTORY";DuelOutcome.DEFEAT->"DEFEAT"},color=tint,style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
+  }
+ }
+}
+
 class MainActivity : ComponentActivity() {
  private lateinit var secureLighting:SecureLightingStore
  private var wandColor by mutableStateOf(0x003060)
@@ -936,6 +977,7 @@ class MainActivity : ComponentActivity() {
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
       val duel=remember(difficulty){Duel(difficulty)}
       var duelState by remember(difficulty){mutableStateOf(duel.state)}
+      var duelSpell by remember(difficulty){mutableStateOf<String?>(null)}
       videoFile?.let{file->
        val revision=playbackRevision
        androidx.compose.ui.window.Dialog(onDismissRequest={closePayoff()}){
@@ -1354,33 +1396,35 @@ class MainActivity : ComponentActivity() {
           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp)){
            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
             Text(duelState.health.toString(),style=MaterialTheme.typography.headlineMedium,color=ArcaneGold)
-            LinearProgressIndicator(progress={duelState.health.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
+            val animatedHealth by animateFloatAsState(duelState.health.coerceIn(0,100)/100f,label="health health")
+            LinearProgressIndicator(progress={animatedHealth},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
            }
            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
             Text(duelState.opponent.toString(),style=MaterialTheme.typography.headlineMedium,color=Color(0xFFD96577))
-            LinearProgressIndicator(progress={duelState.opponent.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD96577))
+            val animatedHealth by animateFloatAsState(duelState.opponent.coerceIn(0,100)/100f,label="opponent health")
+            LinearProgressIndicator(progress={animatedHealth},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD96577))
            }
           }
-          Box(Modifier.fillMaxWidth().height(160.dp),contentAlignment=Alignment.Center){
-           ArcaneSigil(Modifier.size(160.dp))
-           Text(if(duelState.outcome==DuelOutcome.ACTIVE)"VS" else if(duelState.opponent<=0)"VICTORY" else "DUEL ENDED",fontFamily=FontFamily.Serif,color=ArcaneGold,style=MaterialTheme.typography.titleLarge)
-          }
+          DuelArena(duelState,duelSpell)
           Text("Turn ${duelState.turn} • ${duelState.outcome}",modifier=Modifier.align(Alignment.CenterHorizontally))
          }
          Text("Choose your spell",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
         }
         items(listOf("Incendio","Wingardium Leviosa","Protego")){name->
-         OutlinedCard(onClick={duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))){
+         OutlinedCard(onClick={duelSpell=name;duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))){
           Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
-           Text("✧",color=ArcaneGold,style=MaterialTheme.typography.headlineMedium)
+           SpellCatalog.find(name)?.let{SpellEmblem(it.name,it.category,Modifier.size(64.dp))}
            Spacer(Modifier.width(12.dp))
-           Text(name,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
+           Column(Modifier.weight(1f)){
+            Text(name,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
+            Text(when(name){"Incendio"->"25 damage";"Wingardium Leviosa"->"15 damage";else->"Block incoming damage"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+           }
           }
          }
         }
         item{
-         OutlinedButton(onClick={duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()){Text("Miss cast")}
-         Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)},modifier=Modifier.fillMaxWidth()){Text("New duel")}
+         OutlinedButton(onClick={duelSpell=null;duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()){Text("Miss cast")}
+         Button(onClick={duel.reset();duelSpell=null;duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)},modifier=Modifier.fillMaxWidth()){Text("New duel")}
         }
        }
       } else if(page=="Spells") {
