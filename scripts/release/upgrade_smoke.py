@@ -26,6 +26,30 @@ def complete_first_run_if_present(labels, click_text):
     return True
 
 
+def checkable_for_label(tree, label):
+    def node_bounds(node):
+        values = re.findall(r'\d+', node.attrib.get('bounds', ''))
+        return tuple(map(int, values)) if len(values) == 4 else None
+
+    label_node = next((node for node in tree.iter('node')
+                       if node.attrib.get('text', '').strip() == label
+                       or node.attrib.get('content-desc', '').strip() == label), None)
+    require(label_node is not None, f'Release UI setting label is inaccessible: {label}')
+    label_box = node_bounds(label_node)
+    require(label_box is not None, f'Release UI setting label has no bounds: {label}')
+    controls = [node for node in tree.iter('node')
+                if node.attrib.get('checkable') == 'true' and node_bounds(node)]
+    require(controls, f'Release UI setting control is missing: {label}')
+    label_center = (label_box[1] + label_box[3]) // 2
+    control = min(controls, key=lambda node: abs(
+        (node_bounds(node)[1] + node_bounds(node)[3]) // 2 - label_center))
+    control_box = node_bounds(control)
+    control_center = (control_box[1] + control_box[3]) // 2
+    require(abs(control_center - label_center) <= max(48, label_box[3] - label_box[1]),
+            f'Release UI setting control is not aligned with: {label}')
+    return control
+
+
 def smoke(apk, update_apk, output, evidence):
     version = source_version()
     release_checked, _, _ = inspect_apk(apk, version)
@@ -153,14 +177,21 @@ def smoke(apk, update_apk, output, evidence):
         labels = {node.attrib.get('text', '').strip() for node in tree.iter('node')}
         complete_first_run_if_present(labels, click_text)
         click_text('Spells')
+        click_text('Home')
+        click_text('Settings', scroll=True)
+        click_text('Automatic payoff videos', scroll=True)
         tree, _ = ui()
-        switches = [node for node in tree.iter('node') if node.attrib.get('checkable') == 'true']
-        require(switches, 'Baseline playback preference control is missing')
-        if switches[0].attrib.get('checked') != 'true':
-            box = bounds(switches[0])
+        playback_switch = checkable_for_label(tree, 'Automatic payoff videos')
+        if playback_switch.attrib.get('checked') != 'true':
+            box = bounds(playback_switch)
             require(box, 'Baseline preference control has no bounds')
             shell('input', 'tap', str((box[0] + box[2]) // 2), str((box[1] + box[3]) // 2))
-        click_text('View details', scroll=True)
+        tree, _ = ui()
+        playback_switch = checkable_for_label(tree, 'Automatic payoff videos')
+        require(playback_switch.attrib.get('checked') == 'true',
+                'Baseline playback preference could not be enabled through Settings')
+        click_text('Spells')
+        click_text('Explore spell', scroll=True)
         click_text('Simulate successful cast', scroll=True)
         _, xml = ui()
         (evidence / 'release-practice-ui.xml').write_bytes(xml)
