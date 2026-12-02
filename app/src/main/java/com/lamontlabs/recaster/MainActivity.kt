@@ -321,6 +321,70 @@ private fun DeviceConnectionCard(title:String,detail:String,ready:Boolean,batter
  }
 }
 
+private val SpellLore=mapOf(
+ "Aberto" to "Opens closed objects.",
+ "Accio" to "Summons an object toward the caster.",
+ "Aguamenti" to "Conjures water.",
+ "Alohomora" to "Unlocks doors and locks.",
+ "Appare Vestigium" to "Reveals traces of magical activity.",
+ "Arania Exumai" to "Repels spiders.",
+ "Ascendio" to "Propels the caster upward.",
+ "Bombarda" to "Creates a blasting effect.",
+ "Brachiabindo" to "Binds the target's arms.",
+ "Cantis" to "Compels singing.",
+ "Colloportus" to "Seals a door.",
+ "Colloshoo" to "Sticks shoes to the floor.",
+ "Colovaria" to "Changes an object's color.",
+ "Confringo" to "Produces an explosive effect.",
+ "Confundo" to "Confuses a target.",
+ "Depulso" to "Pushes objects away.",
+ "Descendo" to "Moves objects downward.",
+ "Evanesco" to "Makes an object vanish.",
+ "Everte Statum" to "Throws a target backward.",
+ "Expecto Patronum" to "Conjures a protective guardian.",
+ "Expelliarmus" to "Disarms an opponent.",
+ "Expulso" to "Creates an explosive force.",
+ "Finestra" to "Breaks glass.",
+ "Finite" to "Ends an active spell.",
+ "Flagrate" to "Draws fiery markings.",
+ "Flipendo" to "Knocks a target backward.",
+ "Fulgari" to "Conjures magical restraints.",
+ "Glacius" to "Freezes a target.",
+ "Herbivicus" to "Encourages plant growth.",
+ "Immobulus" to "Immobilizes a target.",
+ "Impedimenta" to "Slows or obstructs movement.",
+ "Incarcerous" to "Conjures ropes.",
+ "Incendio" to "Conjures fire.",
+ "Langlock" to "Sticks the tongue to the roof of the mouth.",
+ "Locomotor" to "Moves an object under magical control.",
+ "Lumos" to "Creates light.",
+ "Lumos Maxima" to "Produces a stronger light.",
+ "Meteolojinx" to "Associated with magical weather effects.",
+ "Nox" to "Extinguishes wand light.",
+ "Orchideous" to "Conjures flowers.",
+ "Pestis Incendium" to "Associated with a fiery curse.",
+ "Petrificus Totalus" to "Temporarily binds the entire body.",
+ "Piertotum Locomotor" to "Animates statues and other objects.",
+ "Protego" to "Creates a protective shield.",
+ "Quietus" to "Reduces magically amplified sound.",
+ "Reducto" to "Breaks solid objects apart.",
+ "Reparo" to "Repairs damaged objects.",
+ "Rictusempra" to "Produces a tickling effect.",
+ "Riddikulus" to "Transforms a frightening boggart into something amusing.",
+ "Salvio Hexia" to "Provides protection against hexes.",
+ "Scourgify" to "Cleans objects.",
+ "Silencio" to "Silences a target.",
+ "Sonorus" to "Amplifies sound.",
+ "Stupefy" to "Stuns a target.",
+ "The Cheering Charm" to "Encourages cheerfulness.",
+ "The Force Spell" to "Associated with magical force.",
+ "The Pepper-Breath Hex" to "Produces fiery breath.",
+ "The Sleeping Charm" to "Induces sleep.",
+ "Ventus" to "Conjures wind.",
+ "Verdimillious" to "Produces red sparks.",
+ "Wingardium Leviosa" to "Levitates an object."
+)
+
 class MainActivity : ComponentActivity() {
  private lateinit var secureLighting:SecureLightingStore
  private var wandColor by mutableStateOf(0x003060)
@@ -1137,8 +1201,9 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Your magic library",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-         Text("Restore your spell effects, movements, sounds and videos in one step. No wand connection required.")
-         Text("Use a ZIP of resources you are authorized to use. Everything stays on this phone.")
+         Text("Your illustrated spellbook and synthesized spell sounds are built in. Optional preserved resources add movement guides, original effects and media.")
+         Text("61 / 61 spell illustrations and descriptions included",color=ArcaneGold,style=MaterialTheme.typography.titleMedium)
+         Text("To add preserved content, select a ZIP of resources you are authorized to use. Everything stays on this phone.")
          OutlinedButton(onClick={
           val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Blues-Hailfire/OpenCaster/blob/main/docs/media.md"))
           runCatching{startActivity(intent)}.onFailure{archiveStatus="Could not open resource guide"}
@@ -1179,7 +1244,8 @@ class MainActivity : ComponentActivity() {
            val audioCount=remember(mediaStatus,mediaBusy){SpellCatalog.entries.count{mediaStore.files(it.name,SpellMediaKind.AUDIO).isNotEmpty()}}
            val videoCount=remember(mediaStatus,mediaBusy){SpellCatalog.entries.count{mediaStore.files(it.name,SpellMediaKind.VIDEO).isNotEmpty()}}
            val guardians=remember(mediaStatus,mediaBusy){mediaStore.patronusNames().size}
-           Text("Spells with audio: $audioCount / 61")
+           Text("Built-in synthesized sound available for every spell")
+           Text("Spells with imported audio: $audioCount / 61")
            Text("Spells with payoff video: $videoCount / 61")
            Text("Patronus guardians: $guardians")
            Button(enabled=!mediaBusy&&!referenceBusy,onClick={bulkMediaPicker.launch(arrayOf("audio/*","video/*"))}){Text("Select media files")}
@@ -1475,7 +1541,7 @@ class MainActivity : ComponentActivity() {
        Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
        Text("Learn the incantations. Practice the movements. Master your spells.",color=MaterialTheme.colorScheme.secondary)
        OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
-       if(importedNames.size<SpellCatalog.entries.size) TextButton(onClick={page="Restore"}){Text("Magic library • ${importedNames.size} / ${SpellCatalog.entries.size} movement guides")}
+       if(importedNames.size<SpellCatalog.entries.size) TextButton(onClick={page="Restore"}){Text("Optional movement guides • ${importedNames.size} / 61")}
        Text(practiceStatus)
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
        var advanced by rememberSaveable{mutableStateOf(false)}
@@ -1515,7 +1581,7 @@ class MainActivity : ComponentActivity() {
            if(mastery==10)Text("MASTERED",Modifier.align(Alignment.BottomEnd).padding(10.dp),color=ArcaneGold,style=MaterialTheme.typography.labelSmall)
           }
           Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=ArcaneGold)
-          val description=originalInfo["description"]?:entry.description.takeIf{entry.effects.isNotEmpty()}
+          val description=originalInfo["description"]?:SpellLore.getValue(entry.name)
           if(description!=null)Text(description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=if(expanded)Int.MAX_VALUE else 3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
           originalInfo["pronunciation"]?.takeIf{!expanded}?.let{Text(it,style=MaterialTheme.typography.labelMedium,color=accent)}
           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("SPELL MASTERY",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,letterSpacing=1.sp);Text("$mastery / 10 casts",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
@@ -1669,7 +1735,7 @@ class MainActivity : ComponentActivity() {
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
            }
-           TextButton(onClick={if(mediaStore.files(entry.name,SpellMediaKind.AUDIO).isNotEmpty())playCue(entry.name) else mediaStatus="No local spell sound imported"}){Text("Play spell sound")}
+           TextButton(onClick={playCue(entry.name)}){Text("Play spell sound")}
            TextButton(onClick={closePayoff();showPayoff(mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath);if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
            if(spellTools)TextButton(enabled=!mediaBusy,onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
            if(mediaStatus.isNotEmpty())Text(mediaStatus)
