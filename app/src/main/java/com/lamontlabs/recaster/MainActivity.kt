@@ -1121,12 +1121,15 @@ class MainActivity : ComponentActivity() {
        OutlinedButton(onClick={duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE) { Text("Miss cast") }
        Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)}) { Text("New duel") }
       } else if(page=="Spells") {
+       var spellSearch by rememberSaveable{mutableStateOf("")}
+       var selectedSpell by rememberSaveable{mutableStateOf("")}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item {
          Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
        Text("THE SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
        Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
        Text("Learn the incantations. Practice the movements. Master your spells.",color=MaterialTheme.colorScheme.secondary)
+       OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
        if(importedNames.isEmpty()) TextButton(onClick={page="Restore"}){Text("Set up your magic library")}
        Text(practiceStatus)
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
@@ -1153,8 +1156,10 @@ class MainActivity : ComponentActivity() {
          }
         }
         val orderedSpells=SpellCatalog.entries.sortedWith(compareBy({macroStore.information(it.name)["required_level"]?.toIntOrNull()?.takeIf{level->level>0}?:it.referenceLevel},{it.name}))
-        items(orderedSpells,key={it.name}) { entry ->
-         var expanded by remember { mutableStateOf(false) }
+        items(orderedSpells.filter{spellSearch.isBlank()||it.name.contains(spellSearch.trim(),true)||it.category.toString().contains(spellSearch.trim(),true)},key={it.name}) { entry ->
+         val expanded=selectedSpell==entry.name
+         var spellTools by rememberSaveable(entry.name){mutableStateOf(false)}
+         val mastery=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL).successes.coerceIn(0,10)}
          OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
           Row(verticalAlignment=Alignment.CenterVertically){
            Text("✧",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
@@ -1163,7 +1168,9 @@ class MainActivity : ComponentActivity() {
           }
           val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
           Text(originalInfo["description"]?:entry.description)
-          TextButton(onClick={expanded=!expanded}) { Text(if(expanded) "Hide details" else "View details") }
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(entry.category.toString(),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium);Text(if(mastery==10)"Mastered" else "$mastery / 10 casts",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
+          LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
+          TextButton(onClick={selectedSpell=if(expanded)"" else entry.name}) { Text(if(expanded) "Close spell" else "Explore spell") }
           if(expanded) {
            Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
            originalInfo["incantation_name"]?.let{Text(it)}
@@ -1204,9 +1211,8 @@ class MainActivity : ComponentActivity() {
             if(mediaStore.patronusNames().isEmpty())Text("No guardian videos imported")
             Text(wizardStatus)
            }
-           Text(if(entry.gestureReferenceAvailable) "Gesture reference located upstream" else "Gesture reference not located")
-           Text(if(entry.effects.isEmpty()) "Effect not reconstructed" else "Effect steps: ${entry.effects.size}")
-           Text(if(entry.name in importedNames) "Local reference imported • physical accuracy unverified" else "No local gesture reference")
+           Text("Casting movement",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
+           if(entry.name !in importedNames)Text("Movement guide not installed. You can restore your magic library in Settings or Home.")
            val trace=remember(entry.name,importedNames,importStatus){references.records().firstOrNull{it.name==entry.name}?.let{GestureNormalization.normalize(GestureReferenceParser.parse(it.name,it.path).points)}}
            if(trace!=null){
             var demoSpeed by remember(entry.name){mutableStateOf(1f)}
@@ -1251,17 +1257,22 @@ class MainActivity : ComponentActivity() {
             }
             if(capturedTarget==entry.name)Text(recognitionDetail)
            }
+           TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide resource tools" else "Resource tools")}
+           if(spellTools){
            OutlinedButton(enabled=!referenceBusy,onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
            if(entry.name in importedNames)TextButton(enabled=!referenceBusy,onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
+           }
            Text("Reconstructed lighting • hardware unverified")
            OutlinedButton(enabled=hardwareEffects&&(entry.effects.isNotEmpty()||(macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.WAND)!=null)||(boxEffects&&macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.BOX)!=null)),onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play on wand")}
            var preview by remember { mutableStateOf(0) }
            var glowing by remember { mutableStateOf(false) }
+           if(spellTools){
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
+           }
            TextButton(onClick={if(mediaStore.files(entry.name,SpellMediaKind.AUDIO).isNotEmpty())playCue(entry.name) else mediaStatus="No local spell sound imported"}){Text("Play spell sound")}
            TextButton(onClick={closePayoff();showPayoff(mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath);if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
-           TextButton(enabled=!mediaBusy,onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
+           if(spellTools)TextButton(enabled=!mediaBusy,onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
            if(mediaStatus.isNotEmpty())Text(mediaStatus)
            val cue=SpellFeedback.cue(entry.name)
            val glow by animateFloatAsState(if(glowing) 1f else 0.15f,label="spell glow")
