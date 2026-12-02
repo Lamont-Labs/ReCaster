@@ -1313,17 +1313,24 @@ class MainActivity : ComponentActivity() {
          val expanded=selectedSpell==entry.name
          var spellTools by rememberSaveable(entry.name){mutableStateOf(false)}
          val mastery=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL).successes.coerceIn(0,10)}
-         OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-          Row(verticalAlignment=Alignment.CenterVertically){
-           SpellEmblem(entry.name,entry.category,Modifier.size(76.dp))
-           Spacer(Modifier.width(12.dp))
-           Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
+         val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
+         val accent=when(entry.category){"Curse"->Color(0xFFFF816D);"Jinx"->Color(0xFFBDA0FF);"Hex"->Color(0xFFF0A4C8);"Spell"->Color(0xFF83D8FF);else->ArcaneGold}
+         OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF191422)),border=androidx.compose.foundation.BorderStroke(1.dp,accent.copy(alpha=if(expanded)0.65f else 0.25f))) {
+          Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+          Box(Modifier.fillMaxWidth().height(if(expanded)176.dp else 124.dp).background(Brush.radialGradient(listOf(accent.copy(alpha=0.16f),Color(0xFF100D19))),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center){
+           SpellEmblem(entry.name,entry.category,Modifier.size(if(expanded)152.dp else 108.dp))
+           Text(entry.category.uppercase(),Modifier.align(Alignment.TopStart).padding(10.dp),color=accent,style=MaterialTheme.typography.labelSmall,letterSpacing=1.sp)
+           if(mastery==10)Text("MASTERED",Modifier.align(Alignment.BottomEnd).padding(10.dp),color=ArcaneGold,style=MaterialTheme.typography.labelSmall)
           }
-          val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
-          Text(originalInfo["description"]?:entry.description)
-          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(entry.category.toString(),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium);Text(if(mastery==10)"Mastered" else "$mastery / 10 casts",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
-          LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
-          TextButton(onClick={selectedSpell=if(expanded)"" else entry.name}) { Text(if(expanded) "Close spell" else "Explore spell") }
+          Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=ArcaneGold)
+          val description=originalInfo["description"]?:entry.description.takeIf{entry.effects.isNotEmpty()}
+          if(description!=null)Text(description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=if(expanded)Int.MAX_VALUE else 3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+          originalInfo["pronunciation"]?.takeIf{!expanded}?.let{Text(it,style=MaterialTheme.typography.labelMedium,color=accent)}
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("SPELL MASTERY",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,letterSpacing=1.sp);Text("$mastery / 10 casts",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+           repeat(10){index->Box(Modifier.weight(1f).height(5.dp).background(if(index<mastery)accent else Color(0xFF3A2B49),RoundedCornerShape(3.dp)))}
+          }
+          OutlinedButton(onClick={selectedSpell=if(expanded)"" else entry.name},modifier=Modifier.fillMaxWidth(),border=androidx.compose.foundation.BorderStroke(1.dp,accent.copy(alpha=0.5f))){Text(if(expanded)"Close spell" else "Explore spell",color=accent)}
           if(expanded) {
            Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
            originalInfo["incantation_name"]?.let{Text(it)}
