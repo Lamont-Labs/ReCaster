@@ -41,7 +41,7 @@ No optional features or speculative hardware changes. No public APK, proprietary
 
 ### Release gates
 
-- Signed APK: permanent key enrollment is not confirmed; see [signing policy](docs/signing.md). Debug CI is not permanent signing.
+- Signed APK: permanent key is enrolled and privately backed up; see [signing policy](docs/signing.md). Final signed APK delivery and evidence stay private. Debug CI is not permanent signing.
 - Resource restoration: actual original assets have not been verified; synthetic fixtures do not establish original asset compatibility.
 - Installation: verify on a supported Android environment, including same-signer update continuity when available.
 - Physical acceptance: deferred until gift presentation; verify discovery, connection, battery, casting, lights, box and reconnect. Haptics remain disabled pending verified hardware behavior.
@@ -56,3 +56,7 @@ Owner decision: repository remains public. Keep permanent signing credentials an
 Functional development is frozen at validated source commit 752f6cbe94d8696dc8ff7ad740cd0215c0da3961. [Android CI 46924360211](https://github.com/Lamont-Labs/ReCaster/actions/runs/46924360211) passed assembly, unit tests and lint; debug artifact 15630712963 was available at review. Expected regression inventory is 348; exact executed count not independently confirmed. Task 154 remains blocked on owner-controlled signing environment and private delivery; task 155 review is complete. No permanent signed APK or physical acceptance is claimed.
 
 Next actions are release operations, not additional feature development: establish permanent signer outside public GitHub artifacts, build and verify release APK, deliver privately, verify installation and update continuity, import lawful local resources, and test wand/box after gift presentation. No firmware changes. Reopen development only for demonstrated acceptance failures.
+
+### Private release operations — 2026-12-02
+
+Permanent signing is now enrolled, with an encrypted owner backup and separate recovery credentials. A compact-screen emulator check exposed a release-blocking Spellbook layout issue: fixed import controls could consume all available height and hide the spell list. The existing controls now scroll with the existing list. No new features, resources, firmware changes or redesign were introduced. Private release verification records accompany the signed APK; physical wand and box acceptance remains outstanding.

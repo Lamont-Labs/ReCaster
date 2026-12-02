@@ -1038,6 +1038,9 @@ class MainActivity : ComponentActivity() {
        OutlinedButton(onClick={duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE) { Text("Miss cast") }
        Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)}) { Text("New duel") }
       } else if(page=="Spells") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        item {
+         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
        Text("Spellbook",style=MaterialTheme.typography.titleLarge)
        Text(practiceStatus)
        if(activeCheckpointBlocked){
@@ -1069,7 +1072,8 @@ class MainActivity : ComponentActivity() {
        macroFingerprint?.let{Text("Local effect library: "+it.take(12));TextButton(onClick={if(macroStore.clear()){macroFingerprint=null;macroStatus="Local effects removed"}}){Text("Remove imported effects")}}
        if(macroStatus.isNotEmpty())Text(macroStatus)
        if(importStatus.isNotEmpty())Text(importStatus)
-       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+         }
+        }
         val orderedSpells=SpellCatalog.entries.sortedWith(compareBy({macroStore.information(it.name)["required_level"]?.toIntOrNull()?.takeIf{level->level>0}?:it.referenceLevel},{it.name}))
         items(orderedSpells,key={it.name}) { entry ->
          var expanded by remember { mutableStateOf(false) }
