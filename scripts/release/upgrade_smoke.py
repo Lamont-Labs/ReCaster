@@ -32,10 +32,15 @@ def smoke(apk, output, evidence):
     require(emulator.is_file() and (image / 'system.img').is_file(), 'Android emulator or API 30 image is unavailable')
     evidence = Path(evidence)
     evidence.mkdir(parents=True, exist_ok=True)
-    private = Path(tempfile.mkdtemp(prefix='recaster-upgrade-smoke-', dir=os.environ.get('RUNNER_TEMP')))
+    reuse = os.environ.get('RECASTER_SMOKE_STATE')
+    if reuse:
+        private = Path(reuse).resolve()
+        require(private.is_dir() and private.name.startswith('recaster-upgrade-smoke-'), 'Invalid local smoke-test state')
+    else:
+        private = Path(tempfile.mkdtemp(prefix='recaster-upgrade-smoke-', dir=os.environ.get('RUNNER_TEMP')))
     avds = private / 'avds'
     avd = avds / 'ReCasterUpgrade.avd'
-    avd.mkdir(parents=True)
+    avd.mkdir(parents=True, exist_ok=True)
     (avds / 'ReCasterUpgrade.ini').write_text(f'avd.ini.encoding=UTF-8\npath={avd}\ntarget=android-30\n')
     (avd / 'config.ini').write_text(
         'avd.ini.encoding=UTF-8\nabi.type=x86_64\nhw.cpu.arch=x86_64\nhw.cpu.ncore=2\n'
@@ -45,10 +50,11 @@ def smoke(apk, output, evidence):
         'showDeviceFrame=no\nfastboot.forceColdBoot=yes\nPlayStore.enabled=false\n')
     # Initialize a bounded test data volume; avoid the emulator's 6 GiB first-boot minimum.
     userdata = avd / 'userdata-qemu.img'
-    with userdata.open('wb') as stream:
-        stream.truncate(1024 * 1024 * 1024)
-    subprocess.run([str(sdk / 'emulator/bin64/mkfs.ext4'), '-F', '-L', 'data', str(userdata)],
-                   capture_output=True, check=True)
+    if not userdata.exists():
+        with userdata.open('wb') as stream:
+            stream.truncate(1024 * 1024 * 1024)
+        subprocess.run([str(sdk / 'emulator/bin64/mkfs.ext4'), '-F', '-L', 'data', str(userdata)],
+                       capture_output=True, check=True)
     env = os.environ.copy()
     env.update(ANDROID_AVD_HOME=str(avds), ANDROID_HOME=str(sdk),
                ANDROID_SDK_ROOT=str(sdk), QT_QPA_PLATFORM='offscreen', ANDROID_I_WANT_MY_TCG='yes')
@@ -71,6 +77,7 @@ def smoke(apk, output, evidence):
     def ui():
         shell('uiautomator', 'dump', '/sdcard/recaster-upgrade-ui.xml', timeout=120)
         xml = command(['exec-out', 'cat', '/sdcard/recaster-upgrade-ui.xml'])
+        (evidence / 'last-ui.xml').write_bytes(xml)
         return ET.fromstring(xml), xml
 
     def bounds(node):
@@ -78,9 +85,10 @@ def smoke(apk, output, evidence):
         return tuple(map(int, values)) if len(values) == 4 else None
 
     def click_text(text, scroll=False):
-        for attempt in range(15 if scroll else 3):
+        for attempt in range(15 if scroll else 30):
             tree, xml = ui()
-            matches = [node for node in tree.iter('node') if node.attrib.get('text') == text]
+            matches = [node for node in tree.iter('node')
+                       if node.attrib.get('text', '').strip() == text or node.attrib.get('content-desc', '').strip() == text]
             for node in matches:
                 box = bounds(node)
                 if box and box[3] - box[1] >= 24 and box[1] >= 48 and box[3] <= 1248:
@@ -113,8 +121,11 @@ def smoke(apk, output, evidence):
         command(['wait-for-device'])
         for name in ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']:
             shell('settings', 'put', 'global', name, '0')
+        shell('settings', 'put', 'system', 'screen_off_timeout', '2147483647')
+        shell('input', 'keyevent', 'KEYCODE_WAKEUP')
+        shell('wm', 'dismiss-keyguard')
         shell('input', 'keyevent', '82')
-        require(b'Success' in command(['install', '--no-streaming', str(baseline)], save='baseline-install.txt', timeout=240), 'Original permanent APK installation failed')
+        require(b'Success' in command(['install', '-r', '--no-streaming', str(baseline)], save='baseline-install.txt', timeout=240), 'Original permanent APK installation failed')
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='baseline-launch.txt', timeout=240), 'Original permanent APK launch failed')
         click_text('Spells')
         tree, _ = ui()
@@ -157,6 +168,14 @@ def smoke(apk, output, evidence):
                       application_id=APPLICATION_ID, duration_seconds=round(time.monotonic() - started, 1))
         Path(output).write_text(json.dumps(result, indent=2) + '\n')
         print(json.dumps(result))
+    except BaseException:
+        if process is not None and process.poll() is None:
+            try:
+                command(['logcat', '-d', '-b', 'crash', '-v', 'threadtime'], save='failure-crash-log.txt', tolerate=True)
+                (evidence / 'failure-screen.png').write_bytes(command(['exec-out', 'screencap', '-p'], tolerate=True))
+            except Exception:
+                pass
+        raise
     finally:
         if process is not None and process.poll() is None:
             process.terminate()
