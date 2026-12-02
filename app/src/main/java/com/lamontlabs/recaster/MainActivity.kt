@@ -697,8 +697,8 @@ class MainActivity : ComponentActivity() {
           Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
            Text("✦",style=MaterialTheme.typography.displayLarge,color=MaterialTheme.colorScheme.primary)
            Text("Magic awaits",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-           Text("Connect your wand or explore offline.")
-           Button(onClick={page="Devices"},modifier=Modifier.fillMaxWidth()){Text("Connect a device")}
+           Text(if(wandReady)"Your wand is ready. Explore spells and begin casting." else "Connect your wand or explore offline.")
+           Button(onClick={page=if(wandReady)"Spells" else "Devices"},modifier=Modifier.fillMaxWidth()){Text(if(wandReady)"Explore spells" else "Connect a device")}
           }
          }
         }
@@ -729,7 +729,7 @@ class MainActivity : ComponentActivity() {
          })
          LinearProgressIndicator(progress={calibrationSamples.coerceAtMost(44)/44f},modifier=Modifier.fillMaxWidth())
          Text("Stationary sample window: $calibrationSamples / 100")
-         Text("Start motion in Devices if no samples arrive.")
+         Text(if(primaryMotion)"Motion recognition enabled" else "Motion recognition unavailable or stopped. Firmware spells may still be received.")
          Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
           repeat(4){i->Text(if(touchMask and (1 shl i)!=0)"●" else "○",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.headlineMedium)}
          }
@@ -1252,9 +1252,12 @@ class MainActivity : ComponentActivity() {
         }
        }
       } else {
-      Text("Wand & box diagnostics",style=MaterialTheme.typography.titleMedium)
+      var showDiagnostics by rememberSaveable { mutableStateOf(false) }
+      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+       item {
+      Text("Wands & presentation box",style=MaterialTheme.typography.titleMedium)
       Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
-       Text(status)
+       Text(if(wandReady)"Primary wand connected" else status)
        if(discoveryStatus.isNotEmpty())Text(discoveryStatus)
        Text(battery?.let { "Wand battery: $it%" } ?: "Wand battery: not available")
        Text(boxStatus)
@@ -1274,12 +1277,16 @@ class MainActivity : ComponentActivity() {
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
       OutlinedButton(onClick={autoDiscoverBox=false;forgetConnection("box");boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
       Text("Player 2: $secondStatus • Battery: "+(secondBattery?.let{"$it%"}?:"Unknown"))
+      OutlinedButton(onClick={showDiagnostics=!showDiagnostics}){Text(if(showDiagnostics)"Hide diagnostics" else "Show diagnostics")}
+      if(showDiagnostics){
       Text("Player 2 last spell: $secondSpell • Motion packets: $secondPackets")
       Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
        OutlinedButton(enabled=secondReady&&!secondMotion,onClick={if(secondTransport.startMotion()){resetSecond();secondMotion=true}}){Text("Start P2 motion")}
        OutlinedButton(onClick={if(secondTransport.stopMotion()){secondMotion=false;resetSecond()}}){Text("Stop P2 motion")}
       }
+      }
       OutlinedButton(onClick={forgetConnection("secondary");secondReady=false;secondTransport.disconnect();secondMotion=false;resetSecond();playerWands.remove(WandPlayer.TWO);applyWandColor(wandColor);secondBattery=null;secondSpell="None";secondStatus="Disconnected"}){Text("Disconnect player 2")}
+      if(showDiagnostics){
       Text("Motion diagnostics",style=MaterialTheme.typography.titleMedium)
       Text("Packets: $motionPackets • Samples: $motionSamples • Missing: $missingPackets")
       Text("Last recognized spell: $lastSpell")
@@ -1288,9 +1295,10 @@ class MainActivity : ComponentActivity() {
        OutlinedButton(enabled=wandReady&&!primaryMotion,onClick={if(transport.startMotion()){resetMotion();primaryMotion=true;status="Motion start queued"}else status="Motion start unavailable"}){Text("Start motion")}
        OutlinedButton(onClick={if(transport.stopMotion()){resetMotion();primaryMotion=false;status="Motion stop queued"} else status="Motion stop unavailable"}){Text("Stop motion")}
       }
+      }
       Text("Nearby Magic Caster devices",style=MaterialTheme.typography.titleMedium)
       if(devices.isEmpty()) Text("No matching devices discovered.")
-      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+       }
        items(devices,key={it.address}) { device ->
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
          Text(device.name,style=MaterialTheme.typography.titleMedium)
@@ -1299,8 +1307,8 @@ class MainActivity : ComponentActivity() {
          if(device.kind==DeviceKind.WAND)OutlinedButton(onClick={if(playerWands.assign(WandPlayer.TWO,device)){transport.stopScan();secondReady=false;secondMotion=false;resetSecond();secondBattery=null;secondSpell="None";rememberConnection("secondary",device);applyWandColor(wandColor);secondTransport.connect(device)}else secondStatus="Wand assigned to player 1"}){Text("Connect player 2")}
         } }
        }
+       item { Text("No firmware changes.",style=MaterialTheme.typography.bodySmall) }
       }
-      Text("Diagnostics and documented motion commands. No firmware changes.",style=MaterialTheme.typography.bodySmall)
       }
      }
     }
