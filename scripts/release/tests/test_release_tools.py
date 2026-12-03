@@ -64,6 +64,12 @@ class ReleasePolicyTests(unittest.TestCase):
             lambda control, scroll=False: clicks.append((control, scroll)))
         self.assertEqual(clicks, [('More tools', True), ('Settings', True)])
 
+    def test_release_smoke_targets_the_current_spell_study_button(self):
+        source = (tools.ROOT / 'app/src/main/java/com/lamontlabs/recaster/MainActivity.kt').read_text()
+        smoke = (tools.ROOT / 'scripts/release/upgrade_smoke.py').read_text()
+        self.assertIn('else "Open spell study"', source)
+        self.assertIn("click_text('Open spell study', scroll=True)", smoke)
+
     def test_smoke_targets_playback_switch_by_its_label(self):
         tree = ET.fromstring(
             '<hierarchy><node>'
