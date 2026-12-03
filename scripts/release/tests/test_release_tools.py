@@ -151,6 +151,12 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertLess(signer_restore, gradle_setup)
         self.assertLess(signer_restore, android_setup)
 
+    def test_release_smoke_uses_the_same_rootable_api30_image(self):
+        workflow = (tools.ROOT / '.github/workflows/release.yml').read_text()
+        smoke = (tools.ROOT / 'scripts/release/upgrade_smoke.py').read_text()
+        self.assertIn('system-images;android-30;google_apis;x86_64', workflow)
+        self.assertIn('system-images/android-30/google_apis/x86_64', smoke)
+
     def test_release_uses_private_code_five_fixture_for_same_signer_upgrade(self):
         workflow = (tools.ROOT / '.github/workflows/release.yml').read_text()
         future_build = workflow.index('Build private same-signer future-update fixture')
