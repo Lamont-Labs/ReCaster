@@ -69,7 +69,7 @@ jobs:
           cache-disabled: true
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;34.0.0 build-tools;35.0.0 emulator system-images;android-30;default;x86_64'
+          packages: 'platform-tools platforms;android-35 build-tools;34.0.0 build-tools;35.0.0 emulator system-images;android-30;google_apis;x86_64'
       - name: Verify release security checks
         run: python3 -m unittest discover -s scripts/release/tests -v
       - name: Regression, lint and permanent release assembly

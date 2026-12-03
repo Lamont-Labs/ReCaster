@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install v0.2.2 fresh, then verify a later same-signer update preserves app data."""
+"""Install the current release fresh, then verify a same-signer update preserves app data."""
 import argparse
 import json
 import os
@@ -57,7 +57,7 @@ def smoke(apk, update_apk, output, evidence):
     update_checked, _, _ = inspect_apk(update_apk, update_version)
     sdk = Path(os.environ.get('ANDROID_HOME') or os.environ['ANDROID_SDK_ROOT'])
     emulator = sdk / 'emulator/emulator'
-    image = Path(os.environ.get('RECASTER_SYSTEM_IMAGE', str(sdk / 'system-images/android-30/default/x86_64')))
+    image = Path(os.environ.get('RECASTER_SYSTEM_IMAGE', str(sdk / 'system-images/android-30/google_apis/x86_64')))
     require(emulator.is_file() and (image / 'system.img').is_file(), 'Android emulator or API 30 image is unavailable')
     evidence = Path(evidence)
     evidence.mkdir(parents=True, exist_ok=True)
@@ -96,8 +96,10 @@ def smoke(apk, update_apk, output, evidence):
                                    capture_output=True, timeout=timeout)
         if save:
             (evidence / save).write_bytes(completed.stdout)
-        if not tolerate:
-            require(completed.returncode == 0, f'Emulator command failed: {args[0]}')
+        if not tolerate and completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout).decode(errors='replace').strip()
+            suffix = f': {detail[-400:]}' if detail else ''
+            require(False, f'Emulator command failed: {args[0]}{suffix}')
         return completed.stdout
 
     def shell(*args, **kwargs):
@@ -170,9 +172,9 @@ def smoke(apk, update_apk, output, evidence):
             require(b'Success' in command(['uninstall', APPLICATION_ID], save='previous-identity-uninstall.txt', timeout=120),
                     'The prior signing identity could not be removed from the clean test emulator')
         require(b'Success' in command(['install', '--no-streaming', str(apk)], save='release-fresh-install.txt', timeout=240),
-                'The v0.2.2 APK did not install fresh after the signing-identity reset')
+                'The release APK did not install fresh after the signing-identity reset')
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='release-launch.txt', timeout=240),
-                'The fresh v0.2.2 APK did not launch')
+                'The fresh release APK did not launch')
         tree, _ = ui()
         labels = {node.attrib.get('text', '').strip() for node in tree.iter('node')}
         complete_first_run_if_present(labels, click_text)
