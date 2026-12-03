@@ -848,7 +848,8 @@ class MainActivity : ComponentActivity() {
         }
        }
       }
-      if(page=="Home") {
+       var selectedSpell by rememberSaveable{mutableStateOf("")}
+       if(page=="Home") {
        var showMoreHome by rememberSaveable{mutableStateOf(false)}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
@@ -1397,7 +1398,6 @@ class MainActivity : ComponentActivity() {
        }
       } else if(page=="Spells") {
        var spellSearch by rememberSaveable{mutableStateOf("")}
-       var selectedSpell by rememberSaveable{mutableStateOf("")}
         var estimatedPath by rememberSaveable{mutableStateOf(false)}
         val progression=remember(progressRevision){WizardProgression.from(SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)})}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
