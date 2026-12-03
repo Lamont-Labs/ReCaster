@@ -29,6 +29,16 @@ class ReleasePolicyTests(unittest.TestCase):
             ('Enter', True), ('Continue', True), ('Explore without a wand', True)
         ])
 
+    def test_clean_install_smoke_completes_current_welcome_onboarding(self):
+        clicks = []
+        completed = smoke_tools.complete_first_run_if_present(
+            {'WELCOME • STEP 1 OF 3', 'Enter'},
+            lambda control, scroll=False: clicks.append((control, scroll)))
+        self.assertTrue(completed)
+        self.assertEqual(clicks, [
+            ('Enter', True), ('Continue', True), ('Explore without a wand', True)
+        ])
+
     def test_smoke_skips_onboarding_for_an_already_completed_install(self):
         clicks = []
         completed = smoke_tools.complete_first_run_if_present(
@@ -36,6 +46,12 @@ class ReleasePolicyTests(unittest.TestCase):
             lambda control, scroll=False: clicks.append((control, scroll)))
         self.assertFalse(completed)
         self.assertEqual(clicks, [])
+
+    def test_smoke_opens_more_tools_before_settings(self):
+        clicks = []
+        smoke_tools.open_settings_from_home(
+            lambda control, scroll=False: clicks.append((control, scroll)))
+        self.assertEqual(clicks, [('More tools', True), ('Settings', True)])
 
     def test_smoke_targets_playback_switch_by_its_label(self):
         tree = ET.fromstring(

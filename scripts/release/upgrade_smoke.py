@@ -19,11 +19,17 @@ def preferences(data):
 
 
 def complete_first_run_if_present(labels, click_text):
-    if 'CHAPTER 1 OF 3' not in labels or 'Enter' not in labels:
+    first_run_markers = {'CHAPTER 1 OF 3', 'WELCOME • STEP 1 OF 3'}
+    if not first_run_markers.intersection(labels) or 'Enter' not in labels:
         return False
     for control in ('Enter', 'Continue', 'Explore without a wand'):
         click_text(control, scroll=True)
     return True
+
+
+def open_settings_from_home(click_text):
+    click_text('More tools', scroll=True)
+    click_text('Settings', scroll=True)
 
 
 def checkable_for_label(tree, label):
@@ -180,7 +186,7 @@ def smoke(apk, update_apk, output, evidence):
         complete_first_run_if_present(labels, click_text)
         click_text('Spells')
         click_text('Home')
-        click_text('Settings', scroll=True)
+        open_settings_from_home(click_text)
         click_text('Automatic payoff videos', scroll=True)
         tree, _ = ui()
         playback_switch = checkable_for_label(tree, 'Automatic payoff videos')
