@@ -210,6 +210,14 @@ class ReleasePolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(tools.ReleaseError, 'do not share the pinned certificate'):
             tools.verify_upgrade_evidence(evidence, metadata, version)
 
+    def test_release_notes_name_the_current_tested_version(self):
+        notes = tools.release_notes(
+            self.version(5, '0.2.3'),
+            {'source_commit': 'source-sha', 'apk_sha256': 'apk-sha'},
+        )
+        self.assertIn('The v0.2.3 APK was installed fresh', notes)
+        self.assertNotIn('The v0.2.2 APK was installed fresh', notes)
+
     def test_missing_signer_fails_without_creating_a_key(self):
         env = {'GITHUB_REPOSITORY': tools.REPOSITORY, 'GITHUB_REF': 'refs/heads/main', 'GITHUB_EVENT_NAME': 'push'}
         with tempfile.TemporaryDirectory() as directory, mock.patch.dict(os.environ, {**env, 'RUNNER_TEMP': directory}, clear=True):

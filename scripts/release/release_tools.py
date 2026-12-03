@@ -355,6 +355,15 @@ def gh(args, *, input_text=None, check=True):
     return completed
 
 
+def release_notes(version, metadata):
+    return (f"ReCaster {version['version_name']} (versionCode {version['version_code']}), signed with the owner's new permanent key.\n\n"
+            f"Application ID: `{APPLICATION_ID}`\n\nSource: `{metadata['source_commit']}`\n\n"
+            f"APK SHA-256: `{metadata['apk_sha256']}`\n\nCertificate SHA-256: `{CERTIFICATE_SHA256}`\n\n"
+            f"Debug and release regression and lint passed. The v{version['version_name']} APK was installed fresh, then a separate test-only build with the same signer updated it in place; practice data and preferences were preserved.\n\n"
+            "**One-time signing reset:** installations signed with the previous key, including v0.2.1, must be uninstalled before installing this APK. Uninstalling removes local app data; back up anything needed first. Future releases signed with this new key can update in place.\n\n"
+            "This public release is for the owner's personal use. Physical wand and presentation-box compatibility remains untested. Signing keys and passwords are excluded.\n")
+
+
 def publish(directory):
     trusted_main()
     directory = Path(directory).resolve()
@@ -374,12 +383,7 @@ def publish(directory):
     if not published:
         require(release_plan(version, inventory)['release_required'], 'Release versionCode must increase')
     existing = next((item for item in inventory if item.get('tag_name') == version['tag']), None)
-    notes = (f"ReCaster {version['version_name']} (versionCode {version['version_code']}), signed with the owner's new permanent key.\n\n"
-             f"Application ID: `{APPLICATION_ID}`\n\nSource: `{metadata['source_commit']}`\n\n"
-             f"APK SHA-256: `{metadata['apk_sha256']}`\n\nCertificate SHA-256: `{CERTIFICATE_SHA256}`\n\n"
-              "Debug and release regression and lint passed. The v0.2.2 APK was installed fresh, then a separate test-only build with the same signer updated it in place; practice data and preferences were preserved.\n\n"
-              "**One-time signing reset:** installations signed with the previous key, including v0.2.1, must be uninstalled before installing this APK. Uninstalling removes local app data; back up anything needed first. Future releases signed with this new key can update in place.\n\n"
-              "This public release is for the owner's personal use. Physical wand and presentation-box compatibility remains untested. Signing keys and passwords are excluded.\n")
+    notes = release_notes(version, metadata)
     if not existing:
         body = dict(tag_name=version['tag'], target_commitish=metadata['source_commit'],
                     name=f"ReCaster {version['version_name']} — permanent release (v{version['version_code']})",
