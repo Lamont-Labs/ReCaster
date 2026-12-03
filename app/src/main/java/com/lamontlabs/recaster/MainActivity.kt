@@ -10,9 +10,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,319 +68,6 @@ private fun ArcaneBackdrop(){
   }
  }
 }
-
-
-// Original ReCaster vector emblems: illustrative artwork, not casting gestures.
-private val SpellArtwork=mapOf(
- "Aberto" to "M30 80 V20 H70 V80 M30 20 L58 30 V70 L30 80 M49 49 H53",
- "Accio" to "M15 25 L45 50 L15 75 M35 25 L65 50 L35 75 M76 40 L86 50 L76 60",
- "Aguamenti" to "M50 12 Q18 53 28 70 Q50 94 72 70 Q82 53 50 12 M36 62 Q40 74 50 75",
- "Alohomora" to "M28 48 V32 Q28 12 50 12 Q72 12 72 32 M22 48 H78 V83 H22 Z M50 59 V72",
- "Appare Vestigium" to "M20 70 Q10 54 28 44 Q46 48 39 65 Z M55 39 Q45 23 63 13 Q81 17 74 34 Z M22 80 H36 M57 49 H71",
- "Arania Exumai" to "M50 30 Q30 30 30 52 Q30 75 50 75 Q70 75 70 52 Q70 30 50 30 M35 38 L15 20 M30 48 L10 43 M30 58 L10 65 M35 68 L15 85 M65 38 L85 20 M70 48 L90 43 M70 58 L90 65 M65 68 L85 85 M15 90 L85 10",
- "Ascendio" to "M25 55 L50 20 L75 55 M35 72 L50 50 L65 72 M50 50 V90",
- "Bombarda" to "M50 12 L58 37 L84 20 L69 45 L92 50 L69 59 L84 82 L58 68 L50 92 L42 68 L16 82 L31 59 L8 50 L31 45 L16 20 L42 37 Z",
- "Brachiabindo" to "M20 20 L36 42 L64 58 L80 80 M80 20 L64 42 L36 58 L20 80 M28 35 L72 65 M28 65 L72 35",
- "Cantis" to "M30 72 V25 L75 15 V62 M30 72 Q10 60 18 80 Q30 90 30 72 M75 62 Q55 50 63 70 Q75 80 75 62",
- "Colloportus" to "M20 15 H80 V85 H20 Z M35 25 V75 M65 25 V75 M28 50 H72 M45 43 L55 57 M55 43 L45 57",
- "Colloshoo" to "M20 22 V55 L40 67 V80 H10 V65 L20 55 M65 22 V55 L85 67 V80 H55 V65 L65 55 M8 90 H92",
- "Colovaria" to "M50 12 L82 38 L70 80 H30 L18 38 Z M50 12 V50 L18 38 M50 50 L82 38 M50 50 L70 80 M50 50 L30 80",
- "Confringo" to "M15 75 L42 48 L32 35 L60 12 L52 40 L78 35 L58 57 L85 80 M40 65 L30 88",
- "Confundo" to "M50 50 Q20 15 15 50 Q15 85 50 75 Q85 65 75 35 Q65 10 40 25 Q20 40 50 60 Q65 65 65 45",
- "Depulso" to "M20 50 H80 M58 28 L80 50 L58 72 M18 25 L35 50 L18 75",
- "Descendo" to "M25 45 L50 80 L75 45 M35 28 L50 50 L65 28 M50 10 V50",
- "Evanesco" to "M20 25 H65 V70 H20 Z M72 25 H80 M85 40 H92 M72 55 H80 M82 72 H90 M50 15 V8",
- "Everte Statum" to "M25 20 L50 35 L40 55 L70 75 M40 55 L15 65 M50 35 L75 25 M70 75 L90 70 M70 75 L65 90",
- "Expecto Patronum" to "M25 82 Q20 55 45 42 L40 25 L25 10 M40 25 L55 10 M45 42 L60 35 L75 45 L65 55 L50 55 Q70 70 75 85 M25 82 H75",
- "Expelliarmus" to "M15 80 L72 23 M65 15 L80 30 M20 72 L30 82 M45 20 L35 10 M82 50 L94 55 M50 85 L55 95",
- "Expulso" to "M50 50 L15 15 M50 50 L85 15 M50 50 L15 85 M50 50 L85 85 M15 35 V15 H35 M65 15 H85 V35 M15 65 V85 H35 M65 85 H85 V65",
- "Finestra" to "M15 15 H85 V85 H15 Z M50 15 V85 M15 50 H85 M50 50 L70 25 M50 50 L30 75",
- "Finite" to "M20 20 L80 80 M80 20 L20 80 M50 12 V20 M50 80 V88 M12 50 H20 M80 50 H88",
- "Flagrate" to "M15 80 Q35 10 50 40 Q65 65 85 15 M30 70 L65 70 M40 82 H75",
- "Flipendo" to "M20 65 Q10 20 50 20 Q90 20 80 65 M65 50 L80 65 L95 50 M20 80 H60",
- "Fulgari" to "M50 10 L28 52 H48 L40 90 L78 42 H55 Z",
- "Glacius" to "M50 10 V90 M15 30 L85 70 M15 70 L85 30 M38 18 L50 30 L62 18 M38 82 L50 70 L62 82 M15 45 L32 40 L28 23 M72 77 L68 60 L85 55",
- "Herbivicus" to "M50 88 V35 M50 55 Q12 55 15 20 Q50 20 50 55 M50 70 Q88 70 85 35 Q50 35 50 70",
- "Immobulus" to "M25 20 H40 V80 H25 Z M60 20 H75 V80 H60 Z",
- "Impedimenta" to "M15 20 H85 M15 40 H85 M15 60 H85 M15 80 H85 M30 20 V80 M70 20 V80",
- "Incarcerous" to "M20 20 H80 V80 H20 Z M35 20 V80 M50 20 V80 M65 20 V80 M20 35 H80 M20 65 H80",
- "Incendio" to "M50 10 Q85 45 75 72 Q50 98 25 72 Q12 50 42 25 Q38 55 55 50 Q65 35 50 10 Z M50 60 Q30 80 50 85 Q70 80 50 60",
- "Langlock" to "M15 45 Q50 15 85 45 Q50 85 15 45 M25 45 H75 M40 35 V60 M60 35 V60",
- "Locomotor" to "M20 45 H70 V75 H20 Z M25 85 H35 M55 85 H65 M70 25 H90 M80 15 L90 25 L80 35",
- "Lumos" to "M50 10 V25 M50 75 V90 M10 50 H25 M75 50 H90 M22 22 L33 33 M67 67 L78 78 M22 78 L33 67 M67 33 L78 22 M50 30 Q70 30 70 50 Q70 70 50 70 Q30 70 30 50 Q30 30 50 30 Z",
- "Lumos Maxima" to "M50 5 L60 35 L90 20 L72 45 L98 50 L72 60 L90 85 L60 70 L50 98 L40 70 L10 85 L28 60 L2 50 L28 45 L10 20 L40 35 Z M50 40 L60 50 L50 60 L40 50 Z",
- "Meteolojinx" to "M15 45 Q10 25 35 25 Q50 5 65 25 Q90 25 85 45 Z M35 55 L25 70 M55 55 L45 70 M75 55 L65 70 M50 72 L42 90",
- "Nox" to "M65 12 Q15 20 20 60 Q35 95 80 75 Q45 70 45 40 Q45 25 65 12 Z M75 20 L85 30 M85 20 L75 30",
- "Orchideous" to "M50 55 V90 M50 55 Q10 55 20 30 Q35 20 50 40 Q35 5 55 10 Q75 15 60 40 Q90 20 90 45 Q90 65 50 55 Z M50 75 L25 65 M50 80 L75 70",
- "Pestis Incendium" to "M15 80 Q10 50 35 45 Q20 25 45 10 Q40 45 60 40 Q85 20 85 55 Q95 80 65 90 M35 80 L45 65 L55 80 L65 65",
- "Petrificus Totalus" to "M40 12 H60 V30 H40 Z M25 35 H75 V65 H60 V90 H40 V65 H25 Z M50 35 V90",
- "Piertotum Locomotor" to "M35 10 H65 V30 H35 Z M25 35 H75 V65 H60 L75 90 M40 65 L25 90 M25 35 L10 60 M75 35 L90 15",
- "Protego" to "M50 10 L82 25 V50 Q80 75 50 90 Q20 75 18 50 V25 Z M50 25 L65 35 V50 Q65 65 50 75 Q35 65 35 50 V35 Z",
- "Quietus" to "M15 40 H30 L50 20 V80 L30 60 H15 Z M65 40 Q75 50 65 60 M80 45 L90 55",
- "Reducto" to "M20 20 H80 V80 H20 Z M50 20 L42 42 L62 55 L50 80 M20 50 L42 42 M62 55 L80 40",
- "Reparo" to "M20 20 H80 V80 H20 Z M50 20 L42 42 L62 55 L50 80 M35 32 L55 38 M48 52 L66 45 M45 70 L65 68",
- "Rictusempra" to "M15 50 Q50 95 85 50 M20 35 Q30 20 40 35 M60 35 Q70 20 80 35 M35 65 H65",
- "Riddikulus" to "M20 70 L50 15 L80 70 Z M10 75 H90 M40 40 L60 55 M60 40 L40 55 M50 15 V5",
- "Salvio Hexia" to "M50 10 L90 30 L80 75 L50 90 L20 75 L10 30 Z M25 50 L42 67 L75 32",
- "Scourgify" to "M25 80 L65 25 M55 15 L80 35 M20 65 L40 80 L25 95 L5 80 Z M15 25 H35 M25 15 V35 M75 65 H95 M85 55 V75",
- "Silencio" to "M15 40 H30 L50 20 V80 L30 60 H15 Z M65 35 L90 65 M90 35 L65 65",
- "Sonorus" to "M10 40 H25 L45 20 V80 L25 60 H10 Z M55 35 Q75 50 55 65 M65 20 Q95 50 65 80",
- "Stupefy" to "M10 50 L40 35 L35 15 L60 40 L90 25 L75 50 L90 75 L60 60 L35 85 L40 65 Z",
- "The Cheering Charm" to "M50 15 Q85 15 85 50 Q85 85 50 85 Q15 85 15 50 Q15 15 50 15 Z M30 55 Q50 80 70 55 M30 35 H38 M62 35 H70",
- "The Force Spell" to "M15 20 Q55 20 55 50 Q55 80 15 80 M35 20 Q75 20 75 50 Q75 80 35 80 M55 20 Q95 20 95 50 Q95 80 55 80",
- "The Pepper-Breath Hex" to "M15 35 Q30 20 45 35 L60 50 L45 65 Q30 80 15 65 M60 40 L80 25 M65 50 H95 M60 60 L80 75",
- "The Sleeping Charm" to "M60 12 Q15 20 20 60 Q35 95 80 75 Q45 70 45 40 Q45 25 60 12 Z M65 15 H90 L65 40 H90",
- "Ventus" to "M10 35 H70 Q95 35 85 15 Q75 5 65 20 M10 50 H85 M10 65 H60 Q85 65 75 85 Q65 95 55 80",
- "Verdimillious" to "M50 10 L58 40 L90 50 L58 60 L50 90 L42 60 L10 50 L42 40 Z M15 15 L30 30 M70 70 L85 85",
- "Wingardium Leviosa" to "M20 80 Q35 25 80 10 Q85 55 45 65 L20 80 M35 65 L70 25 M15 90 H85"
-)
-@Composable
-private fun SpellEmblem(name:String,category:String,modifier:Modifier=Modifier){
- val path=remember(name){androidx.compose.ui.graphics.vector.PathParser().parsePathString(SpellArtwork.getValue(name)).toPath()}
- val tint=when(category){"Curse"->Color(0xFFFF816D);"Jinx"->Color(0xFFBDA0FF);"Hex"->Color(0xFFF0A4C8);"Spell"->Color(0xFF83D8FF);else->ArcaneGold}
- Canvas(modifier){
-  val r=size.minDimension/2f
-  drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=0.23f),Color(0xFF100D19)),radius=r),radius=r)
-  drawCircle(tint.copy(alpha=0.55f),radius=r*0.94f,style=Stroke(1.dp.toPx()))
-  drawCircle(tint.copy(alpha=0.18f),radius=r*0.82f,style=Stroke(1.dp.toPx()))
-  val scale=size.minDimension*0.70f/100f
-  withTransform({translate(center.x-50f*scale,center.y-50f*scale);scale(scale,scale,pivot=Offset.Zero)}){
-   drawPath(path,tint.copy(alpha=0.18f),style=Stroke(width=8f,cap=StrokeCap.Round,join=StrokeJoin.Round))
-   drawPath(path,tint,style=Stroke(width=2.8f,cap=StrokeCap.Round,join=StrokeJoin.Round))
-  }
- }
-}
-
-
-private data class CastVisual(val spell:String?,val mastered:Boolean=false,val revision:Long=0)
-@Composable
-private fun CastOutcome(visual:CastVisual){
- val progress=remember(visual.revision){androidx.compose.animation.core.Animatable(0f)}
- LaunchedEffect(visual.revision){progress.animateTo(1f,androidx.compose.animation.core.tween(1600,easing=androidx.compose.animation.core.LinearEasing))}
- val entry=visual.spell?.let{SpellCatalog.find(it)}
- val tint=when(entry?.name){
-  "Incendio","Confringo","Pestis Incendium"->Color(0xFFFF8B46)
-  "Glacius","Aguamenti"->Color(0xFF83D8FF)
-  "Herbivicus","Verdimillious"->Color(0xFF91D9A2)
-  "Expecto Patronum","Protego"->Color(0xFFB9DFFF)
-  "Nox"->Color(0xFFBDA0FF)
-  null->Color(0xFFD96577)
-  else->ArcaneGold
- }
- Box(Modifier.fillMaxWidth().height(172.dp).background(Color(0xFF100D19),RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){
-  Canvas(Modifier.fillMaxSize()){
-   val p=progress.value
-   val r=size.minDimension*0.43f
-   val fade=(1f-p).coerceIn(0f,1f)
-   drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=0.18f+fade*0.24f),Color.Transparent),radius=r),radius=r)
-   for(i in 0 until 3){
-    val phase=(p+i*0.22f).coerceIn(0f,1f)
-    drawCircle(tint.copy(alpha=(1f-phase)*0.45f),radius=r*(0.2f+phase*0.8f),style=Stroke(2.dp.toPx()))
-   }
-   for(i in 0 until 36){
-    val angle=i*2.39996323
-    val distance=r*(0.15f+p*0.85f)*(0.45f+(i%7)*0.08f)
-    val pt=center+Offset((kotlin.math.cos(angle)*distance).toFloat(),(kotlin.math.sin(angle)*distance).toFloat())
-    drawCircle(tint.copy(alpha=fade*(0.4f+i%4*0.15f)),radius=(1f+i%3).dp.toPx(),center=pt)
-   }
-  }
-  Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-   if(entry!=null)SpellEmblem(entry.name,entry.category,Modifier.size(88.dp))
-   else Text("×",color=tint,fontSize=48.sp)
-   Text(if(visual.mastered)"SPELL MASTERED" else if(entry!=null)"SPELL RECOGNIZED" else "NO MATCH",color=tint,style=MaterialTheme.typography.labelMedium,letterSpacing=1.sp)
-   Text(entry?.name?:"Try the movement again",color=MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleMedium)
-  }
- }
-}
-
-
-private val ArcaneNavigationPaths=mapOf(
- "Home" to "M12 45 L50 12 L88 45 M22 39 V86 H78 V39 M40 86 V60 H60 V86 M50 22 V38",
- "Devices" to "M18 83 L75 26 M13 78 L23 88 M69 20 L81 32 M77 8 V18 M87 18 H97 M87 8 L94 1 M45 18 L50 28 L60 33 L50 38 L45 48 L40 38 L30 33 L40 28 Z",
- "Spells" to "M50 25 Q32 12 10 20 V78 Q32 70 50 84 Q68 70 90 78 V20 Q68 12 50 25 Z M50 25 V84 M20 34 Q33 30 41 38 M20 48 Q33 44 41 52 M60 38 Q70 30 80 34 M60 52 Q70 44 80 48",
- "Duel" to "M17 13 L78 74 M83 13 L22 74 M12 8 L17 25 L29 13 Z M88 8 L83 25 L71 13 Z M65 76 L80 61 M20 61 L35 76 M78 74 L88 84 M22 74 L12 84"
-)
-@Composable
-private fun ArcaneNavIcon(destination:String,selected:Boolean){
- val path=remember(destination){androidx.compose.ui.graphics.vector.PathParser().parsePathString(ArcaneNavigationPaths.getValue(destination)).toPath()}
- val tint=if(selected)ArcaneGold else Color(0xFFB4A6C5)
- Canvas(Modifier.size(32.dp)){
-  val scale=size.minDimension/100f
-  if(selected)drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=0.22f),Color.Transparent),radius=size.minDimension/2),radius=size.minDimension/2)
-  withTransform({scale(scale,scale,pivot=Offset.Zero)}){
-   if(selected)drawPath(path,tint.copy(alpha=0.2f),style=Stroke(9f,cap=StrokeCap.Round,join=StrokeJoin.Round))
-   drawPath(path,tint,style=Stroke(4f,cap=StrokeCap.Round,join=StrokeJoin.Round))
-  }
- }
-}
-
-
-private val HouseEmblems=mapOf(
- WizardHouse.NONE to "M50 8 L60 38 L92 50 L60 62 L50 92 L40 62 L8 50 L40 38 Z",
- WizardHouse.GRYFFINDOR to "M22 82 L28 55 L18 38 L32 18 L48 25 L62 12 L82 30 L78 49 L64 56 L70 80 L50 72 L35 90 Z M38 40 L45 43 M62 40 L55 43 M43 58 L50 64 L57 58",
- WizardHouse.HUFFLEPUFF to "M15 50 Q15 22 50 18 Q85 22 85 50 L74 77 L50 90 L26 77 Z M32 25 L42 65 L50 78 L58 65 L68 25 M28 48 L38 52 M62 52 L72 48",
- WizardHouse.RAVENCLAW to "M50 78 L12 28 L37 39 L50 15 L63 39 L88 28 L50 78 Z M50 78 L50 92 M24 44 L42 54 M76 44 L58 54 M50 15 L58 22 L50 30",
- WizardHouse.SLYTHERIN to "M72 18 Q28 5 25 35 Q25 55 60 48 Q85 45 78 67 Q70 92 32 82 L20 72 M72 18 L88 23 L76 30 Z M78 22 L80 22"
-)
-@Composable
-private fun HouseInsignia(house:WizardHouse,modifier:Modifier=Modifier){
- val emblem=remember(house){androidx.compose.ui.graphics.vector.PathParser().parsePathString(HouseEmblems.getValue(house)).toPath()}
- val tint=Color(android.graphics.Color.parseColor("#"+house.color))
- Canvas(modifier){
-  val r=size.minDimension*0.48f
-  drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=0.65f),ArcaneInk),radius=r),radius=r)
-  drawCircle(ArcaneGold.copy(alpha=0.75f),radius=r,style=Stroke(1.dp.toPx()))
-  drawCircle(ArcaneGold.copy(alpha=0.3f),radius=r*0.87f,style=Stroke(1.dp.toPx()))
-  val factor=size.minDimension*0.65f/100f
-  withTransform({translate(center.x-50f*factor,center.y-50f*factor);scale(factor,factor,pivot=Offset.Zero)}){
-   drawPath(emblem,ArcaneGold.copy(alpha=0.18f),style=Stroke(9f,cap=StrokeCap.Round,join=StrokeJoin.Round))
-   drawPath(emblem,ArcaneGold,style=Stroke(3f,cap=StrokeCap.Round,join=StrokeJoin.Round))
-  }
- }
-}
-
-
-@Composable
-private fun DuelArena(state:DuelState,spell:String?){
- val pulse=remember(state){androidx.compose.animation.core.Animatable(0f)}
- LaunchedEffect(state){if(state.turn>0)pulse.animateTo(1f,androidx.compose.animation.core.tween(1000))}
- val tint=when{state.outcome==DuelOutcome.VICTORY->ArcaneGold;state.outcome==DuelOutcome.DEFEAT->Color(0xFFD96577);spell=="Incendio"->Color(0xFFFF8B46);spell=="Protego"->Color(0xFF83D8FF);spell=="Wingardium Leviosa"->Color(0xFFBDA0FF);else->Color(0xFFD96577)}
- Box(Modifier.fillMaxWidth().height(210.dp).background(Color(0xFF100D19),RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){
-  Canvas(Modifier.fillMaxSize()){
-   val w=size.width;val h=size.height
-   drawRect(Brush.verticalGradient(listOf(Color(0xFF30223F),Color(0xFF100D19),Color(0xFF20172B))))
-   for(i in 0..4){
-    val x=w*(i+0.5f)/5
-    val arch=androidx.compose.ui.graphics.Path().apply{moveTo(x-w*0.085f,h*0.68f);lineTo(x-w*0.085f,h*0.30f);quadraticBezierTo(x-w*0.085f,h*0.16f,x,h*0.08f);quadraticBezierTo(x+w*0.085f,h*0.16f,x+w*0.085f,h*0.30f);lineTo(x+w*0.085f,h*0.68f)}
-    drawPath(arch,Color(0xFF594263),style=Stroke(2.dp.toPx()))
-    drawLine(Color(0xFF49344F),Offset(x,h*0.12f),Offset(x,h*0.68f),strokeWidth=1.dp.toPx())
-   }
-   for(i in 0..6)drawLine(Color(0xFF594263).copy(alpha=0.45f),Offset(w*0.5f,h*0.66f),Offset(w*i/6f,h),strokeWidth=1.dp.toPx())
-   for(i in 1..4)drawLine(Color(0xFF594263).copy(alpha=0.45f),Offset(0f,h*(0.66f+i*0.08f)),Offset(w,h*(0.66f+i*0.08f)),strokeWidth=1.dp.toPx())
-   val p=pulse.value
-   if(state.turn>0){
-    val origin=Offset(w*0.24f,h*0.58f)
-    val target=Offset(w*0.76f,h*0.58f)
-    val tip=if(spell=="Protego")origin else if(spell==null)target+(origin-target)*p else origin+(target-origin)*p
-    val radius=h*(0.10f+p*0.16f)
-    drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=(1f-p)*0.7f),Color.Transparent),center=tip,radius=radius),radius=radius,center=tip)
-    if(spell=="Protego")drawCircle(tint.copy(alpha=(1f-p)*0.8f),radius=radius,center=origin,style=Stroke(3.dp.toPx()))
-    else drawLine(tint.copy(alpha=(1f-p)*0.8f),if(spell==null)target else origin,tip,strokeWidth=4.dp.toPx(),cap=StrokeCap.Round)
-    for(i in 0 until 24){
-     val angle=i*2.39996323
-     val distance=radius*(0.35f+(i%5)*0.14f)
-     drawCircle(tint.copy(alpha=(1f-p)*0.8f),radius=2.dp.toPx(),center=tip+Offset((kotlin.math.cos(angle)*distance).toFloat(),(kotlin.math.sin(angle)*distance).toFloat()))
-    }
-   }
-  }
-  Column(horizontalAlignment=Alignment.CenterHorizontally){
-   ArcaneSigil(Modifier.size(104.dp))
-   Text(when(state.outcome){DuelOutcome.ACTIVE->if(state.turn==0)"VS" else spell?:"Missed cast";DuelOutcome.VICTORY->"VICTORY";DuelOutcome.DEFEAT->"DEFEAT"},color=tint,style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
-  }
- }
-}
-
-
-@Composable
-private fun DevicePortrait(box:Boolean,ready:Boolean,connecting:Boolean){
- val tint=if(ready)Color(0xFF9DD8BE) else ArcaneGold
- val aura by animateFloatAsState(if(ready)1f else if(connecting)0.65f else 0.2f,label="device illumination")
- Canvas(Modifier.size(88.dp)){
-  val r=size.minDimension*0.46f
-  drawCircle(Brush.radialGradient(listOf(tint.copy(alpha=aura*0.22f),Color.Transparent),radius=r),radius=r)
-  drawCircle(tint.copy(alpha=aura*0.5f),radius=r,style=Stroke(1.dp.toPx()))
-  val path=androidx.compose.ui.graphics.vector.PathParser().parsePathString(if(box)"M12 38 L50 20 L88 38 V72 L50 90 L12 72 Z M12 38 L50 56 L88 38 M50 56 V90 M40 51 L40 63 L60 54 V42" else "M16 84 L23 89 L82 18 L85 9 L76 14 Z M24 74 L31 80 M30 66 L37 72 M36 59 L43 65").toPath()
-  val factor=size.minDimension*0.76f/100f
-  withTransform({translate(center.x-50f*factor,center.y-50f*factor);scale(factor,factor,pivot=Offset.Zero)}){
-   drawPath(path,tint.copy(alpha=aura*0.25f),style=Stroke(8f,cap=StrokeCap.Round,join=StrokeJoin.Round))
-   drawPath(path,tint,style=Stroke(2.8f,cap=StrokeCap.Round,join=StrokeJoin.Round))
-  }
- }
-}
-@Composable
-private fun DeviceConnectionCard(title:String,detail:String,ready:Boolean,battery:Int?,box:Boolean=false){
- val connecting=!ready&&(detail.startsWith("Connecting")||detail.startsWith("Connected;")||detail.startsWith("Discovered "))
- val tint=if(ready)Color(0xFF9DD8BE) else if(connecting)ArcaneGold else MaterialTheme.colorScheme.onSurfaceVariant
- OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF191422)),border=androidx.compose.foundation.BorderStroke(1.dp,tint.copy(alpha=0.35f))){
-  Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-   DevicePortrait(box,ready,connecting)
-   Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
-    Text(title,style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
-    Text(if(ready)"CONNECTED" else if(connecting)"CONNECTING" else "NOT READY",style=MaterialTheme.typography.labelSmall,color=tint)
-    Text(detail,style=MaterialTheme.typography.bodySmall)
-    if(connecting)LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=tint)
-    if(battery!=null&&battery in 0..100){
-     Text("Battery • $battery%",style=MaterialTheme.typography.labelSmall)
-     LinearProgressIndicator(progress={battery/100f},modifier=Modifier.fillMaxWidth(),color=if(battery<=15)Color(0xFFD96577) else tint)
-    }else Text("Battery unavailable",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-   }
-  }
- }
-}
-
-private val SpellLore=mapOf(
- "Aberto" to "Opens closed objects.",
- "Accio" to "Summons an object toward the caster.",
- "Aguamenti" to "Conjures water.",
- "Alohomora" to "Unlocks doors and locks.",
- "Appare Vestigium" to "Reveals traces of magical activity.",
- "Arania Exumai" to "Repels spiders.",
- "Ascendio" to "Propels the caster upward.",
- "Bombarda" to "Creates a blasting effect.",
- "Brachiabindo" to "Binds the target's arms.",
- "Cantis" to "Compels singing.",
- "Colloportus" to "Seals a door.",
- "Colloshoo" to "Sticks shoes to the floor.",
- "Colovaria" to "Changes an object's color.",
- "Confringo" to "Produces an explosive effect.",
- "Confundo" to "Confuses a target.",
- "Depulso" to "Pushes objects away.",
- "Descendo" to "Moves objects downward.",
- "Evanesco" to "Makes an object vanish.",
- "Everte Statum" to "Throws a target backward.",
- "Expecto Patronum" to "Conjures a protective guardian.",
- "Expelliarmus" to "Disarms an opponent.",
- "Expulso" to "Creates an explosive force.",
- "Finestra" to "Breaks glass.",
- "Finite" to "Ends an active spell.",
- "Flagrate" to "Draws fiery markings.",
- "Flipendo" to "Knocks a target backward.",
- "Fulgari" to "Conjures magical restraints.",
- "Glacius" to "Freezes a target.",
- "Herbivicus" to "Encourages plant growth.",
- "Immobulus" to "Immobilizes a target.",
- "Impedimenta" to "Slows or obstructs movement.",
- "Incarcerous" to "Conjures ropes.",
- "Incendio" to "Conjures fire.",
- "Langlock" to "Sticks the tongue to the roof of the mouth.",
- "Locomotor" to "Moves an object under magical control.",
- "Lumos" to "Creates light.",
- "Lumos Maxima" to "Produces a stronger light.",
- "Meteolojinx" to "Associated with magical weather effects.",
- "Nox" to "Extinguishes wand light.",
- "Orchideous" to "Conjures flowers.",
- "Pestis Incendium" to "Associated with a fiery curse.",
- "Petrificus Totalus" to "Temporarily binds the entire body.",
- "Piertotum Locomotor" to "Animates statues and other objects.",
- "Protego" to "Creates a protective shield.",
- "Quietus" to "Reduces magically amplified sound.",
- "Reducto" to "Breaks solid objects apart.",
- "Reparo" to "Repairs damaged objects.",
- "Rictusempra" to "Produces a tickling effect.",
- "Riddikulus" to "Transforms a frightening boggart into something amusing.",
- "Salvio Hexia" to "Provides protection against hexes.",
- "Scourgify" to "Cleans objects.",
- "Silencio" to "Silences a target.",
- "Sonorus" to "Amplifies sound.",
- "Stupefy" to "Stuns a target.",
- "The Cheering Charm" to "Encourages cheerfulness.",
- "The Force Spell" to "Associated with magical force.",
- "The Pepper-Breath Hex" to "Produces fiery breath.",
- "The Sleeping Charm" to "Induces sleep.",
- "Ventus" to "Conjures wind.",
- "Verdimillious" to "Produces red sparks.",
- "Wingardium Leviosa" to "Levitates an object."
-)
 
 class MainActivity : ComponentActivity() {
  private lateinit var secureLighting:SecureLightingStore
@@ -602,7 +286,6 @@ class MainActivity : ComponentActivity() {
  private fun closePayoff(){pendingPayoffs.clear();showPayoff(null)}
  private fun advancePayoff(){showPayoff(pendingPayoffs.removeFirstOrNull())}
  private fun queueCelebration(){
-  castVisual?.let{if(it.spell!=null)castVisual=it.copy(mastered=true,revision=it.revision+1L)}
   if(!autoVideo)return
   val file=mediaStore.eventFile(MagicEvent.CELEBRATION)?.absolutePath?:return
   if(videoFile==null)showPayoff(file)
@@ -727,8 +410,6 @@ class MainActivity : ComponentActivity() {
  private var motionSamples by mutableStateOf(0L)
  private var missingPackets by mutableStateOf(0L)
  private val lastSequence=MotionSequenceGate()
- private var castVisual by mutableStateOf<CastVisual?>(null)
- private fun showCastVisual(name:String?){castVisual=CastVisual(name,revision=(castVisual?.revision?:0L)+1L)}
  private var lastSpell by mutableStateOf("None")
  private var calibrationQuality by mutableStateOf(CalibrationQuality.WAITING)
  private var calibrationSamples by mutableStateOf(0)
@@ -774,7 +455,6 @@ class MainActivity : ComponentActivity() {
  private var hardwareEffects by mutableStateOf(false)
  private var effectStatus by mutableStateOf("Hardware playback disabled")
  private fun playSpellPayoff(name:String){
-   showCastVisual(name)
    if(autoVideo){
     val payoff=mediaStore.files(name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath
     val patronus=if(name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?.absolutePath else null
@@ -784,7 +464,6 @@ class MainActivity : ComponentActivity() {
    }
  }
  private fun failedCastLight(target:AndroidBleTransport){
-  showCastVisual(null)
   if(!hardwareEffects)return
   target.playEffect(com.lamontlabs.recaster.ble.CastingLighting.failure())
  }
@@ -1022,7 +701,7 @@ class MainActivity : ComponentActivity() {
   applyWandColor(wandColor)
   restoreConnections()
   setContent {
-   MaterialTheme(colorScheme=darkColorScheme(primary=ArcaneGold,onPrimary=Color(0xFF211708),primaryContainer=Color(0xFF49371C),onPrimaryContainer=Color(0xFFFFE7AD),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSecondary=Color(0xFF251A36),secondaryContainer=Color(0xFF382A4C),onSecondaryContainer=Color(0xFFE9D9FF),onSurface=Color(0xFFF1E8D8),onSurfaceVariant=Color(0xFFC8BED1),outline=Color(0xFF766580),outlineVariant=Color(0xFF44364F)),shapes=Shapes(small=RoundedCornerShape(10.dp),medium=RoundedCornerShape(16.dp),large=RoundedCornerShape(22.dp),extraLarge=RoundedCornerShape(28.dp)),typography=Typography(headlineLarge=TextStyle(fontFamily=FontFamily.Serif,fontSize=32.sp,lineHeight=39.sp),headlineMedium=TextStyle(fontFamily=FontFamily.Serif,fontSize=27.sp,lineHeight=34.sp),headlineSmall=TextStyle(fontFamily=FontFamily.Serif,fontSize=23.sp,lineHeight=30.sp),labelLarge=TextStyle(fontWeight=FontWeight.Medium,fontSize=14.sp,lineHeight=20.sp,letterSpacing=0.5.sp))) {
+   MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
     Surface(Modifier.fillMaxSize()) {
      Box(Modifier.fillMaxSize()){
      ArcaneBackdrop()
@@ -1064,22 +743,13 @@ class MainActivity : ComponentActivity() {
         }
        }
       }else{
-      Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        ArcaneSigil(Modifier.size(42.dp))
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)){
-         Text("RECASTER",style=MaterialTheme.typography.headlineSmall,color=ArcaneGold,letterSpacing=1.4.sp)
-         Text("YOUR MAGICAL COMPANION",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary,letterSpacing=0.7.sp)
-        }
-        OutlinedButton(onClick={page="Profile"},contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),border=androidx.compose.foundation.BorderStroke(1.dp,ArcaneGold.copy(alpha=0.4f))){Text("Wizard")}
-       }
-       Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent,ArcaneGold.copy(alpha=0.55f),Color.Transparent))))
+      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+       Text("RECASTER",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
+       TextButton(onClick={page="Profile"}){Text("Wizard")}
       }
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
       val duel=remember(difficulty){Duel(difficulty)}
       var duelState by remember(difficulty){mutableStateOf(duel.state)}
-      var duelSpell by remember(difficulty){mutableStateOf<String?>(null)}
       videoFile?.let{file->
        val revision=playbackRevision
        androidx.compose.ui.window.Dialog(onDismissRequest={closePayoff()}){
@@ -1158,7 +828,6 @@ class MainActivity : ComponentActivity() {
           trace.lastOrNull()?.let{drawCircle(Color(0x33E9C77B),18.dp.toPx(),point(it));drawCircle(Color(0x77E9C77B),9.dp.toPx(),point(it));drawCircle(Color(0xFFFDF1CF),4.dp.toPx(),point(it))}
          }
            }
-           if(!castingTouch)castVisual?.let{CastOutcome(it)}
            Text("LAST SPELL",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
            Text(lastSpell,style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
           }
@@ -1201,9 +870,8 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Your magic library",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-         Text("Your illustrated spellbook and synthesized spell sounds are built in. Optional preserved resources add movement guides, original effects and media.")
-         Text("61 / 61 spell illustrations and descriptions included",color=ArcaneGold,style=MaterialTheme.typography.titleMedium)
-         Text("To add preserved content, select a ZIP of resources you are authorized to use. Everything stays on this phone.")
+         Text("Restore your spell effects, movements, sounds and videos in one step. No wand connection required.")
+         Text("Use a ZIP of resources you are authorized to use. Everything stays on this phone.")
          OutlinedButton(onClick={
           val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Blues-Hailfire/OpenCaster/blob/main/docs/media.md"))
           runCatching{startActivity(intent)}.onFailure{archiveStatus="Could not open resource guide"}
@@ -1244,8 +912,7 @@ class MainActivity : ComponentActivity() {
            val audioCount=remember(mediaStatus,mediaBusy){SpellCatalog.entries.count{mediaStore.files(it.name,SpellMediaKind.AUDIO).isNotEmpty()}}
            val videoCount=remember(mediaStatus,mediaBusy){SpellCatalog.entries.count{mediaStore.files(it.name,SpellMediaKind.VIDEO).isNotEmpty()}}
            val guardians=remember(mediaStatus,mediaBusy){mediaStore.patronusNames().size}
-           Text("Built-in synthesized sound available for every spell")
-           Text("Spells with imported audio: $audioCount / 61")
+           Text("Spells with audio: $audioCount / 61")
            Text("Spells with payoff video: $videoCount / 61")
            Text("Patronus guardians: $guardians")
            Button(enabled=!mediaBusy&&!referenceBusy,onClick={bulkMediaPicker.launch(arrayOf("audio/*","video/*"))}){Text("Select media files")}
@@ -1270,8 +937,10 @@ class MainActivity : ComponentActivity() {
          val mastered=totals.count{it.mastered}
          val houseTint=Color(android.graphics.Color.parseColor("#"+wizard.house.color))
          Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(houseTint.copy(alpha=0.65f),ArcaneInk)),RoundedCornerShape(24.dp)).border(1.dp,ArcaneGold.copy(alpha=0.65f),RoundedCornerShape(24.dp)).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
-          Text("MAGICAL IDENTITY",style=MaterialTheme.typography.labelSmall,color=ArcaneGold,letterSpacing=2.sp)
-          HouseInsignia(wizard.house,Modifier.size(156.dp))
+          Box(contentAlignment=Alignment.Center){
+           ArcaneSigil(Modifier.size(144.dp))
+           Text(wizard.house.name.take(1),fontFamily=FontFamily.Serif,fontSize=42.sp,color=ArcaneGold)
+          }
           Text(wizard.name.ifBlank{"Wizard"},style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
           Text(wizard.house.name.lowercase().replaceFirstChar{it.uppercase()},style=MaterialTheme.typography.titleMedium)
           Text("Patronus • "+wizard.patronus.ifBlank{"Random"})
@@ -1281,17 +950,7 @@ class MainActivity : ComponentActivity() {
            Column(horizontalAlignment=Alignment.CenterHorizontally){Text(totals.sumOf{it.successes.toLong()}.toString(),style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Successful casts",style=MaterialTheme.typography.labelSmall)}
            Column(horizontalAlignment=Alignment.CenterHorizontally){Text("$mastered / "+totals.size,style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Mastered spells",style=MaterialTheme.typography.labelSmall)}
           }
-          val practiced=totals.count{it.successes>0}
-          Text("SPELLBOOK PROGRESSION",style=MaterialTheme.typography.labelSmall,color=ArcaneGold,letterSpacing=1.sp)
-          Canvas(Modifier.fillMaxWidth().height(24.dp)){
-           val count=totals.size.coerceAtLeast(1)
-           val cell=size.width/count
-           totals.forEachIndexed{index,stats->
-            val fill=if(stats.mastered)ArcaneGold else if(stats.successes>0)Color(0xFFB9A1D0) else Color(0xFF51435D)
-            drawRoundRect(fill,topLeft=Offset(index*cell,0f),size=androidx.compose.ui.geometry.Size((cell*0.72f).coerceAtLeast(0.5f),size.height),cornerRadius=androidx.compose.ui.geometry.CornerRadius(cell*0.25f))
-           }
-          }
-          Text("$mastered mastered • ${practiced-mastered} in progress • ${totals.size-practiced} not started",style=MaterialTheme.typography.labelMedium)
+          LinearProgressIndicator(progress={mastered.toFloat()/totals.size.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
           Text("Ten successful physical casts master a spell.",style=MaterialTheme.typography.bodySmall)
          }
          Button(onClick={page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
@@ -1302,9 +961,9 @@ class MainActivity : ComponentActivity() {
         items(WizardHouse.entries){house->
          OutlinedCard(onClick={wizard=wizard.copy(house=house);MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}},modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(android.graphics.Color.parseColor("#"+house.color)).copy(alpha=if(wizard.house==house)0.45f else 0.15f))){
           Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-           HouseInsignia(house,Modifier.size(52.dp))
-           Text(if(house==WizardHouse.NONE)"No House selected" else house.name.lowercase().replaceFirstChar{it.uppercase()},Modifier.padding(start=12.dp).weight(1f),style=MaterialTheme.typography.titleMedium)
-           if(wizard.house==house)Text("Selected",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)
+           Box(Modifier.size(24.dp).background(Color(android.graphics.Color.parseColor("#"+house.color)),CircleShape))
+           Text(house.name.lowercase().replaceFirstChar{it.uppercase()},Modifier.padding(start=12.dp))
+           Spacer(Modifier.weight(1f));if(wizard.house==house)Text("Selected")
           }
          }
         }
@@ -1500,35 +1159,33 @@ class MainActivity : ComponentActivity() {
           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp)){
            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
             Text(duelState.health.toString(),style=MaterialTheme.typography.headlineMedium,color=ArcaneGold)
-            val animatedHealth by animateFloatAsState(duelState.health.coerceIn(0,100)/100f,label="health health")
-            LinearProgressIndicator(progress={animatedHealth},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
+            LinearProgressIndicator(progress={duelState.health.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
            }
            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
             Text(duelState.opponent.toString(),style=MaterialTheme.typography.headlineMedium,color=Color(0xFFD96577))
-            val animatedHealth by animateFloatAsState(duelState.opponent.coerceIn(0,100)/100f,label="opponent health")
-            LinearProgressIndicator(progress={animatedHealth},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD96577))
+            LinearProgressIndicator(progress={duelState.opponent.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD96577))
            }
           }
-          DuelArena(duelState,duelSpell)
+          Box(Modifier.fillMaxWidth().height(160.dp),contentAlignment=Alignment.Center){
+           ArcaneSigil(Modifier.size(160.dp))
+           Text(if(duelState.outcome==DuelOutcome.ACTIVE)"VS" else if(duelState.opponent<=0)"VICTORY" else "DUEL ENDED",fontFamily=FontFamily.Serif,color=ArcaneGold,style=MaterialTheme.typography.titleLarge)
+          }
           Text("Turn ${duelState.turn} • ${duelState.outcome}",modifier=Modifier.align(Alignment.CenterHorizontally))
          }
          Text("Choose your spell",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
         }
         items(listOf("Incendio","Wingardium Leviosa","Protego")){name->
-         OutlinedCard(onClick={duelSpell=name;duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))){
+         OutlinedCard(onClick={duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))){
           Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
-           SpellCatalog.find(name)?.let{SpellEmblem(it.name,it.category,Modifier.size(64.dp))}
+           Text("✧",color=ArcaneGold,style=MaterialTheme.typography.headlineMedium)
            Spacer(Modifier.width(12.dp))
-           Column(Modifier.weight(1f)){
-            Text(name,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
-            Text(when(name){"Incendio"->"25 damage";"Wingardium Leviosa"->"15 damage";else->"Block incoming damage"},style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-           }
+           Text(name,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
           }
          }
         }
         item{
-         OutlinedButton(onClick={duelSpell=null;duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()){Text("Miss cast")}
-         Button(onClick={duel.reset();duelSpell=null;duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)},modifier=Modifier.fillMaxWidth()){Text("New duel")}
+         OutlinedButton(onClick={duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()){Text("Miss cast")}
+         Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)},modifier=Modifier.fillMaxWidth()){Text("New duel")}
         }
        }
       } else if(page=="Spells") {
@@ -1541,7 +1198,7 @@ class MainActivity : ComponentActivity() {
        Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
        Text("Learn the incantations. Practice the movements. Master your spells.",color=MaterialTheme.colorScheme.secondary)
        OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
-       if(importedNames.size<SpellCatalog.entries.size) TextButton(onClick={page="Restore"}){Text("Optional movement guides • ${importedNames.size} / 61")}
+       if(importedNames.size<SpellCatalog.entries.size) TextButton(onClick={page="Restore"}){Text("Magic library • ${importedNames.size} / ${SpellCatalog.entries.size} movement guides")}
        Text(practiceStatus)
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
        var advanced by rememberSaveable{mutableStateOf(false)}
@@ -1571,24 +1228,17 @@ class MainActivity : ComponentActivity() {
          val expanded=selectedSpell==entry.name
          var spellTools by rememberSaveable(entry.name){mutableStateOf(false)}
          val mastery=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL).successes.coerceIn(0,10)}
-         val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
-         val accent=when(entry.category){"Curse"->Color(0xFFFF816D);"Jinx"->Color(0xFFBDA0FF);"Hex"->Color(0xFFF0A4C8);"Spell"->Color(0xFF83D8FF);else->ArcaneGold}
-         OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF191422)),border=androidx.compose.foundation.BorderStroke(1.dp,accent.copy(alpha=if(expanded)0.65f else 0.25f))) {
-          Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-          Box(Modifier.fillMaxWidth().height(if(expanded)176.dp else 124.dp).background(Brush.radialGradient(listOf(accent.copy(alpha=0.16f),Color(0xFF100D19))),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center){
-           SpellEmblem(entry.name,entry.category,Modifier.size(if(expanded)152.dp else 108.dp))
-           Text(entry.category.uppercase(),Modifier.align(Alignment.TopStart).padding(10.dp),color=accent,style=MaterialTheme.typography.labelSmall,letterSpacing=1.sp)
-           if(mastery==10)Text("MASTERED",Modifier.align(Alignment.BottomEnd).padding(10.dp),color=ArcaneGold,style=MaterialTheme.typography.labelSmall)
+         OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+          Row(verticalAlignment=Alignment.CenterVertically){
+           Text("✧",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
+           Spacer(Modifier.width(12.dp))
+           Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
           }
-          Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=ArcaneGold)
-          val description=originalInfo["description"]?:SpellLore.getValue(entry.name)
-          if(description!=null)Text(description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=if(expanded)Int.MAX_VALUE else 3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-          originalInfo["pronunciation"]?.takeIf{!expanded}?.let{Text(it,style=MaterialTheme.typography.labelMedium,color=accent)}
-          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("SPELL MASTERY",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelSmall,letterSpacing=1.sp);Text("$mastery / 10 casts",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
-          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-           repeat(10){index->Box(Modifier.weight(1f).height(5.dp).background(if(index<mastery)accent else Color(0xFF3A2B49),RoundedCornerShape(3.dp)))}
-          }
-          OutlinedButton(onClick={selectedSpell=if(expanded)"" else entry.name},modifier=Modifier.fillMaxWidth(),border=androidx.compose.foundation.BorderStroke(1.dp,accent.copy(alpha=0.5f))){Text(if(expanded)"Close spell" else "Explore spell",color=accent)}
+          val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
+          Text(originalInfo["description"]?:entry.description)
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(entry.category.toString(),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium);Text(if(mastery==10)"Mastered" else "$mastery / 10 casts",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
+          LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
+          TextButton(onClick={selectedSpell=if(expanded)"" else entry.name}) { Text(if(expanded) "Close spell" else "Explore spell") }
           if(expanded) {
            Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
            originalInfo["incantation_name"]?.let{Text(it)}
@@ -1644,73 +1294,26 @@ class MainActivity : ComponentActivity() {
               demoPlaying=false
              }
             }
-            Canvas(Modifier.fillMaxWidth().height(240.dp).background(Color(0xFF100D19),RoundedCornerShape(16.dp))){
-             val scale=minOf(size.width,size.height)*0.72f
-             fun point(p:ReferencePoint)=Offset(size.width/2+p.x.toFloat()*scale,size.height/2+p.y.toFloat()*scale)
-             val radius=size.minDimension*0.43f
-             drawCircle(Brush.radialGradient(listOf(Color(0x333F286F),Color.Transparent),radius=radius),radius=radius)
-             for(r in listOf(0.45f,0.72f,1f))drawCircle(ArcaneGold.copy(alpha=0.12f),radius=radius*r,style=Stroke(1.dp.toPx()))
-             for(i in 0 until 24){
-              val angle=i*Math.PI/12
-              fun tick(r:Float)=center+Offset((kotlin.math.cos(angle)*r).toFloat(),(kotlin.math.sin(angle)*r).toFloat())
-              drawLine(ArcaneGold.copy(alpha=0.24f),tick(radius*0.94f),tick(radius),strokeWidth=1.dp.toPx())
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(160.dp).background(Color(0xFF100D19))){
+             val scale=minOf(size.width,size.height)*0.78f
+             fun point(p:ReferencePoint)=androidx.compose.ui.geometry.Offset(size.width/2+p.x.toFloat()*scale,size.height/2+p.y.toFloat()*scale)
+             trace.zipWithNext().forEach{(a,b)->drawLine(Color(0xFFE9C77B),point(a),point(b),strokeWidth=4.dp.toPx())}
+             drawCircle(Color(0xFF72B8A4),radius=6.dp.toPx(),center=point(trace.first()))
+             drawCircle(Color(0xFFD96577),radius=5.dp.toPx(),center=point(trace.last()))
+             if(demoPlaying){
+              val position=demoProgress.value*(trace.size-1)
+              val index=position.toInt().coerceIn(0,trace.size-2)
+              val fraction=(position-index).coerceIn(0f,1f)
+              val a=point(trace[index]);val b=point(trace[index+1])
+              val tip=a+(b-a)*fraction
+              for(i in 0 until index)drawLine(Color(0xFFFFF0B0),point(trace[i]),point(trace[i+1]),strokeWidth=5.dp.toPx())
+              drawLine(Color(0xFFFFF0B0),a,tip,strokeWidth=5.dp.toPx())
+              drawCircle(Color(0xFFE9C77B).copy(alpha=0.25f),radius=13.dp.toPx(),center=tip)
+              drawCircle(Color.White,radius=5.dp.toPx(),center=tip)
              }
-             val points=trace.map{point(it)}
-             val lengths=points.zipWithNext().map{(a,b)->(b-a).getDistance()}
-             val total=lengths.sum()
-             points.zipWithNext().forEach{(a,b)->
-              drawLine(ArcaneGold.copy(alpha=0.12f),a,b,strokeWidth=10.dp.toPx(),cap=StrokeCap.Round)
-              drawLine(ArcaneGold.copy(alpha=0.65f),a,b,strokeWidth=2.5.dp.toPx(),cap=StrokeCap.Round)
-             }
-             if(total>0f){
-              // Direction markers are spaced by actual path length, not sample count.
-              fun at(distance:Float):Pair<Offset,Offset>{
-               var remaining=distance.coerceIn(0f,total)
-               for(i in lengths.indices){
-                val length=lengths[i]
-                if(length>0f&&(remaining<=length||i==lengths.lastIndex)){
-                 val delta=points[i+1]-points[i]
-                 return (points[i]+delta*(remaining/length).coerceIn(0f,1f)) to (delta/length)
-                }
-                remaining-=length
-               }
-               return points.last() to Offset.Zero
-              }
-              for(fraction in listOf(0.25f,0.5f,0.75f)){
-               val (tip,direction)=at(total*fraction)
-               val back=tip-direction*7.dp.toPx()
-               val side=Offset(-direction.y,direction.x)*4.dp.toPx()
-               drawLine(ArcaneGold,back+side,tip,strokeWidth=1.5.dp.toPx(),cap=StrokeCap.Round)
-               drawLine(ArcaneGold,back-side,tip,strokeWidth=1.5.dp.toPx(),cap=StrokeCap.Round)
-              }
-              if(demoPlaying){
-               var remaining=demoProgress.value*total
-               for(i in lengths.indices){
-                val length=lengths[i]
-                if(length<=0f)continue
-                val end=points[i]+(points[i+1]-points[i])*(remaining/length).coerceIn(0f,1f)
-                if(remaining>0f){
-                 drawLine(ArcaneGold.copy(alpha=0.25f),points[i],end,strokeWidth=12.dp.toPx(),cap=StrokeCap.Round)
-                 drawLine(Color(0xFFFFF0B0),points[i],end,strokeWidth=4.dp.toPx(),cap=StrokeCap.Round)
-                }
-                remaining-=length
-                if(remaining<=0f)break
-               }
-               val (tip,_)=at(demoProgress.value*total)
-               drawCircle(Brush.radialGradient(listOf(Color.White,ArcaneGold.copy(alpha=0.45f),Color.Transparent),center=tip,radius=18.dp.toPx()),radius=18.dp.toPx(),center=tip)
-               drawCircle(Color.White,radius=4.dp.toPx(),center=tip)
-              }
-             }
-             drawCircle(Color(0xFF72B8A4),radius=6.dp.toPx(),center=points.first())
-             drawCircle(Color(0xFFD96577),radius=5.dp.toPx(),center=points.last(),style=Stroke(2.dp.toPx()))
              if(capturedTarget==entry.name)capturedTrace.zipWithNext().forEach{(a,b)->drawLine(Color(0xFF83CFFF),point(a),point(b),strokeWidth=2.dp.toPx())}
             }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-             Text("● Start",color=Color(0xFF72B8A4),style=MaterialTheme.typography.labelMedium)
-             Text("› Direction",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)
-             Text("○ Finish",color=Color(0xFFD96577),style=MaterialTheme.typography.labelMedium)
-            }
-            if(capturedTarget==entry.name)Text("Blue: your last captured movement",color=Color(0xFF83CFFF),style=MaterialTheme.typography.labelMedium)
+            Text("Green: start • Red: finish • Blue: last captured gesture")
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
              listOf(0.5f,1f,1.5f).forEach{speed->
               FilterChip(selected=demoSpeed==speed,onClick={demoSpeed=speed},label={Text("${speed}x")})
@@ -1735,7 +1338,7 @@ class MainActivity : ComponentActivity() {
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
            }
-           TextButton(onClick={playCue(entry.name)}){Text("Play spell sound")}
+           TextButton(onClick={if(mediaStore.files(entry.name,SpellMediaKind.AUDIO).isNotEmpty())playCue(entry.name) else mediaStatus="No local spell sound imported"}){Text("Play spell sound")}
            TextButton(onClick={closePayoff();showPayoff(mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath);if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
            if(spellTools)TextButton(enabled=!mediaBusy,onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
            if(mediaStatus.isNotEmpty())Text(mediaStatus)
@@ -1817,16 +1420,17 @@ class MainActivity : ComponentActivity() {
       var showDiagnostics by rememberSaveable { mutableStateOf(false) }
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
        item {
-      Text("YOUR MAGICAL DEVICES",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
-      Text("Wands & presentation box",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-      DeviceConnectionCard("Primary wand",if(wandReady)if(primaryMotion)"Motion stream enabled" else "Connected • motion unavailable" else status,wandReady,battery)
-      DeviceConnectionCard("Presentation box",if(boxStatus=="Live notifications enabled")"Notifications enabled" else boxStatus,boxStatus=="Live notifications enabled",boxBattery,box=true)
-      DeviceConnectionCard("Player 2 wand",if(secondReady)if(secondMotion)"Motion stream enabled" else "Connected • motion unavailable" else secondStatus,secondReady,secondBattery)
-      if(discoveryStatus.isNotEmpty())Text(discoveryStatus,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
-      if(discoveryStatus=="Scanning for wand and box")LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
+      Text("Wands & presentation box",style=MaterialTheme.typography.titleMedium)
+      Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+       Text(if(wandReady)"Primary wand connected" else status)
+       if(discoveryStatus.isNotEmpty())Text(discoveryStatus)
+       Text(battery?.let { "Wand battery: $it%" } ?: "Wand battery: not available")
+       Text(boxStatus)
+       Text(boxBattery?.let { "Box battery: $it%" } ?: "Box battery: not available")
+      } }
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-       Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Find devices") }
-       OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()}) { Text("Stop scan") }
+       Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
+       OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()}) { Text("Stop") }
       }
       OutlinedButton(onClick={autoDiscoverPrimary=false;forgetConnection("primary");transport.disconnect();playerWands.remove(WandPlayer.ONE);applyWandColor(wandColor);wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
@@ -1837,6 +1441,7 @@ class MainActivity : ComponentActivity() {
       Text(effectStatus)
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
       OutlinedButton(onClick={autoDiscoverBox=false;forgetConnection("box");boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
+      Text("Player 2: $secondStatus • Battery: "+(secondBattery?.let{"$it%"}?:"Unknown"))
       OutlinedButton(onClick={showDiagnostics=!showDiagnostics}){Text(if(showDiagnostics)"Hide diagnostics" else "Show diagnostics")}
       if(showDiagnostics){
       Text("Player 2 last spell: $secondSpell • Motion packets: $secondPackets")
@@ -1870,9 +1475,9 @@ class MainActivity : ComponentActivity() {
        item { Text("No firmware changes.",style=MaterialTheme.typography.bodySmall) }
       }
       }
-      NavigationBar(modifier=Modifier.border(1.dp,Brush.horizontalGradient(listOf(Color(0xFF49371C),Color(0xFF68513A),Color(0xFF49371C))),RoundedCornerShape(22.dp)),containerColor=Color(0xF2110D1A),tonalElevation=0.dp,windowInsets=WindowInsets(0,0,0,0)) {
+      NavigationBar(containerColor=Color(0xF2110D1A),tonalElevation=0.dp) {
        listOf("Home","Devices","Spells","Duel").forEach { destination ->
-        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={ArcaneNavIcon(destination,page==destination)},label={Text(destination)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
+        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
        }
       }
       }
