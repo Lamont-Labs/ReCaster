@@ -29,6 +29,16 @@ class ReleasePolicyTests(unittest.TestCase):
             ('Enter', True), ('Continue', True), ('Explore without a wand', True)
         ])
 
+    def test_clean_install_smoke_completes_current_welcome_onboarding(self):
+        clicks = []
+        completed = smoke_tools.complete_first_run_if_present(
+            {'WELCOME • STEP 1 OF 3', 'Enter'},
+            lambda control, scroll=False: clicks.append((control, scroll)))
+        self.assertTrue(completed)
+        self.assertEqual(clicks, [
+            ('Enter', True), ('Continue', True), ('Explore without a wand', True)
+        ])
+
     def test_smoke_skips_onboarding_for_an_already_completed_install(self):
         clicks = []
         completed = smoke_tools.complete_first_run_if_present(
