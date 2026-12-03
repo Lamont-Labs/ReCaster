@@ -8,19 +8,19 @@ Task 093 CI passed (run 46715414995). Repository source inventory and existing f
 | Capability | Current source coverage | Remaining restoration gate |
 |---|---|---|
 | Wand and box BLE | AndroidBleTransport, WandProtocol, BoxEffects | Physical discovery, pairing, battery, notifications, reconnect |
-| Casting | CastingSession, MotionProjector, DirectionalMatcher, GestureLibrary | Import original references; real gesture acceptance |
-| Spell library | SpellCatalog | 61-entry inventory with visual guides for all spells; eight are explicitly unverified suggestions, and live matching still needs local SVG templates |
-| Wand/box effects | MacroCompiler, MacroJsonImport, EffectEncoder | Actual manifest import and physical LEDs; haptics disabled pending verified commands |
+| Casting | CastingSession, MotionProjector, DirectionalMatcher, GestureLibrary | Firmware spell events work without templates; local motion matching remains optional and still needs local SVG templates |
+| Spell library | SpellCatalog | 61-entry inventory with visual guides; eight are explicitly unverified suggestions and none are treated as recognition templates |
+| Wand/box effects | MacroCompiler, MacroJsonImport, EffectEncoder, bundled MIT effect data | 60 default community light patterns require no import; physical LED response remains unverified and haptics stay disabled |
 | Sound/video/Patronus | LocalMediaStore, EventMedia, PatronusMedia | Lawful local resource restoration, codec/playback validation |
 | Profile and practice | WizardProfile, Training | Original onboarding, unlock and mastery behavior comparison |
 | Quick Draw | QuickDraw | Community-derived first-correct-spell behavior implemented; device acceptance |
 | Other dueling/challenges | Duel, LocalDuel, CastingChallenge | Establish original provenance before further changes |
 | Environmental effects | LightingGateway, LightingRules | Original supported providers and commands need evidence; Home Assistant adapter is not proof of parity |
-| UI | MainActivity | Original experience comparison; emulator and phone acceptance |
+| UI | MainActivity | Casting is the primary action and optional tools are collapsed; original experience comparison and phone acceptance remain |
 | Private installation | Existing signing configuration | Owner-controlled stable signer, private APK and update test |
 
 ## Ordered remaining work
-1. Inspect actual restoration import path and fix concrete compatibility defects for original spellbook, SVG and media files. Do not commit proprietary assets.
+1. Verify the no-import firmware path and bundled MIT effect data in CI; preserve optional import support for local matching and user-owned media.
 2. Review original onboarding, spell availability and progression against documented evidence. Restore only evidenced missing behavior.
 3. Review original wand and box connection lifecycle; fix evidenced reconnect and effect compatibility issues. No firmware updates or unverified haptic commands.
 4. Compare original UI and supported integrations using available reference evidence; do not invent original features.
@@ -31,4 +31,4 @@ Task 093 CI passed (run 46715414995). Repository source inventory and existing f
 No expansion of calibration analytics, evidence exports, checkpoint infrastructure, custom game modes, custom spells, commercial features or community extensions. Retain existing code unless a reviewed change is required for original functionality. Regression tests should support concrete restoration fixes rather than become an independent development program.
 
 ## Acceptance
-No public APK, no Replit, no proprietary assets in Git, no percentage parity claims. CI success is not physical compatibility. Original feature list is not independently exhaustive. Missing resources and hardware access are explicit blockers.
+Public GitHub APK downloads are authorized for the owner's personal use; this task does not publish a release. No Replit dependency, no proprietary assets in Git, no percentage parity claims. CI success is not physical compatibility. Original feature list is not independently exhaustive. Missing resources and hardware access are explicit blockers.

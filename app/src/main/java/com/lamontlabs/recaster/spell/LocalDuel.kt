@@ -5,7 +5,7 @@ data class LocalDuel(val spell:String,val readyAt:Long,val deadline:Long,val win
  fun cast(player:WandPlayer,name:String?,now:Long):LocalDuel{
   val current=tick(now)
   if(current.finished)return current
-  if(now<readyAt||!spell.equals(name,true))return current
+  if(now<readyAt||SpellNames.key(spell)!=SpellNames.key(name))return current
   return copy(winner=player,finished=true)
  }
  companion object{

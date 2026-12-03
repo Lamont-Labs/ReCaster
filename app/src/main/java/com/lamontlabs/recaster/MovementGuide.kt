@@ -63,7 +63,7 @@ fun MovementGuidePanel(spellName: String) {
         Text(guide.instruction, style = MaterialTheme.typography.bodyMedium)
         Text(
             if (guide.origin == MovementGuideOrigin.LICENSED_DIAGRAM) {
-                "Visual reference only. Gesture matching still requires a separate imported SVG template."
+                "Practice reference only. Local motion matching is optional; spells sent by wand firmware are handled without a template import."
             } else {
                 "Original visual suggestion only. It is not a verified source movement and is not used for wand recognition or scored practice."
             },
