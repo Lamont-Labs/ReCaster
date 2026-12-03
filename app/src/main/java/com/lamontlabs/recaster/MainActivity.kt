@@ -870,7 +870,7 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Your magic library",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-         Text("Restore your spell effects, movements, sounds and videos in one step. No wand connection required.")
+          Text("All 61 spells include a visual movement guide. Import authorized effects, sounds, videos, or matching templates here.")
          Text("Use a ZIP of resources you are authorized to use. Everything stays on this phone.")
          OutlinedButton(onClick={
           val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Blues-Hailfire/OpenCaster/blob/main/docs/media.md"))
@@ -881,13 +881,23 @@ class MainActivity : ComponentActivity() {
          Text(archiveStatus)
          Text("Imports incrementally; earlier entries remain if an archive fails.")
         }
-        item{ Text("Individual files (optional)",style=MaterialTheme.typography.titleMedium) }
+         item{
+          OutlinedCard(Modifier.fillMaxWidth()){
+           Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text("Movement guides",style=MaterialTheme.typography.titleLarge)
+            Text("Visual guides available for all 61 spells")
+            Text("53 licensed diagrams • 8 original, unverified suggestions")
+            MovementGuideLicenseDetails()
+           }
+          }
+         }
+         item{ Text("Individual files (optional)",style=MaterialTheme.typography.titleMedium) }
         item{
          OutlinedCard(Modifier.fillMaxWidth()){
           Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-           Text("1. Gesture references",style=MaterialTheme.typography.titleLarge)
-           Text("${importedNames.size} of 61 spell references installed")
-           Text("Preservation library: 52 documented shapes; nine spells lack a reference in that source.")
+            Text("1. Recognition templates",style=MaterialTheme.typography.titleLarge)
+            Text("${importedNames.size} of 61 local matching templates installed")
+            Text("These imported SVG paths power matching. Built-in movement diagrams are visual guides only.")
            Text("Media stored: ${mediaStore.usedBytes()/1048576} MiB • available: ${mediaStore.availableBytes()/1048576} MiB")
            LinearProgressIndicator(progress={importedNames.size/61f},modifier=Modifier.fillMaxWidth())
            Button(enabled=!referenceBusy&&!mediaBusy,onClick={bulkReferencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Select gesture SVG files")}
@@ -1198,7 +1208,7 @@ class MainActivity : ComponentActivity() {
        Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
        Text("Learn the incantations. Practice the movements. Master your spells.",color=MaterialTheme.colorScheme.secondary)
        OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
-       if(importedNames.size<SpellCatalog.entries.size) TextButton(onClick={page="Restore"}){Text("Magic library • ${importedNames.size} / ${SpellCatalog.entries.size} movement guides")}
+        if(importedNames.size<SpellCatalog.entries.size) TextButton(onClick={page="Restore"}){Text("Magic library • ${importedNames.size} / ${SpellCatalog.entries.size} recognition templates")}
        Text(practiceStatus)
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
        var advanced by rememberSaveable{mutableStateOf(false)}
@@ -1279,10 +1289,13 @@ class MainActivity : ComponentActivity() {
             if(mediaStore.patronusNames().isEmpty())Text("No guardian videos imported")
             Text(wizardStatus)
            }
-           Text("Casting movement",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
-           if(entry.name !in importedNames){Text("Movement guide not installed.");TextButton(onClick={page="Restore"}){Text("Open magic library")}}
+            Text("Movement guide",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
+            MovementGuidePanel(entry.name)
+            Text(if(entry.name in importedNames)"Recognition template installed." else "No local recognition template installed.")
+            if(entry.name !in importedNames){TextButton(onClick={page="Restore"}){Text("Open recognition setup")}}
            val trace=remember(entry.name,importedNames,importStatus){references.records().firstOrNull{it.name==entry.name}?.let{GestureNormalization.normalize(GestureReferenceParser.parse(it.name,it.path).points)}}
            if(trace!=null){
+             Text("Local matching template",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.secondary)
             var demoSpeed by remember(entry.name){mutableStateOf(1f)}
             var demoRun by remember(entry.name){mutableStateOf(0)}
             var demoPlaying by remember(entry.name){mutableStateOf(false)}

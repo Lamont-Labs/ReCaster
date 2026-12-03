@@ -18,7 +18,7 @@ Comparison sources (community preservation, not official complete original speci
 |---|---|---|
 | BLE discovery, battery, notifications | Implemented | Physical wand and box |
 | Motion capture, directional matching | Implemented | Real casts, per-spell thresholds and confusion testing |
-| 61 spell entries, 52 documented reference shapes | Inventory only | Import and validate actual shapes; nine missing references |
+| 61 spell entries | Built-in visual guides for all 61: 53 MIT-licensed diagrams and 8 original unverified suggestions | Live matching still requires separate local SVG templates; suggestions are visual-only |
 | Original wand and box macros | Local import supported | Actual manifest compatibility, physical effects |
 | Haptics | Policy only, disabled | Review initialization and physical validation |
 | Audio, payoff video, Patronus, event media | Local import/playback | Restore actual files; validate codecs and storage limits |

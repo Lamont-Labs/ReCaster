@@ -9,7 +9,7 @@ Task 093 CI passed (run 46715414995). Repository source inventory and existing f
 |---|---|---|
 | Wand and box BLE | AndroidBleTransport, WandProtocol, BoxEffects | Physical discovery, pairing, battery, notifications, reconnect |
 | Casting | CastingSession, MotionProjector, DirectionalMatcher, GestureLibrary | Import original references; real gesture acceptance |
-| Spell library | SpellCatalog | Verify 61-entry inventory and 52 documented shapes; resolve missing references where evidence exists |
+| Spell library | SpellCatalog | 61-entry inventory with visual guides for all spells; eight are explicitly unverified suggestions, and live matching still needs local SVG templates |
 | Wand/box effects | MacroCompiler, MacroJsonImport, EffectEncoder | Actual manifest import and physical LEDs; haptics disabled pending verified commands |
 | Sound/video/Patronus | LocalMediaStore, EventMedia, PatronusMedia | Lawful local resource restoration, codec/playback validation |
 | Profile and practice | WizardProfile, Training | Original onboarding, unlock and mastery behavior comparison |
