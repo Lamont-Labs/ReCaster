@@ -19,6 +19,11 @@ def preferences(data):
 
 
 def complete_first_run_if_present(labels, click_text):
+    current_four_step = 'WELCOME • STEP 1 OF 4'
+    if current_four_step in labels and 'Enter' in labels:
+        for control in ('Enter', 'Continue', 'Choose later', 'Explore without a wand'):
+            click_text(control, scroll=True)
+        return True
     first_run_markers = {'CHAPTER 1 OF 3', 'WELCOME • STEP 1 OF 3'}
     if not first_run_markers.intersection(labels) or 'Enter' not in labels:
         return False
