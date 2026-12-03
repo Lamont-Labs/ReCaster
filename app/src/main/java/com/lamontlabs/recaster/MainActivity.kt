@@ -763,41 +763,61 @@ class MainActivity : ComponentActivity() {
       if(onboarding>=0){
        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally){
         item{
-         Spacer(Modifier.height(20.dp))
-         ArcaneSigil(Modifier.size(200.dp))
-         Text("R E C A S T E R",style=MaterialTheme.typography.headlineLarge,fontFamily=FontFamily.Serif,color=ArcaneGold)
-         Spacer(Modifier.height(12.dp))
-          Text("WELCOME • STEP "+(onboarding+1)+" OF 4",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
+          Spacer(Modifier.height(12.dp))
+          if(onboarding==0)SpellIllustration("Lumos",Modifier.fillMaxWidth().height(204.dp))
+          else ArcaneSigil(Modifier.size(88.dp))
+          Text("RECASTER",style=MaterialTheme.typography.headlineLarge,fontFamily=FontFamily.Serif,color=ArcaneGold)
+          Text("YOUR WIZARDING JOURNEY",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
+          Row(Modifier.fillMaxWidth().padding(horizontal=24.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+           repeat(4){step->LinearProgressIndicator(progress={if(step<=onboarding)1f else 0f},modifier=Modifier.weight(1f).height(3.dp),color=if(step<=onboarding)ArcaneGold else Color(0xFF4A3B53),trackColor=Color.Transparent)}
+          }
+          Text("WELCOME • STEP "+(onboarding+1)+" OF 4",style=MaterialTheme.typography.labelMedium,color=ArcaneGold)
         }
         item{
-         Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-           Text(listOf("Magic awaits","Find your House","Meet your wand","Awaken your wand")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
-           Text(listOf(
-            "Enter a world of spells, enchantments and discovery.",
-            "Create your wizard identity and choose the House that feels right.",
-            "Choose your wand design if you know it. This profile choice does not identify or configure Bluetooth hardware.",
-            "Connect your Magic Caster Wand when it is ready, or explore the spellbook without it. Built-in wand spell events need no resource imports; local motion matching is optional."
-           )[onboarding])
+          Card(Modifier.fillMaxWidth().padding(horizontal=4.dp).border(1.dp,ArcaneGold.copy(alpha=0.38f),RoundedCornerShape(26.dp)),shape=RoundedCornerShape(26.dp),colors=CardDefaults.cardColors(containerColor=Color(0xD91C1428))){
+           Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
+            Text(listOf("A little magic, right at home","Find your House","A wand for your journey","Ready when you are")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
+            Text(listOf(
+             "Make a spellbook of your own and bring your favourite movements to life.",
+             "Choose the House that feels like home.",
+             "Choose a style for your local wizard profile.",
+             "Connect your Magic Caster Wand when you’re ready, or begin exploring the spellbook now."
+            )[onboarding],color=Color(0xFFE7DDEE))
           if(onboarding==1){
            OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
            WizardHouse.entries.forEach{house->
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-             RadioButton(selected=wizard.house==house,onClick={wizard=wizard.copy(house=house)})
-             Text(house.name.lowercase().replaceFirstChar{it.uppercase()})
+             val houseColor=Color(android.graphics.Color.parseColor("#"+house.color))
+             Row(
+              Modifier.fillMaxWidth().border(
+               if(wizard.house==house)2.dp else 1.dp,
+               if(wizard.house==house)ArcaneGold else houseColor.copy(alpha=0.38f),
+               RoundedCornerShape(16.dp)
+              ).background(houseColor.copy(alpha=if(wizard.house==house)0.30f else 0.12f),RoundedCornerShape(16.dp)).padding(12.dp),
+              verticalAlignment=Alignment.CenterVertically
+             ){
+              RadioButton(selected=wizard.house==house,onClick={wizard=wizard.copy(house=house)})
+              Column(Modifier.weight(1f)){
+               Text(house.name.lowercase().replaceFirstChar{it.uppercase()},style=MaterialTheme.typography.titleMedium)
+               Text(if(wizard.house==house)"Your House is chosen" else "Choose this House",style=MaterialTheme.typography.labelSmall,color=Color(0xFFD8C9DE))
+              }
             }
            }
           }
           if(onboarding==2){
-            Text("Wand design",style=MaterialTheme.typography.titleLarge)
+             Text("Choose the wand that feels like yours.",style=MaterialTheme.typography.bodyMedium)
             WandDesign.entries.forEach{design->
-             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+              Row(
+               Modifier.fillMaxWidth().border(if(wizard.wandDesign==design)2.dp else 1.dp,if(wizard.wandDesign==design)ArcaneGold else Color(0xFF604A70),RoundedCornerShape(16.dp)).background(Color(0xFF251B31),RoundedCornerShape(16.dp)).padding(12.dp),
+               verticalAlignment=Alignment.CenterVertically
+              ){
               RadioButton(selected=wizard.wandDesign==design,onClick={wizard=wizard.copy(wandDesign=design)})
-              Column{
-               Text(design.name.lowercase().replaceFirstChar{it.uppercase()})
-               Text(design.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+               Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text(design.name.lowercase().replaceFirstChar{it.uppercase()},style=MaterialTheme.typography.titleMedium,color=Color(0xFFFFF3D8))
+                Text(design.description,style=MaterialTheme.typography.bodySmall,color=Color(0xFFD8C9DE))
              }
           }
            }
+            Text("This choice personalizes your profile; Bluetooth pairing happens next.",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
           }
           Button(modifier=Modifier.fillMaxWidth(),onClick={
            if(onboarding in 1..2&&!wizardStore.save(wizard)){wizardStatus="Could not save profile"}
@@ -809,6 +829,7 @@ class MainActivity : ComponentActivity() {
           if(wizardStatus.isNotEmpty())Text(wizardStatus)
           if(onboarding>0)TextButton(onClick={onboarding--}){Text("Back")}
          }
+          }
         }
        }
       }else{
@@ -851,21 +872,47 @@ class MainActivity : ComponentActivity() {
        var selectedSpell by rememberSaveable{mutableStateOf("")}
        if(page=="Home") {
        var showMoreHome by rememberSaveable{mutableStateOf(false)}
+        val homeProgression=remember(progressRevision){WizardProgression.from(SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)})}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
-         Card(Modifier.fillMaxWidth().border(1.dp,Brush.linearGradient(listOf(ArcaneGold.copy(alpha=0.8f),Color(0xFF58406E),ArcaneGold.copy(alpha=0.25f))),RoundedCornerShape(24.dp)),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xD91C1428))) {
-          Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
-           ArcaneSigil(Modifier.size(156.dp))
-           Text("Magic awaits",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-           Text(if(wandReady)"Your wand is ready. Start casting or open the spellbook." else "Connect your wand or explore the spellbook offline.")
-           Text("Wand-native spell events work without imports. Local motion templates are optional.")
-           Button(onClick={page=if(wandReady)"Casting" else "Devices"},modifier=Modifier.fillMaxWidth()){Text(if(wandReady)"Start casting" else "Connect my wand")}
+          val featuredSpell=SpellCatalog.find(lastSpell.substringBefore(" ("))?.name?: "Lumos"
+          Card(Modifier.fillMaxWidth().border(1.dp,Brush.linearGradient(listOf(ArcaneGold.copy(alpha=0.82f),Color(0xFF675080),ArcaneGold.copy(alpha=0.28f))),RoundedCornerShape(26.dp)),shape=RoundedCornerShape(26.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF1B1425))) {
+           Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+             Box(Modifier.size(48.dp).background(Color(android.graphics.Color.parseColor("#"+wizard.house.color)),CircleShape),contentAlignment=Alignment.Center){
+              Text(wizard.house.name.take(1),style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=Color.White)
+             }
+             Column(Modifier.weight(1f).padding(start=12.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+              Text(wizard.name.ifBlank{"Your spellbook"},style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif,color=Color(0xFFFFF3D8))
+              Text(wizard.house.name.lowercase().replaceFirstChar{it.uppercase()}+" • Level ${homeProgression.level}",style=MaterialTheme.typography.labelMedium,color=Color(0xFFD8C9DE))
+             }
+             TextButton(onClick={page="Profile"}){Text("Profile")}
+            }
+            SpellIllustration(featuredSpell,Modifier.fillMaxWidth().height(184.dp))
+            Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
+             Text(if(lastSpell=="None")"YOUR FIRST LESSON" else "RETURN TO YOUR MAGIC",style=MaterialTheme.typography.labelMedium,color=ArcaneGold)
+             Text(featuredSpell,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=Color(0xFFFFF3D8))
+             Text(SpellCatalog.find(featuredSpell)?.description.orEmpty(),style=MaterialTheme.typography.bodyMedium,color=Color(0xFFD8C9DE),maxLines=2)
+            }
+            Button(onClick={page="Spells";selectedSpell=featuredSpell},modifier=Modifier.fillMaxWidth()){
+             Text(if(lastSpell=="None")"Begin the lesson" else "Continue studying")
+            }
+            TextButton(onClick={page=if(wandReady)"Casting" else "Devices"},modifier=Modifier.fillMaxWidth()){
+             Text(if(wandReady)"Cast with your connected wand" else "Connect your wand")
+            }
           }
          }
         }
-        items(listOf("Tutorial" to "Set up your profile and learn a first spell","Casting" to "Cast built-in wand spells without importing templates","Spells" to "Browse guides and practice","Local Duel" to "Three-round spell duel with two wands or simulation")) { (destination,description) ->
-         OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
+         item{
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+           listOf("Spellbook" to "Spells","Devices" to "Devices","Duel" to "Local Duel").forEach{(title,destination)->
+            OutlinedCard(onClick={page=destination},modifier=Modifier.weight(1f),shape=RoundedCornerShape(18.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xB51C1625))){
+             Column(Modifier.fillMaxWidth().padding(vertical=16.dp,horizontal=10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+              Text(when(destination){"Spells"->"✦";"Devices"->"◇";else->"⚔"},style=MaterialTheme.typography.headlineSmall,color=ArcaneGold)
+              Text(title,style=MaterialTheme.typography.labelLarge,color=Color(0xFFF1E8D8),maxLines=1)
+             }
+            }
+           }
          }
         }
         item{
@@ -873,16 +920,13 @@ class MainActivity : ComponentActivity() {
           Text(if(showMoreHome)"Hide more tools" else "More tools")
          }
         }
-        if(showMoreHome)items(listOf("Restore" to "Optional local templates, effects and media","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Practice Duel" to "ReCaster single-player duel mode","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
+         if(showMoreHome)items(listOf("Tutorial" to "Set up your profile and learn a first spell","Casting" to "Cast spells with your connected wand","Restore" to "Optional local templates, effects and media","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Practice Duel" to "ReCaster single-player duel mode","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(if(destination=="Restore")"Optional resources" else destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
         }
         item {
-         OutlinedCard(onClick={page="Profile"},modifier=Modifier.fillMaxWidth()){
-           Column(Modifier.padding(20.dp)){Text(wizard.name.ifBlank{"Wizard profile"},style=MaterialTheme.typography.titleLarge);Text("House: "+wizard.house.name);Text(wizard.wandDesign?.let{"Wand: "+it.name.lowercase().replaceFirstChar{c->c.uppercase()}}?:"Choose a wand design in your profile")}
-         }
-         Text("Offline companion • Personal use",style=MaterialTheme.typography.bodySmall)
+          Text("Your House is your home. Your wand is ready when you are.",modifier=Modifier.fillMaxWidth().padding(vertical=12.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
         }
        }
        } else if(page=="Tutorial") {
@@ -902,7 +946,7 @@ class MainActivity : ComponentActivity() {
           LinearProgressIndicator(progress={(step+1).toFloat()/tutorialTitles.size},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
           Text(tutorialTitles[step],style=MaterialTheme.typography.titleLarge)
           Text(tutorialDescriptions[step])
-          Text("An original guided alternative based on public product descriptions; not a recreation of the unavailable proprietary tutorial screens.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+          Text("Five short lessons to help you feel at home.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
           when(step){
            0->OutlinedButton(onClick={page="Profile"}){Text("Open profile")}
            1->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -1071,6 +1115,7 @@ class MainActivity : ComponentActivity() {
         }
        }
       } else if(page=="Profile") {
+        var showProgressDetails by rememberSaveable{mutableStateOf(false)}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("YOUR WIZARD",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
@@ -1098,9 +1143,8 @@ class MainActivity : ComponentActivity() {
            Text("Level ${progression.level} • ReCaster estimate",style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
            Text("${progression.practicePoints} practice points • ${progression.practiceBadges} practice badges")
             LinearProgressIndicator(progress={progression.pointsInLevel.toFloat()/WizardProgression.POINTS_PER_ESTIMATED_LEVEL},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
-            Text("ReCaster estimate: each successful physical cast gives one point; 50 points advance a level. Each spell earns a practice badge after ten physical successes.")
-            Text("Optional path estimate: start with five spells, then add five per level. The catalog stays open, and wand-native casts are never blocked.")
          }
+          TextButton(onClick={showProgressDetails=true}){Text("How progress works")}
          Button(onClick={page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
          Text("Customize your identity",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
          OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
@@ -1133,16 +1177,17 @@ class MainActivity : ComponentActivity() {
          var animalPickerOpen by rememberSaveable{mutableStateOf(false)}
          var animalSearch by rememberSaveable{mutableStateOf("")}
          var previewSpirit by rememberSaveable{mutableStateOf(false)}
+          var showSpiritDetails by rememberSaveable{mutableStateOf(false)}
          val selectedSpirit=SpiritFormCatalog.find(wizard.patronus)
-         Text("ReCaster's original 75-animal guide is a substitute, not the original app's animal catalog or videos.")
-         TextButton(onClick={animalPickerOpen=true}){Text("Choose from the ReCaster animal guide")}
+          TextButton(onClick={animalPickerOpen=true}){Text("Choose your spirit form")}
          OutlinedTextField(value=wizard.patronus,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(patronus=v)},label={Text("Patronus preference")},singleLine=true)
-         Text(if(mediaStore.patronusNames().isEmpty())"Guardian videos are not yet available in your magic library." else "Choose your guardian or let magic decide.")
+          Text(if(mediaStore.patronusNames().isEmpty())"Choose an animal form, or add a personal video later." else "Choose an animal form or preview a personal video.")
          selectedSpirit?.let{form->
           SpiritFormArtwork(form)
-          Text("Original ReCaster spirit-form illustration • ${form.name}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+           Text(form.name,style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
           TextButton(onClick={previewSpirit=true}){Text("Preview spirit form")}
          }
+          TextButton(onClick={showSpiritDetails=true}){Text("About spirit forms")}
          Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wizard.patronus.isBlank()||PatronusMedia.key(wizard.patronus)=="random",onClick={wizard=wizard.copy(patronus="Random")});Text("Random")}
          mediaStore.patronusNames().forEach{guardian->
           Row(verticalAlignment=Alignment.CenterVertically){
@@ -1169,12 +1214,18 @@ class MainActivity : ComponentActivity() {
            }
           }
          }
+          if(showSpiritDetails)AlertDialog(
+           onDismissRequest={showSpiritDetails=false},
+           title={Text("About spirit forms")},
+           text={Text("ReCaster includes 75 original animal illustrations as a personal-use alternative. They are not the original app’s Patronus catalog or videos; personal media can be added from your magic library.")},
+           confirmButton={TextButton(onClick={showSpiritDetails=false}){Text("Got it")}}
+          )
          if(previewSpirit&&selectedSpirit!=null)androidx.compose.ui.window.Dialog(onDismissRequest={previewSpirit=false}){
           Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF1C1428))){
            Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
             Text(selectedSpirit.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=ArcaneGold)
             SpiritFormArtwork(selectedSpirit,Modifier.fillMaxWidth().height(230.dp))
-            Text("Original ReCaster illustration, not an original Magic Caster video.")
+             Text("An original ReCaster illustration.")
             Button(onClick={previewSpirit=false}){Text("Close")}
            }
           }
@@ -1186,6 +1237,12 @@ class MainActivity : ComponentActivity() {
          Text(wizardStatus)
         }
        }
+        if(showProgressDetails)AlertDialog(
+         onDismissRequest={showProgressDetails=false},
+         title={Text("Your practice progress")},
+         text={Text("ReCaster uses a local estimate: each successful physical cast adds one point, 50 points advance a level, and ten successes on a spell earn a practice badge. The level path is only a guide; every spell remains available and wand-native casts are never locked.")},
+         confirmButton={TextButton(onClick={showProgressDetails=false}){Text("Got it")}}
+        )
       } else if(page=="Settings") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -1399,22 +1456,47 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Spells") {
        var spellSearch by rememberSaveable{mutableStateOf("")}
         var estimatedPath by rememberSaveable{mutableStateOf(false)}
-        val progression=remember(progressRevision){WizardProgression.from(SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)})}
+         val spellPractice=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
+         val progression=remember(progressRevision){WizardProgression.from(spellPractice)}
+         val masteredSpells=spellPractice.count{it.mastered}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item {
-         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-       Text("THE SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-       Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-       Text("Learn the incantations. Practice the movements. Track your progress.",color=MaterialTheme.colorScheme.secondary)
-         Text("ReCaster estimate: one point per successful physical cast, 50 points per level, and one practice badge after ten successes on a spell. Original numbers and unlock order remain unknown.")
+          Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+           Card(
+            modifier=Modifier.fillMaxWidth().border(1.dp,ArcaneGold.copy(alpha=0.54f),RoundedCornerShape(24.dp)),
+            shape=RoundedCornerShape(24.dp),
+            colors=CardDefaults.cardColors(containerColor=Color(0xFF21172D))
+           ){
+            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+              Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+               Text("YOUR SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+               Text("Choose a spell",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=Color(0xFFFFF3D8))
+               Text("Study its movement, then bring it to life.",color=Color(0xFFD8C9DE))
+              }
+              ArcaneSigil(Modifier.size(70.dp))
+             }
+             HorizontalDivider(color=ArcaneGold.copy(alpha=0.22f))
+             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+              Text("$masteredSpells / ${SpellCatalog.entries.size} practice badges",style=MaterialTheme.typography.labelLarge,color=Color(0xFFF1E8D8))
+              Text("Level ${progression.level}",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+             }
+             LinearProgressIndicator(
+              progress={masteredSpells.toFloat()/SpellCatalog.entries.size.coerceAtLeast(1)},
+              modifier=Modifier.fillMaxWidth(),
+              color=ArcaneGold,
+              trackColor=Color(0xFF463550)
+             )
+            }
+           }
          Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-          FilterChip(selected=!estimatedPath,onClick={estimatedPath=false},label={Text("All 61 spells")})
-          FilterChip(selected=estimatedPath,onClick={estimatedPath=true},label={Text("Estimated level path")})
+           FilterChip(selected=!estimatedPath,onClick={estimatedPath=false},label={Text("All spells")})
+           FilterChip(selected=estimatedPath,onClick={estimatedPath=true},label={Text("Progress path")})
          }
-         if(estimatedPath)Text("ReCaster-only approximation: ${progression.estimatedUnlockedSpellCount} of ${SpellCatalog.entries.size} shown at level ${progression.level}. Five spells start open; five more appear each level. Switch to All spells anytime; native wand casts are unaffected.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+          if(estimatedPath)Text("A ReCaster practice estimate • ${progression.estimatedUnlockedSpellCount} shown at this level. The full spellbook is always available.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
        OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        Text(if(wandReady)"${observedFirmwareSpellNames.size} wand-native spell names learned from this wand." else "Connect your wand to receive firmware-recognized spells; no template import is required.")
-        TextButton(onClick={page="Restore"}){Text("Optional local matching tools • ${importedNames.size} templates")}
+         Text(if(wandReady)"Wand connected • ${observedFirmwareSpellNames.size} native spells learned" else "Connect your wand to cast; the spellbook is ready now.")
+         TextButton(onClick={page="Restore"}){Text("More practice tools")}
        Text(practiceStatus)
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
        var advanced by rememberSaveable{mutableStateOf(false)}
@@ -1446,26 +1528,39 @@ class MainActivity : ComponentActivity() {
          val expanded=selectedSpell==entry.name
          var spellTools by rememberSaveable(entry.name){mutableStateOf(false)}
          val mastery=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL).successes.coerceIn(0,10)}
-          OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-           SpellIllustration(entry.name)
-          Row(verticalAlignment=Alignment.CenterVertically){
-           Text("✧",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
-           Spacer(Modifier.width(12.dp))
-           Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
-          }
-          val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
-          Text(originalInfo["description"]?:entry.description)
-          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(entry.category.toString(),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium);Text(if(mastery==10)"Practice badge earned" else "$mastery / 10 successes",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
-          LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
-          TextButton(onClick={selectedSpell=if(expanded)"" else entry.name}) { Text(if(expanded) "Close spell" else "Explore spell") }
+           OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF1C1625))) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Box{
+             SpellIllustration(entry.name,Modifier.fillMaxWidth().height(188.dp))
+             Column(
+              Modifier.align(Alignment.BottomStart).fillMaxWidth().background(
+               Brush.verticalGradient(listOf(Color.Transparent,Color(0xE8100C16))),
+               RoundedCornerShape(bottomStart=18.dp,bottomEnd=18.dp)
+              ).padding(horizontal=14.dp,vertical=12.dp),
+              verticalArrangement=Arrangement.spacedBy(2.dp)
+             ){
+              Text(entry.category.toString().replace('_',' '),style=MaterialTheme.typography.labelSmall,color=Color(0xFFE8CF9E))
+              Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=Color.White)
+             }
+            }
+           val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
+           Text(originalInfo["description"]?:entry.description,maxLines=2)
+           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+            Text(if(mastery==10)"Practice badge earned" else "Practice • $mastery / 10",color=ArcaneGold,style=MaterialTheme.typography.labelLarge)
+            Text(if(entry.name in importedNames)"Template ready" else "Wand-ready",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelSmall)
+           }
+           LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
+           TextButton(onClick={selectedSpell=if(expanded)"" else entry.name}) { Text(if(expanded) "Close study" else "Open spell study") }
           if(expanded) {
-           Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level (not an unlock): ${originalInfo["required_level"]?:entry.referenceLevel}")
-           originalInfo["incantation_name"]?.let{Text(it)}
-           originalInfo["pronunciation"]?.let{Text("Pronunciation: "+it)}
-           originalInfo["difficulty"]?.let{Text("Difficulty: "+it)}
-           originalInfo["notable_uses"]?.let{Text(it)}
-           originalInfo["spell_active"]?.let{Text("Manifest availability: "+if(it=="true")"Active" else "Inactive")}
-           originalInfo["compatible_devices"]?.takeIf{it!="[]"}?.let{Text("Documented devices: "+it)}
+            TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide spell notes" else "Spell notes")}
+            if(spellTools){
+             Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
+             originalInfo["incantation_name"]?.let{Text(it)}
+             originalInfo["pronunciation"]?.let{Text("Pronunciation: "+it)}
+             originalInfo["difficulty"]?.let{Text("Difficulty: "+it)}
+             originalInfo["notable_uses"]?.let{Text(it)}
+             originalInfo["spell_active"]?.let{Text("Manifest availability: "+if(it=="true")"Active" else "Inactive")}
+             originalInfo["compatible_devices"]?.takeIf{it!="[]"}?.let{Text("Documented devices: "+it)}
+            }
            if(entry.name.equals("Colovaria",true)){
             Text("Choose your house")
             WizardHouse.entries.forEach{house->
@@ -1500,7 +1595,12 @@ class MainActivity : ComponentActivity() {
            }
             Text("Movement guide",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
             MovementGuidePanel(entry.name)
-            Text(if(entry.name in importedNames)"Optional local motion template installed." else "No local motion template. This does not block spell events sent by the wand firmware.")
+             Text(
+              if(entry.name in importedNames)"Optional local motion matching is available for this spell."
+              else "Wand-native spell recognition works without importing a template.",
+              style=MaterialTheme.typography.bodySmall,
+              color=MaterialTheme.colorScheme.secondary
+             )
            val trace=remember(entry.name,importedNames,importStatus){references.records().firstOrNull{it.name==entry.name}?.let{GestureNormalization.normalize(GestureReferenceParser.parse(it.name,it.path).points)}}
            if(trace!=null){
              Text("Local matching template",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.secondary)

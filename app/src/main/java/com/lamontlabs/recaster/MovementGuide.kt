@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,11 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.spell.BuiltInMovementGuide
 import com.lamontlabs.recaster.spell.MovementGuideCatalog
@@ -43,32 +51,67 @@ fun MovementGuidePanel(spellName: String) {
         Text("Movement guide unavailable.")
         return
     }
+    var showDetails by remember(spellName) { mutableStateOf(false) }
+    val isSuggestion = guide.origin == MovementGuideOrigin.RECASTER_SUGGESTION
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            if (guide.origin == MovementGuideOrigin.LICENSED_DIAGRAM) {
-                "Licensed source diagram"
-            } else {
-                "ReCaster suggestion • unverified"
-            },
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.secondary
-        )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1D1726))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "MOVEMENT STUDY",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFBDA5D4),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text("Follow the wand path", style = MaterialTheme.typography.titleMedium)
+                }
+                TextButton(onClick = { showDetails = true }) {
+                    Text(if (isSuggestion) "About this guide" else "Source")
+                }
+            }
 
-        when (guide.origin) {
-            MovementGuideOrigin.LICENSED_DIAGRAM -> LicensedGuideImage(guide)
-            MovementGuideOrigin.RECASTER_SUGGESTION -> SuggestedGuideDrawing(guide)
+            when (guide.origin) {
+                MovementGuideOrigin.LICENSED_DIAGRAM -> LicensedGuideImage(guide)
+                MovementGuideOrigin.RECASTER_SUGGESTION -> SuggestedGuideDrawing(guide)
+            }
+
+            Text(guide.instruction, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (isSuggestion) "Original practice suggestion" else "Licensed gesture reference",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
         }
+    }
 
-        Text(guide.instruction, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            if (guide.origin == MovementGuideOrigin.LICENSED_DIAGRAM) {
-                "Practice reference only. Local motion matching is optional; spells sent by wand firmware are handled without a template import."
-            } else {
-                "Original visual suggestion only. It is not a verified source movement and is not used for wand recognition or scored practice."
+    if (showDetails) {
+        AlertDialog(
+            onDismissRequest = { showDetails = false },
+            title = { Text(if (isSuggestion) "About this movement" else "Movement source") },
+            text = {
+                Text(
+                    if (isSuggestion) {
+                        "This is an original visual suggestion, not a verified source movement. It is not used for wand recognition or scored practice."
+                    } else {
+                        "This MIT-licensed diagram is a visual practice reference. Wand-native spell recognition works without importing a motion template."
+                    }
+                )
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.secondary
+            confirmButton = {
+                TextButton(onClick = { showDetails = false }) { Text("Got it") }
+            }
         )
     }
 }
@@ -94,8 +137,10 @@ private fun LicensedGuideImage(guide: BuiltInMovementGuide) {
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 280.dp)
-                .background(Color.Black)
+                .heightIn(min = 184.dp, max = 248.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0xFF564363), RoundedCornerShape(16.dp))
+                .background(Color(0xFF09070D))
         )
     }
 }
@@ -105,10 +150,25 @@ private fun SuggestedGuideDrawing(guide: BuiltInMovementGuide) {
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(180.dp)
-            .background(Color(0xFF100D19))
+            .height(204.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF21172D), Color(0xFF0C0A12), Color(0xFF15101D))
+                )
+            )
+            .border(1.dp, Color(0xFF715987), RoundedCornerShape(16.dp))
             .semantics { contentDescription = guide.instruction }
     ) {
+        for (x in 1..5) {
+            for (y in 1..3) {
+                drawCircle(
+                    Color(0xFFBDA5D4).copy(alpha = 0.09f),
+                    radius = 1.1.dp.toPx(),
+                    center = androidx.compose.ui.geometry.Offset(size.width * x / 6f, size.height * y / 4f)
+                )
+            }
+        }
         val points = guide.points
         fun point(index: Int) = androidx.compose.ui.geometry.Offset(
             size.width * (0.5f + points[index].x.toFloat() * 0.46f),
@@ -117,14 +177,23 @@ private fun SuggestedGuideDrawing(guide: BuiltInMovementGuide) {
 
         points.indices.drop(1).forEach { index ->
             drawLine(
+                color = Color(0xFFE9C77B).copy(alpha = 0.2f),
+                start = point(index - 1),
+                end = point(index),
+                strokeWidth = 11.dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+            drawLine(
                 color = Color(0xFFE9C77B),
                 start = point(index - 1),
                 end = point(index),
-                strokeWidth = 4.dp.toPx(),
+                strokeWidth = 3.5.dp.toPx(),
                 cap = androidx.compose.ui.graphics.StrokeCap.Round
             )
         }
+        drawCircle(Color(0xFF72B8A4).copy(alpha = 0.25f), radius = 15.dp.toPx(), center = point(0))
         drawCircle(Color(0xFF72B8A4), radius = 7.dp.toPx(), center = point(0))
+        drawCircle(Color(0xFFD96577).copy(alpha = 0.25f), radius = 15.dp.toPx(), center = point(points.lastIndex))
         drawCircle(Color(0xFFD96577), radius = 7.dp.toPx(), center = point(points.lastIndex))
     }
     Row(
