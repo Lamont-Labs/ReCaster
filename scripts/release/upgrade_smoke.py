@@ -204,7 +204,7 @@ def smoke(apk, update_apk, output, evidence):
         require(playback_switch.attrib.get('checked') == 'true',
                 'Baseline playback preference could not be enabled through Settings')
         click_text('Spells')
-        click_text('Explore spell', scroll=True)
+        click_text('Open spell study', scroll=True)
         click_text('Simulate successful cast', scroll=True)
         _, xml = ui()
         (evidence / 'release-practice-ui.xml').write_bytes(xml)
