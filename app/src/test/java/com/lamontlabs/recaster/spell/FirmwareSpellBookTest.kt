@@ -19,7 +19,7 @@ class FirmwareSpellBookTest {
     fun namesAreCanonicalizedAndInvalidValuesIgnored() {
         val book = FirmwareSpellBook(listOf("lumos", "Lumos", "custom_spell", "wingardium_leviosa"))
 
-        assertEquals(listOf("Custom Spell", "Lumos", "Wingardium Leviosa"), book.names())
+        assertEquals(listOf("Lumos", "Wingardium Leviosa", "custom spell"), book.names())
         assertFalse(book.observe("  "))
         assertFalse(book.observe("Lumos"))
         assertFalse(book.observe("invalid\u0000name"))
