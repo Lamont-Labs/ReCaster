@@ -47,6 +47,12 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertFalse(completed)
         self.assertEqual(clicks, [])
 
+    def test_smoke_opens_more_tools_before_settings(self):
+        clicks = []
+        smoke_tools.open_settings_from_home(
+            lambda control, scroll=False: clicks.append((control, scroll)))
+        self.assertEqual(clicks, [('More tools', True), ('Settings', True)])
+
     def test_smoke_targets_playback_switch_by_its_label(self):
         tree = ET.fromstring(
             '<hierarchy><node>'
