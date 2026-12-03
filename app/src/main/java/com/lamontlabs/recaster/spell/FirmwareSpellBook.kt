@@ -63,12 +63,14 @@ class LocalFirmwareSpellStore(
 }
 
 object PhysicalSpellPool {
-    fun available(
-        firmwareObserved: Iterable<String>,
-        localTemplates: Iterable<String>,
-        localMotionAvailable: Boolean
-    ): List<String> = buildSet {
-        firmwareObserved.forEach { if (it.isNotBlank()) add(it) }
-        if (localMotionAvailable) localTemplates.forEach { if (it.isNotBlank()) add(it) }
-    }.sorted()
+    fun available(firmwareObserved: Iterable<String>): List<String> =
+        firmwareObserved.filter { it.isNotBlank() }.distinct().sorted()
+
+    fun shared(firstWand: Iterable<String>, secondWand: Iterable<String>): List<String> {
+        val secondByKey = secondWand.associateBy(SpellNames::key)
+        return firstWand
+            .filter { it.isNotBlank() && SpellNames.key(it) in secondByKey }
+            .distinct()
+            .sorted()
+    }
 }
