@@ -12,7 +12,7 @@ class FirmwareSpellBookTest {
 
         assertTrue(book.observe("lumos"))
         assertEquals(listOf("Lumos"), book.names())
-        assertEquals(listOf("Lumos"), PhysicalSpellPool.available(book.names(), emptyList(), false))
+        assertEquals(listOf("Lumos"), PhysicalSpellPool.available(book.names()))
     }
 
     @Test
@@ -27,16 +27,18 @@ class FirmwareSpellBookTest {
     }
 
     @Test
-    fun localTemplatesOnlyJoinPoolWhenMotionIsAvailable() {
-        val templates = listOf("Accio", "Protego")
+    fun physicalPoolContainsOnlyFirmwareEvents() {
+        assertEquals(listOf("Lumos"), PhysicalSpellPool.available(listOf("Lumos", "Lumos", " ")))
+    }
 
+    @Test
+    fun twoWandPoolRequiresTheSameFirmwareSpellFromBothWands() {
         assertEquals(
-            listOf("Lumos"),
-            PhysicalSpellPool.available(listOf("Lumos"), templates, localMotionAvailable = false)
-        )
-        assertEquals(
-            listOf("Accio", "Lumos", "Protego"),
-            PhysicalSpellPool.available(listOf("Lumos"), templates, localMotionAvailable = true)
+            listOf("Lumos", "wingardium_leviosa"),
+            PhysicalSpellPool.shared(
+                listOf("Lumos", "wingardium_leviosa", "Accio"),
+                listOf("lumos", "Wingardium Leviosa", "Nox")
+            )
         )
     }
 

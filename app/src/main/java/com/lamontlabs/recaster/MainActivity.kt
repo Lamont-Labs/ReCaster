@@ -128,14 +128,12 @@ class MainActivity : ComponentActivity() {
  private lateinit var transport: AndroidBleTransport
  private var localDuel by mutableStateOf<LocalDuel?>(null)
  private var localPhysical by mutableStateOf(false)
- private var localRounds by mutableStateOf(0)
- private val localMatchFinished get()=localOne>=3||localTwo>=3||localRounds>=9
- private var localOne by mutableStateOf(0)
- private var localTwo by mutableStateOf(0)
+  private var duelingClubMatch by mutableStateOf(DuelingClubMatch())
+  private val localMatchFinished get()=duelingClubMatch.finished
  private fun localCast(player:WandPlayer,name:String?){
   val before=localDuel?:return
   val after=before.cast(player,name,challengeNow())
-  if(!before.finished&&after.finished){localRounds++;if(after.winner==WandPlayer.ONE)localOne++;if(after.winner==WandPlayer.TWO)localTwo++}
+   if(!before.finished&&after.finished)duelingClubMatch=duelingClubMatch.recordRound(after.winner)
   localDuel=after
  }
  private lateinit var secondTransport:AndroidBleTransport
@@ -273,6 +271,7 @@ class MainActivity : ComponentActivity() {
  private lateinit var wizardStore:LocalWizardStore
  private var wizard by mutableStateOf(WizardProfile())
  private var wizardStatus by mutableStateOf("")
+  private var tutorialStep by mutableStateOf(0)
  private var audio: AudioTrack?=null
  private lateinit var mediaStore:LocalMediaStore
  private var mediaPlayer:android.media.MediaPlayer?=null
@@ -281,13 +280,22 @@ class MainActivity : ComponentActivity() {
  private var mediaStatus by mutableStateOf("")
  private var playbackRevision by mutableStateOf(0L)
  private var videoFile by mutableStateOf<String?>(null)
- private fun showPayoff(file:String?){playbackRevision++;videoFile=file}
+  private var builtInPayoffEvent by mutableStateOf<MagicEvent?>(null)
+  private val builtInPayoffTimeout=Runnable{builtInPayoffEvent=null}
+  private fun showPayoff(file:String?){handler.removeCallbacks(builtInPayoffTimeout);builtInPayoffEvent=null;playbackRevision++;videoFile=file}
+  private fun showBuiltInPayoff(event:MagicEvent){
+   if(!autoVideo)return
+   handler.removeCallbacks(builtInPayoffTimeout)
+   playbackRevision++;videoFile=null;builtInPayoffEvent=event
+   handler.postDelayed(builtInPayoffTimeout,2400)
+  }
  private val pendingPayoffs=ArrayDeque<String>()
- private fun closePayoff(){pendingPayoffs.clear();showPayoff(null)}
+  private fun closePayoff(){handler.removeCallbacks(builtInPayoffTimeout);builtInPayoffEvent=null;pendingPayoffs.clear();showPayoff(null)}
  private fun advancePayoff(){showPayoff(pendingPayoffs.removeFirstOrNull())}
  private fun queueCelebration(){
   if(!autoVideo)return
-  val file=mediaStore.eventFile(MagicEvent.CELEBRATION)?.absolutePath?:return
+   val file=mediaStore.eventFile(MagicEvent.CELEBRATION)?.absolutePath
+   if(file==null){showBuiltInPayoff(MagicEvent.CELEBRATION);return}
   if(videoFile==null)showPayoff(file)
   else if(videoFile!=file&&file !in pendingPayoffs)pendingPayoffs.addLast(file)
  }
@@ -325,23 +333,37 @@ class MainActivity : ComponentActivity() {
   }
  }
  private var movementPlayer:android.media.MediaPlayer?=null
+  private var movementAudio:AudioTrack?=null
  private var castingTouch=false
  private var wandReady by mutableStateOf(false)
  private var secondReady by mutableStateOf(false)
- private fun stopMovement(){if(::transport.isInitialized)transport.stopCastingGlow();movementPlayer?.release();movementPlayer=null;castingTouch=false}
+  private fun stopMovement(){if(::transport.isInitialized)transport.stopCastingGlow();movementPlayer?.release();movementPlayer=null;movementAudio?.release();movementAudio=null;castingTouch=false}
+  private fun startMovementSynth(){
+   val samples=SpellFeedback.pcm(FeedbackCue(0xFF8DB9D8,92.0,110.0,1200))
+   try{
+    val track=AudioTrack.Builder()
+     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+     .setAudioFormat(AudioFormat.Builder().setSampleRate(22050).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+     .setBufferSizeInBytes(samples.size*2).setTransferMode(AudioTrack.MODE_STATIC).build()
+    movementAudio=track
+    if(track.write(samples,0,samples.size)==samples.size&&track.setLoopPoints(0,samples.size-1,-1)==AudioTrack.SUCCESS)track.play()
+    else{track.release();movementAudio=null}
+   }catch(e:RuntimeException){movementAudio?.release();movementAudio=null}
+  }
  private fun startMovement(){
   if(castingTouch||!wandReady||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))return
   closePayoff()
   castingTouch=true
   if(hardwareEffects)transport.startCastingGlow()
-  val file=mediaStore.eventFile(MagicEvent.WAND_MOVEMENT)?:return
+   val file=mediaStore.eventFile(MagicEvent.WAND_MOVEMENT)
+   if(file==null){startMovementSynth();return}
   try{
    val player=android.media.MediaPlayer();movementPlayer=player
    player.setDataSource(file.absolutePath);player.isLooping=true
    player.setOnPreparedListener{if(movementPlayer===it&&castingTouch)it.start()}
    player.setOnErrorListener{p,_,_->if(movementPlayer===p){p.release();movementPlayer=null};true}
    player.prepareAsync()
-  }catch(e:Exception){movementPlayer?.release();movementPlayer=null}
+   }catch(e:Exception){movementPlayer?.release();movementPlayer=null;startMovementSynth()}
  }
  private fun wandStatus(value:String){
   if(value.startsWith("Scan")||value=="Bluetooth permissions required"||value=="Bluetooth unavailable or disabled"){
@@ -361,7 +383,11 @@ class MainActivity : ComponentActivity() {
   }
  }
  private fun playEvent(event:MagicEvent){
-  val file=mediaStore.eventFile(event)?:return
+   val file=mediaStore.eventFile(event)
+   if(file==null){
+    if(event.kind==SpellMediaKind.VIDEO)showBuiltInPayoff(event) else playSynth(event.name)
+    return
+   }
   if(event.kind==SpellMediaKind.VIDEO){if(autoVideo){closePayoff();showPayoff(file.absolutePath)};return}
   mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null
   try{
@@ -391,7 +417,7 @@ class MainActivity : ComponentActivity() {
   playSynth(name)
  }
  private fun playSynth(name:String){
-  audio?.release(); audio=null
+   mediaPlayer?.release();mediaPlayer=null;audio?.release(); audio=null
   val samples=SpellFeedback.pcm(SpellFeedback.cue(name))
   try {
    val track=AudioTrack.Builder()
@@ -494,12 +520,10 @@ class MainActivity : ComponentActivity() {
    }
   }
   private fun physicalSpellPool():List<String> =
-   PhysicalSpellPool.available(observedFirmwareSpellNames,importedNames,primaryMotion)
+   PhysicalSpellPool.available(observedFirmwareSpellNames)
   private fun displaySpellName(name:String):String=SpellCatalog.find(name)?.name?:SpellNames.display(name)
   private fun localDuelSpellPool():List<String> {
-   if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())return importedNames.sorted()
-   val secondByKey=observedSecondFirmwareSpellNames.associateBy(SpellNames::key)
-   return observedFirmwareSpellNames.filter{SpellNames.key(it) in secondByKey}.distinct().sorted()
+   return PhysicalSpellPool.shared(observedFirmwareSpellNames,observedSecondFirmwareSpellNames)
   }
  private fun reloadReferences(){
   handler.removeCallbacks(flushCast)
@@ -734,7 +758,7 @@ class MainActivity : ComponentActivity() {
      ArcaneBackdrop()
      Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
       val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
-      var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
+       var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
       var page by rememberSaveable { mutableStateOf("Home") }
       if(onboarding>=0){
        LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally){
@@ -743,12 +767,17 @@ class MainActivity : ComponentActivity() {
          ArcaneSigil(Modifier.size(200.dp))
          Text("R E C A S T E R",style=MaterialTheme.typography.headlineLarge,fontFamily=FontFamily.Serif,color=ArcaneGold)
          Spacer(Modifier.height(12.dp))
-         Text("WELCOME • STEP "+(onboarding+1)+" OF 3",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
+          Text("WELCOME • STEP "+(onboarding+1)+" OF 4",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
         }
         item{
          Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-          Text(listOf("Magic awaits","Find your magic","Awaken your wand")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
-          Text(listOf("Enter a world of spells, enchantments and discovery.","Create your wizard identity and explore your spellbook at your own pace.","Connect your Magic Caster Wand when it is ready, or explore the spellbook without it. Built-in wand spell events need no resource imports; local motion matching is optional.")[onboarding])
+           Text(listOf("Magic awaits","Find your House","Meet your wand","Awaken your wand")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
+           Text(listOf(
+            "Enter a world of spells, enchantments and discovery.",
+            "Create your wizard identity and choose the House that feels right.",
+            "Choose your wand design if you know it. This profile choice does not identify or configure Bluetooth hardware.",
+            "Connect your Magic Caster Wand when it is ready, or explore the spellbook without it. Built-in wand spell events need no resource imports; local motion matching is optional."
+           )[onboarding])
           if(onboarding==1){
            OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
            WizardHouse.entries.forEach{house->
@@ -758,13 +787,26 @@ class MainActivity : ComponentActivity() {
             }
            }
           }
+          if(onboarding==2){
+            Text("Wand design",style=MaterialTheme.typography.titleLarge)
+            WandDesign.entries.forEach{design->
+             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+              RadioButton(selected=wizard.wandDesign==design,onClick={wizard=wizard.copy(wandDesign=design)})
+              Column{
+               Text(design.name.lowercase().replaceFirstChar{it.uppercase()})
+               Text(design.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+             }
+          }
+           }
+          }
           Button(modifier=Modifier.fillMaxWidth(),onClick={
-           if(onboarding==1&&!wizardStore.save(wizard)){wizardStatus="Could not save profile"}
-           else if(onboarding<2){wizardStatus="";onboarding++}
+           if(onboarding in 1..2&&!wizardStore.save(wizard)){wizardStatus="Could not save profile"}
+           else if(onboarding<3){wizardStatus="";onboarding++}
            else{welcomePrefs.edit().putBoolean("complete",true).apply();onboarding=-1;page="Devices"}
-          }){Text(listOf("Enter","Continue","Connect my wand")[onboarding])}
-          if(onboarding==1&&wizardStatus.isNotEmpty())Text(wizardStatus)
-          if(onboarding==2)OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={welcomePrefs.edit().putBoolean("complete",true).apply();onboarding=-1;page="Spells"}){Text("Explore without a wand")}
+          }){Text(listOf("Enter","Continue","Continue","Connect my wand")[onboarding])}
+          if(onboarding==2)TextButton(modifier=Modifier.fillMaxWidth(),onClick={if(wizardStore.save(wizard)){wizardStatus="";onboarding++}else wizardStatus="Could not save profile"}){Text("Choose later")}
+          if(onboarding==3)OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={welcomePrefs.edit().putBoolean("complete",true).apply();onboarding=-1;page="Spells"}){Text("Explore without a wand")}
+          if(wizardStatus.isNotEmpty())Text(wizardStatus)
           if(onboarding>0)TextButton(onClick={onboarding--}){Text("Back")}
          }
         }
@@ -793,7 +835,21 @@ class MainActivity : ComponentActivity() {
         }
        }
       }
-      if(page=="Home") {
+      builtInPayoffEvent?.let{event->
+       androidx.compose.ui.window.Dialog(onDismissRequest={closePayoff()}){
+        Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xF11C1428))){
+         Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+          Text(when(event){MagicEvent.MISHAP->"Cast feedback";MagicEvent.CELEBRATION->"Practice milestone";MagicEvent.DUEL_INTRO->"Duel begins";else->"Wand effect"},style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=ArcaneGold)
+          SpellIllustration(event.name,Modifier.fillMaxWidth().height(188.dp))
+          Text(when(event){MagicEvent.MISHAP->"That movement was not recognized. Try again when ready.";MagicEvent.CELEBRATION->"A ReCaster practice milestone. Original level and badge rules remain unverified.";MagicEvent.DUEL_INTRO->"Prepare for a three-round ReCaster duel.";else->"An original ReCaster visual effect."})
+          Text("Original ReCaster animation • no copied or licensed clip",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+          Button(onClick={closePayoff()}){Text("Continue")}
+         }
+        }
+       }
+      }
+       var selectedSpell by rememberSaveable{mutableStateOf("")}
+       if(page=="Home") {
        var showMoreHome by rememberSaveable{mutableStateOf(false)}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
@@ -807,7 +863,7 @@ class MainActivity : ComponentActivity() {
           }
          }
         }
-        items(listOf("Casting" to "Cast built-in wand spells without importing templates","Spells" to "Browse guides and practice","Duel" to "Play a spell duel")) { (destination,description) ->
+        items(listOf("Tutorial" to "Set up your profile and learn a first spell","Casting" to "Cast built-in wand spells without importing templates","Spells" to "Browse guides and practice","Local Duel" to "Three-round spell duel with two wands or simulation")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
@@ -817,19 +873,58 @@ class MainActivity : ComponentActivity() {
           Text(if(showMoreHome)"Hide more tools" else "More tools")
          }
         }
-        if(showMoreHome)items(listOf("Restore" to "Optional local templates, effects and media","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
+        if(showMoreHome)items(listOf("Restore" to "Optional local templates, effects and media","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Practice Duel" to "ReCaster single-player duel mode","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
           Column(Modifier.padding(20.dp)){Text(if(destination=="Restore")"Optional resources" else destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
         }
         item {
          OutlinedCard(onClick={page="Profile"},modifier=Modifier.fillMaxWidth()){
-          Column(Modifier.padding(20.dp)){Text(wizard.name.ifBlank{"Wizard profile"},style=MaterialTheme.typography.titleLarge);Text("House: "+wizard.house.name);Text("Personalize your wand and magic")}
+           Column(Modifier.padding(20.dp)){Text(wizard.name.ifBlank{"Wizard profile"},style=MaterialTheme.typography.titleLarge);Text("House: "+wizard.house.name);Text(wizard.wandDesign?.let{"Wand: "+it.name.lowercase().replaceFirstChar{c->c.uppercase()}}?:"Choose a wand design in your profile")}
          }
          Text("Offline companion • Personal use",style=MaterialTheme.typography.bodySmall)
         }
        }
-      } else if(page=="Casting") {
+       } else if(page=="Tutorial") {
+        val tutorialTitles=listOf("Set up your wizard","Connect a wand","Study a movement","Cast your first spell","Review your progress")
+        val tutorialDescriptions=listOf(
+         "Choose a House and optional wand design. Your profile remains local to this phone.",
+         "Pair a wand when available. This step is optional; the spellbook and simulation remain usable without hardware.",
+         "Study the Lumos movement guide, then open the spellbook for the full lesson.",
+         "Try a physical cast if connected, or use the spellbook's simulation for practice.",
+         "Review local practice badges and estimated level. These are ReCaster rules, not the unpublished original unlock table."
+        )
+        val step=tutorialStep.coerceIn(0,tutorialTitles.lastIndex)
+        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+         item{
+          Text("FIRST SPELL LESSON • ${step+1} OF ${tutorialTitles.size}",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+          Text("ReCaster tutorial",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+          LinearProgressIndicator(progress={(step+1).toFloat()/tutorialTitles.size},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
+          Text(tutorialTitles[step],style=MaterialTheme.typography.titleLarge)
+          Text(tutorialDescriptions[step])
+          Text("An original guided alternative based on public product descriptions; not a recreation of the unavailable proprietary tutorial screens.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+          when(step){
+           0->OutlinedButton(onClick={page="Profile"}){Text("Open profile")}
+           1->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            OutlinedButton(onClick={page="Devices"}){Text("Open Devices")}
+            TextButton(onClick={tutorialStep=2}){Text("Skip for now")}
+           }
+           2->{
+            SpellIllustration("Lumos")
+            MovementGuidePanel("Lumos")
+            OutlinedButton(onClick={page="Spells";selectedSpell="Lumos"}){Text("Open Lumos lesson")}
+           }
+           3->Button(onClick={if(wandReady){practiceTarget="Lumos";page="Casting"}else{selectedSpell="Lumos";page="Spells"}}){Text(if(wandReady)"Go to casting" else "Open Lumos practice")}
+           4->OutlinedButton(onClick={page="Profile"}){Text("Open progress profile")}
+          }
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+           TextButton(enabled=step>0,onClick={tutorialStep=(step-1).coerceAtLeast(0)}){Text("Previous")}
+           if(step<tutorialTitles.lastIndex)Button(onClick={tutorialStep=step+1}){Text("Next lesson")}
+           else Button(onClick={page="Home";tutorialStep=0}){Text("Finish")}
+          }
+         }
+        }
+       } else if(page=="Casting") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          var castingTools by rememberSaveable{mutableStateOf(false)}
@@ -981,7 +1076,8 @@ class MainActivity : ComponentActivity() {
          Text("YOUR WIZARD",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
          Text("Magical identity",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
          val totals=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
-         val mastered=totals.count{it.mastered}
+          val mastered=totals.count{it.mastered}
+          val progression=remember(progressRevision){WizardProgression.from(totals)}
          val houseTint=Color(android.graphics.Color.parseColor("#"+wizard.house.color))
          Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(houseTint.copy(alpha=0.65f),ArcaneInk)),RoundedCornerShape(24.dp)).border(1.dp,ArcaneGold.copy(alpha=0.65f),RoundedCornerShape(24.dp)).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
           Box(contentAlignment=Alignment.Center){
@@ -991,14 +1087,19 @@ class MainActivity : ComponentActivity() {
           Text(wizard.name.ifBlank{"Wizard"},style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
           Text(wizard.house.name.lowercase().replaceFirstChar{it.uppercase()},style=MaterialTheme.typography.titleMedium)
           Text("Patronus • "+wizard.patronus.ifBlank{"Random"})
-          if(wizard.wandName.isNotBlank())Text(wizard.wandName)
+           if(wizard.wandName.isNotBlank())Text(wizard.wandName)
+           wizard.wandDesign?.let{Text("Wand design • "+it.name.lowercase().replaceFirstChar{c->c.uppercase()})}
           HorizontalDivider(color=ArcaneGold.copy(alpha=0.3f))
           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
            Column(horizontalAlignment=Alignment.CenterHorizontally){Text(totals.sumOf{it.successes.toLong()}.toString(),style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Successful casts",style=MaterialTheme.typography.labelSmall)}
            Column(horizontalAlignment=Alignment.CenterHorizontally){Text("$mastered / "+totals.size,style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Practice goals met",style=MaterialTheme.typography.labelSmall)}
           }
           LinearProgressIndicator(progress={mastered.toFloat()/totals.size.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
-          Text("ReCaster practice tracker: ten successful physical casts meet a spell's practice goal. This is not an original-app unlock.")
+           Text("Level ${progression.level} • ReCaster estimate",style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
+           Text("${progression.practicePoints} practice points • ${progression.practiceBadges} practice badges")
+            LinearProgressIndicator(progress={progression.pointsInLevel.toFloat()/WizardProgression.POINTS_PER_ESTIMATED_LEVEL},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
+            Text("ReCaster estimate: each successful physical cast gives one point; 50 points advance a level. Each spell earns a practice badge after ten physical successes.")
+            Text("Optional path estimate: start with five spells, then add five per level. The catalog stays open, and wand-native casts are never blocked.")
          }
          Button(onClick={page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
          Text("Customize your identity",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
@@ -1015,15 +1116,67 @@ class MainActivity : ComponentActivity() {
          }
         }
         item{
+         Text("Wand design",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
+         Text("Optional profile detail; this does not identify or configure a connected wand.")
+         WandDesign.entries.forEach{design->
+          Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+           RadioButton(selected=wizard.wandDesign==design,onClick={wizard=wizard.copy(wandDesign=design)})
+           Column{
+            Text(design.name.lowercase().replaceFirstChar{it.uppercase()})
+            Text(design.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+           }
+          }
+         }
+        }
+        item{
          Text("Your Patronus",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
+         var animalPickerOpen by rememberSaveable{mutableStateOf(false)}
+         var animalSearch by rememberSaveable{mutableStateOf("")}
+         var previewSpirit by rememberSaveable{mutableStateOf(false)}
+         val selectedSpirit=SpiritFormCatalog.find(wizard.patronus)
+         Text("ReCaster's original 75-animal guide is a substitute, not the original app's animal catalog or videos.")
+         TextButton(onClick={animalPickerOpen=true}){Text("Choose from the ReCaster animal guide")}
          OutlinedTextField(value=wizard.patronus,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(patronus=v)},label={Text("Patronus preference")},singleLine=true)
          Text(if(mediaStore.patronusNames().isEmpty())"Guardian videos are not yet available in your magic library." else "Choose your guardian or let magic decide.")
+         selectedSpirit?.let{form->
+          SpiritFormArtwork(form)
+          Text("Original ReCaster spirit-form illustration • ${form.name}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+          TextButton(onClick={previewSpirit=true}){Text("Preview spirit form")}
+         }
          Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wizard.patronus.isBlank()||PatronusMedia.key(wizard.patronus)=="random",onClick={wizard=wizard.copy(patronus="Random")});Text("Random")}
          mediaStore.patronusNames().forEach{guardian->
           Row(verticalAlignment=Alignment.CenterVertically){
            RadioButton(selected=PatronusMedia.key(wizard.patronus)==PatronusMedia.key(guardian),onClick={wizard=wizard.copy(patronus=guardian)})
            Text(guardian.replaceFirstChar{it.uppercase()},Modifier.weight(1f))
            TextButton(onClick={closePayoff();showPayoff(mediaStore.patronusVideo(guardian)?.absolutePath)}){Text("Preview")}
+          }
+         }
+         if(animalPickerOpen)androidx.compose.ui.window.Dialog(onDismissRequest={animalPickerOpen=false}){
+          Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF1C1428))){
+           Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("ReCaster spirit forms",style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif)
+            Text("Original animal selection and abstract artwork; not a reproduction of the original library.",style=MaterialTheme.typography.bodySmall)
+            OutlinedTextField(value=animalSearch,onValueChange={animalSearch=it},label={Text("Find an animal")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            LazyColumn(Modifier.heightIn(max=380.dp)){
+             items(SpiritFormCatalog.all.filter{it.name.contains(animalSearch,true)}){
+              TextButton(onClick={wizard=wizard.copy(patronus=it.name);animalPickerOpen=false},modifier=Modifier.fillMaxWidth()){
+               Text(it.name,Modifier.weight(1f))
+               Text(it.kind.name.lowercase().replace('_',' '))
+              }
+             }
+            }
+            TextButton(onClick={animalPickerOpen=false}){Text("Close")}
+           }
+          }
+         }
+         if(previewSpirit&&selectedSpirit!=null)androidx.compose.ui.window.Dialog(onDismissRequest={previewSpirit=false}){
+          Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF1C1428))){
+           Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Text(selectedSpirit.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=ArcaneGold)
+            SpiritFormArtwork(selectedSpirit,Modifier.fillMaxWidth().height(230.dp))
+            Text("Original ReCaster illustration, not an original Magic Caster video.")
+            Button(onClick={previewSpirit=false}){Text("Close")}
+           }
           }
          }
          TextButton(onClick={page="Restore"}){Text("Manage magic library")}
@@ -1112,22 +1265,24 @@ class MainActivity : ComponentActivity() {
        }
       } else if(page=="Local Duel") {
        var now by remember{mutableStateOf(challengeNow())}
-       LaunchedEffect(Unit){while(true){now=challengeNow();val before=localDuel;val after=before?.tick(now);if(before?.finished==false&&after?.finished==true)localRounds++;localDuel=after;delay(50)}}
-       DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;localOne=0;localTwo=0;localRounds=0}}
+       LaunchedEffect(Unit){while(true){now=challengeNow();val before=localDuel;val after=before?.tick(now);if(before?.finished==false&&after?.finished==true)duelingClubMatch=duelingClubMatch.recordRound(after.winner);localDuel=after;delay(50)}}
+       DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;duelingClubMatch=DuelingClubMatch()}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Local Duel",style=MaterialTheme.typography.headlineMedium)
-         Text("Player 1: $localOne • Player 2: $localTwo • Rounds: $localRounds/9")
-         if(localMatchFinished)Text(if(localOne==localTwo)"Match drawn" else if(localOne>localTwo)"Player 1 wins match" else "Player 2 wins match")
+         Text("DUELLING CLUB",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+         Text("Three-round duel",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         Text("Play all three rounds. In this ReCaster mode, the player with the most round wins takes the trophy.")
+         Text("Player 1: ${duelingClubMatch.playerOneWins} • Player 2: ${duelingClubMatch.playerTwoWins} • Rounds: ${duelingClubMatch.roundsPlayed}/${DuelingClubMatch.ROUNDS}")
+         if(localMatchFinished)Text(when(duelingClubMatch.trophyWinner){WandPlayer.ONE->"Player 1 wins the Duelling Club trophy";WandPlayer.TWO->"Player 2 wins the Duelling Club trophy";null->"Three rounds complete • Match drawn"})
          val round=localDuel
          if(round==null||round.finished){
-          if(round!=null)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins";WandPlayer.TWO->"Player 2 wins";null->"No winner"})
+          if(round!=null&&!localMatchFinished)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins this round";WandPlayer.TWO->"Player 2 wins this round";null->"Round ended without a winner"})
           val physicalPool=localDuelSpellPool()
           Button(enabled=!localMatchFinished,onClick={localPhysical=false;localDuel=LocalDuel.start(listOf("Lumos","Nox"),challengeNow())}){Text("Simulated round")}
           Button(enabled=!localMatchFinished&&wandReady&&secondReady&&physicalPool.isNotEmpty(),onClick={cancelCalibrationPractice();localPhysical=true;localDuel=LocalDuel.start(physicalPool,challengeNow())}){Text("Two-wand round")}
           if(wandReady&&secondReady&&physicalPool.isEmpty())Text("Cast at least one wand-native spell with each wand to start a no-import round.")
-          Text("With local motion templates, rounds use those matches. Otherwise, only spell names observed from both wand firmwares are used.")
-          TextButton(onClick={localOne=0;localTwo=0;localRounds=0;localDuel=null;localPhysical=false}){Text("New match / rematch")}
+          Text("Targets are limited to spell names observed from both wand firmwares.")
+          TextButton(onClick={duelingClubMatch=DuelingClubMatch();localDuel=null;localPhysical=false}){Text("New match / rematch")}
          }else{
           Text(round.spell,style=MaterialTheme.typography.headlineLarge)
           Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium)
@@ -1137,7 +1292,7 @@ class MainActivity : ComponentActivity() {
            Button(enabled=WandPlayer.ONE !in round.eliminated,onClick={localCast(WandPlayer.ONE,round.spell)}){Text("Player 1 cast")}
            Button(enabled=WandPlayer.TWO !in round.eliminated,onClick={localCast(WandPlayer.TWO,round.spell)}){Text("Player 2 cast")}
           }
-          TextButton(onClick={localDuel=round.copy(finished=true);localRounds++}){Text("Skip spell / void round")}
+          TextButton(onClick={localDuel=round.copy(finished=true);duelingClubMatch=duelingClubMatch.recordRound(null)}){Text("Skip spell / void round")}
          }
         }
        }
@@ -1196,7 +1351,7 @@ class MainActivity : ComponentActivity() {
          }
         }
        }
-      } else if(page=="Duel") {
+      } else if(page=="Practice Duel") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("THE DUELING CHAMBER",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
@@ -1243,14 +1398,20 @@ class MainActivity : ComponentActivity() {
        }
       } else if(page=="Spells") {
        var spellSearch by rememberSaveable{mutableStateOf("")}
-       var selectedSpell by rememberSaveable{mutableStateOf("")}
+        var estimatedPath by rememberSaveable{mutableStateOf(false)}
+        val progression=remember(progressRevision){WizardProgression.from(SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)})}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item {
          Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
        Text("THE SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
        Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
        Text("Learn the incantations. Practice the movements. Track your progress.",color=MaterialTheme.colorScheme.secondary)
-       Text("Reference levels are informational only; spells and actions are not locked by level. Practice counts are ReCaster-only.")
+         Text("ReCaster estimate: one point per successful physical cast, 50 points per level, and one practice badge after ten successes on a spell. Original numbers and unlock order remain unknown.")
+         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+          FilterChip(selected=!estimatedPath,onClick={estimatedPath=false},label={Text("All 61 spells")})
+          FilterChip(selected=estimatedPath,onClick={estimatedPath=true},label={Text("Estimated level path")})
+         }
+         if(estimatedPath)Text("ReCaster-only approximation: ${progression.estimatedUnlockedSpellCount} of ${SpellCatalog.entries.size} shown at level ${progression.level}. Five spells start open; five more appear each level. Switch to All spells anytime; native wand casts are unaffected.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
        OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
         Text(if(wandReady)"${observedFirmwareSpellNames.size} wand-native spell names learned from this wand." else "Connect your wand to receive firmware-recognized spells; no template import is required.")
         TextButton(onClick={page="Restore"}){Text("Optional local matching tools • ${importedNames.size} templates")}
@@ -1278,12 +1439,15 @@ class MainActivity : ComponentActivity() {
        }
          }
         }
-        val orderedSpells=SpellCatalog.entries.sortedWith(compareBy({macroStore.information(it.name)["required_level"]?.toIntOrNull()?.takeIf{level->level>0}?:it.referenceLevel},{it.name}))
-        items(orderedSpells.filter{spellSearch.isBlank()||it.name.contains(spellSearch.trim(),true)||it.category.toString().contains(spellSearch.trim(),true)},key={it.name}) { entry ->
+         val orderedSpells=SpellCatalog.entries.sortedWith(compareBy({macroStore.information(it.name)["required_level"]?.toIntOrNull()?.takeIf{level->level>0}?:it.referenceLevel},{it.name}))
+         val pathSpells=SpellCatalog.entries.take(progression.estimatedUnlockedSpellCount)
+         val visibleSpells=(if(estimatedPath)pathSpells else orderedSpells).filter{spellSearch.isBlank()||it.name.contains(spellSearch.trim(),true)||it.category.toString().contains(spellSearch.trim(),true)}
+         items(visibleSpells,key={it.name}) { entry ->
          val expanded=selectedSpell==entry.name
          var spellTools by rememberSaveable(entry.name){mutableStateOf(false)}
          val mastery=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL).successes.coerceIn(0,10)}
-         OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+          OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+           SpellIllustration(entry.name)
           Row(verticalAlignment=Alignment.CenterVertically){
            Text("✧",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
            Spacer(Modifier.width(12.dp))
@@ -1291,7 +1455,7 @@ class MainActivity : ComponentActivity() {
           }
           val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
           Text(originalInfo["description"]?:entry.description)
-          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(entry.category.toString(),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium);Text(if(mastery==10)"Practice goal met" else "$mastery / 10 successes",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(entry.category.toString(),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium);Text(if(mastery==10)"Practice badge earned" else "$mastery / 10 successes",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
           LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
           TextButton(onClick={selectedSpell=if(expanded)"" else entry.name}) { Text(if(expanded) "Close spell" else "Explore spell") }
           if(expanded) {
@@ -1483,10 +1647,14 @@ class MainActivity : ComponentActivity() {
        item {
       Text("Wands & presentation box",style=MaterialTheme.typography.titleMedium)
       Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
-       Text(if(wandReady)"Primary wand connected" else status)
+       Text("Primary wand: "+if(wandReady)"connected" else "not connected")
+       Text("Wand status: $status")
+       Text("Wand notifications: "+if(wandReady)"enabled" else "not enabled")
        if(discoveryStatus.isNotEmpty())Text(discoveryStatus)
        Text(battery?.let { "Wand battery: $it%" } ?: "Wand battery: not available")
-       Text(boxStatus)
+       Text("Native spells observed from primary wand: "+(observedFirmwareSpellNames.joinToString().ifEmpty{"none"}))
+       Text("Box status: $boxStatus")
+       Text("Box notifications: "+if(boxStatus=="Live notifications enabled")"enabled" else "not enabled")
        Text(boxBattery?.let { "Box battery: $it%" } ?: "Box battery: not available")
       } }
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -1502,7 +1670,8 @@ class MainActivity : ComponentActivity() {
       Text(effectStatus)
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
       OutlinedButton(onClick={autoDiscoverBox=false;forgetConnection("box");boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
-      Text("Player 2: $secondStatus • Battery: "+(secondBattery?.let{"$it%"}?:"Unknown"))
+      Text("Player 2: $secondStatus • Notifications: "+(if(secondReady)"enabled" else "not enabled")+" • Battery: "+(secondBattery?.let{"$it%"}?:"not available"))
+      Text("Native spells observed from player 2: "+(observedSecondFirmwareSpellNames.joinToString().ifEmpty{"none"}))
       OutlinedButton(onClick={showDiagnostics=!showDiagnostics}){Text(if(showDiagnostics)"Hide diagnostics" else "Show diagnostics")}
       if(showDiagnostics){
       Text("Player 2 last spell: $secondSpell • Motion packets: $secondPackets")
@@ -1537,8 +1706,8 @@ class MainActivity : ComponentActivity() {
       }
       }
       NavigationBar(containerColor=Color(0xF2110D1A),tonalElevation=0.dp) {
-       listOf("Home","Devices","Spells","Duel").forEach { destination ->
-        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
+       listOf("Home" to "Home","Devices" to "Devices","Spells" to "Spells","Duel" to "Local Duel").forEach { (label,destination) ->
+        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(label){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(label)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
        }
       }
       }
