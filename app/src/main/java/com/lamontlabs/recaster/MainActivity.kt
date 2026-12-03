@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity() {
   if(match!=null||result!=null)progressRevision++
   if(result==null){if(newlyMastered)queueCelebration();return}
   practiceTarget=null
-  practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • mastery "+result.stats.successes.coerceAtMost(10)+"/10"
+  practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • ReCaster practice "+result.stats.successes.coerceAtMost(10)+"/10"
   guidedCalibration?.let{session->
    if(session.record(result)){
     if(session.state==CalibrationSessionState.ACTIVE){
@@ -480,8 +480,27 @@ class MainActivity : ComponentActivity() {
   return if(BoxEffects.supports(box)&&boxTransport.playEffect(box))"queued" else "unavailable"
  }
  private var importedNames by mutableStateOf(setOf<String>())
+  private lateinit var firmwareSpellStore:LocalFirmwareSpellStore
+  private lateinit var secondFirmwareSpellStore:LocalFirmwareSpellStore
+  private var observedFirmwareSpellNames by mutableStateOf(emptyList<String>())
+  private var observedSecondFirmwareSpellNames by mutableStateOf(emptyList<String>())
  private var importStatus by mutableStateOf("")
  private var importTarget:String?=null
+  private fun recordFirmwareSpell(name:String,player:WandPlayer=WandPlayer.ONE){
+   val store=if(player==WandPlayer.ONE)firmwareSpellStore else secondFirmwareSpellStore
+   if(store.observe(name)){
+    if(player==WandPlayer.ONE)observedFirmwareSpellNames=store.names()
+    else observedSecondFirmwareSpellNames=store.names()
+   }
+  }
+  private fun physicalSpellPool():List<String> =
+   PhysicalSpellPool.available(observedFirmwareSpellNames,importedNames,primaryMotion)
+  private fun displaySpellName(name:String):String=SpellCatalog.find(name)?.name?:SpellNames.display(name)
+  private fun localDuelSpellPool():List<String> {
+   if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())return importedNames.sorted()
+   val secondByKey=observedSecondFirmwareSpellNames.associateBy(SpellNames::key)
+   return observedFirmwareSpellNames.filter{SpellNames.key(it) in secondByKey}.distinct().sorted()
+  }
  private fun reloadReferences(){
   handler.removeCallbacks(flushCast)
   if(::gesture.isInitialized)gesture.reset()
@@ -490,8 +509,9 @@ class MainActivity : ComponentActivity() {
   importedNames=records.map{it.name}.toSet()
   val library=GestureLibrary.load(records.associate{it.name to it.path})
   secondGesture=CastingSession(DirectionalMatcher(library)){match->
+    if(match.firmware)recordFirmwareSpell(match.name,WandPlayer.TWO)
    secondTransport.stopCastingGlow()
-   secondSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
+    secondSpell=displaySpellName(match.name)+" ("+(if(match.firmware)"firmware" else "motion")+")"
    playCue(match.name)
    playSpellPayoff(match.name)
    if(hardwareEffects&&!match.firmware)playHardware(match.name,secondTransport)
@@ -502,8 +522,9 @@ class MainActivity : ComponentActivity() {
   }
   secondGesture.onUnrecognized={secondTransport.stopCastingGlow();failedCastLight(secondTransport);playEvent(MagicEvent.MISHAP);if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
   gesture=CastingSession(DirectionalMatcher(library)){match->
+    if(match.firmware)recordFirmwareSpell(match.name)
    recognitionDetail=if(match.firmware)"Firmware recognition" else "Motion similarity: "+(match.similarity*100).toInt()+" / 100 (not probability)"
-   lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
+    lastSpell=displaySpellName(match.name)+" ("+(if(match.firmware)"firmware" else "motion")+")"
    stopMovement()
    playCue(match.name)
    previewLighting(match.name)
@@ -527,8 +548,8 @@ class MainActivity : ComponentActivity() {
    if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.ONE,null)
    if(quickPhysical)quickCast(null)
    if(challengePhysical)submitChallenge(null)
-   if(practiceTarget!=null&&practiceTarget in importedNames)finishPractice(null)
-   else {practiceStatus="No target reference available; attempt not scored";playEvent(MagicEvent.MISHAP)}
+    if(practiceTarget!=null){finishPractice(null);playEvent(MagicEvent.MISHAP)}
+    else {practiceStatus="No matching spell event";playEvent(MagicEvent.MISHAP)}
   }
  }
  private var archiveStatus by mutableStateOf("")
@@ -622,6 +643,8 @@ class MainActivity : ComponentActivity() {
  private val rememberedConnections by lazy { getSharedPreferences("remembered_connections",MODE_PRIVATE) }
  private fun rememberConnection(slot:String,device:DiscoveredDevice){
   rememberedConnections.edit().putString(slot+"_address",device.address).putString(slot+"_name",device.name).apply()
+   if(slot=="primary"&&::firmwareSpellStore.isInitialized&&firmwareSpellStore.bindTo(device.address))observedFirmwareSpellNames=firmwareSpellStore.names()
+   if(slot=="secondary"&&::secondFirmwareSpellStore.isInitialized&&secondFirmwareSpellStore.bindTo(device.address))observedSecondFirmwareSpellNames=secondFirmwareSpellStore.names()
  }
  private fun forgetConnection(slot:String){
   rememberedConnections.edit().remove(slot+"_address").remove(slot+"_name").apply()
@@ -683,6 +706,10 @@ class MainActivity : ComponentActivity() {
   physicalPractice=PhysicalPractice(training)
   activityStats=LocalActivityStats(this);wizardStore=LocalWizardStore(this);wizard=wizardStore.load()
   macroStore=LocalMacroStore(this)
+  firmwareSpellStore=LocalFirmwareSpellStore(this)
+  observedFirmwareSpellNames=firmwareSpellStore.names()
+  secondFirmwareSpellStore=LocalFirmwareSpellStore(this,"firmware_spell_book_second_v1")
+  observedSecondFirmwareSpellNames=secondFirmwareSpellStore.names()
   mediaStore=LocalMediaStore(this)
   macroFingerprint=macroStore.fingerprint()
   references=LocalReferenceStore(this)
@@ -716,12 +743,12 @@ class MainActivity : ComponentActivity() {
          ArcaneSigil(Modifier.size(200.dp))
          Text("R E C A S T E R",style=MaterialTheme.typography.headlineLarge,fontFamily=FontFamily.Serif,color=ArcaneGold)
          Spacer(Modifier.height(12.dp))
-         Text("CHAPTER "+(onboarding+1)+" OF 3",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
+         Text("WELCOME • STEP "+(onboarding+1)+" OF 3",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
         }
         item{
          Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
           Text(listOf("Magic awaits","Find your magic","Awaken your wand")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
-          Text(listOf("Enter a world of spells, enchantments and discovery.","Create your wizard identity and explore your spellbook at your own pace.","Connect your Magic Caster Wand when it is ready, or explore the spellbook without it.")[onboarding])
+          Text(listOf("Enter a world of spells, enchantments and discovery.","Create your wizard identity and explore your spellbook at your own pace.","Connect your Magic Caster Wand when it is ready, or explore the spellbook without it. Built-in wand spell events need no resource imports; local motion matching is optional.")[onboarding])
           if(onboarding==1){
            OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
            WizardHouse.entries.forEach{house->
@@ -767,20 +794,32 @@ class MainActivity : ComponentActivity() {
        }
       }
       if(page=="Home") {
+       var showMoreHome by rememberSaveable{mutableStateOf(false)}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
          Card(Modifier.fillMaxWidth().border(1.dp,Brush.linearGradient(listOf(ArcaneGold.copy(alpha=0.8f),Color(0xFF58406E),ArcaneGold.copy(alpha=0.25f))),RoundedCornerShape(24.dp)),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xD91C1428))) {
           Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
            ArcaneSigil(Modifier.size(156.dp))
            Text("Magic awaits",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-           Text(if(wandReady)"Your wand is ready. Explore spells and begin casting." else "Connect your wand or explore offline.")
-           Button(onClick={page=if(wandReady)"Spells" else "Devices"},modifier=Modifier.fillMaxWidth()){Text(if(wandReady)"Explore spells" else "Connect a device")}
+           Text(if(wandReady)"Your wand is ready. Start casting or open the spellbook." else "Connect your wand or explore the spellbook offline.")
+           Text("Wand-native spell events work without imports. Local motion templates are optional.")
+           Button(onClick={page=if(wandReady)"Casting" else "Devices"},modifier=Modifier.fillMaxWidth()){Text(if(wandReady)"Start casting" else "Connect my wand")}
           }
          }
         }
-        items(listOf("Casting" to "Live wand motion and spell feedback","Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Restore movement guides, spell effects and audiovisual resources","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
+        items(listOf("Casting" to "Cast built-in wand spells without importing templates","Spells" to "Browse guides and practice","Duel" to "Play a spell duel")) { (destination,description) ->
          OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(20.dp)){Text(if(destination=="Restore")"Magic library" else destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
+          Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
+         }
+        }
+        item{
+         TextButton(onClick={showMoreHome=!showMoreHome},modifier=Modifier.fillMaxWidth()){
+          Text(if(showMoreHome)"Hide more tools" else "More tools")
+         }
+        }
+        if(showMoreHome)items(listOf("Restore" to "Optional local templates, effects and media","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
+         OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
+          Column(Modifier.padding(20.dp)){Text(if(destination=="Restore")"Optional resources" else destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
          }
         }
         item {
@@ -870,13 +909,9 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          Text("Your magic library",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-          Text("All 61 spells include a visual movement guide. Import authorized effects, sounds, videos, or matching templates here.")
-         Text("Use a ZIP of resources you are authorized to use. Everything stays on this phone.")
-         OutlinedButton(onClick={
-          val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Blues-Hailfire/OpenCaster/blob/main/docs/media.md"))
-          runCatching{startActivity(intent)}.onFailure{archiveStatus="Could not open resource guide"}
-         }){Text("Where to find your magic library")}
-         Text("Already have a library ZIP? Select it below.",style=MaterialTheme.typography.bodyMedium)
+          Text("All 61 movement guides and community wand-light patterns are bundled. Wand-native spell events need no imports.")
+          Text("Local motion templates, personal media and custom effect libraries are optional. Only restore files you are authorized to use; everything stays on this phone.")
+          Text("Already have an optional local library ZIP? Select it below.",style=MaterialTheme.typography.bodyMedium)
          Button(enabled=!mediaBusy&&!referenceBusy,onClick={archivePicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Restore magic library")}
          Text(archiveStatus)
          Text("Imports incrementally; earlier entries remain if an archive fails.")
@@ -888,6 +923,7 @@ class MainActivity : ComponentActivity() {
             Text("Visual guides available for all 61 spells")
             Text("53 licensed diagrams • 8 original, unverified suggestions")
             MovementGuideLicenseDetails()
+             BundledEffectLicenseDetails()
            }
           }
          }
@@ -895,9 +931,9 @@ class MainActivity : ComponentActivity() {
         item{
          OutlinedCard(Modifier.fillMaxWidth()){
           Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("1. Recognition templates",style=MaterialTheme.typography.titleLarge)
-            Text("${importedNames.size} of 61 local matching templates installed")
-            Text("These imported SVG paths power matching. Built-in movement diagrams are visual guides only.")
+             Text("Optional: local motion templates",style=MaterialTheme.typography.titleLarge)
+             Text("${importedNames.size} local matching templates installed")
+             Text("Templates enable ReCaster's local motion matching. They are separate from firmware spell events, which are handled without imports.")
            Text("Media stored: ${mediaStore.usedBytes()/1048576} MiB • available: ${mediaStore.availableBytes()/1048576} MiB")
            LinearProgressIndicator(progress={importedNames.size/61f},modifier=Modifier.fillMaxWidth())
            Button(enabled=!referenceBusy&&!mediaBusy,onClick={bulkReferencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Select gesture SVG files")}
@@ -909,7 +945,8 @@ class MainActivity : ComponentActivity() {
          OutlinedCard(Modifier.fillMaxWidth()){
           Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
            Text("2. Wand and box effects",style=MaterialTheme.typography.titleLarge)
-           Text(if(macroFingerprint==null)"No imported effect library" else "Library fingerprint: "+macroFingerprint!!.take(12))
+            Text("${macroStore.bundledEffectCount()} community wand-light patterns included; haptic commands are not sent.")
+            Text(if(macroFingerprint==null)"Custom effect library not imported" else "Custom library fingerprint: "+macroFingerprint!!.take(12))
            Button(enabled=!referenceBusy&&!mediaBusy,onClick={macroPicker.launch(arrayOf("application/json","text/plain","application/octet-stream"))}){Text("Select spellbook JSON")}
            Text(macroStatus)
           }
@@ -958,10 +995,10 @@ class MainActivity : ComponentActivity() {
           HorizontalDivider(color=ArcaneGold.copy(alpha=0.3f))
           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
            Column(horizontalAlignment=Alignment.CenterHorizontally){Text(totals.sumOf{it.successes.toLong()}.toString(),style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Successful casts",style=MaterialTheme.typography.labelSmall)}
-           Column(horizontalAlignment=Alignment.CenterHorizontally){Text("$mastered / "+totals.size,style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Mastered spells",style=MaterialTheme.typography.labelSmall)}
+           Column(horizontalAlignment=Alignment.CenterHorizontally){Text("$mastered / "+totals.size,style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Practice goals met",style=MaterialTheme.typography.labelSmall)}
           }
           LinearProgressIndicator(progress={mastered.toFloat()/totals.size.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
-          Text("Ten successful physical casts master a spell.",style=MaterialTheme.typography.bodySmall)
+          Text("ReCaster practice tracker: ten successful physical casts meet a spell's practice goal. This is not an original-app unlock.")
          }
          Button(onClick={page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
          Text("Customize your identity",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
@@ -1085,9 +1122,11 @@ class MainActivity : ComponentActivity() {
          val round=localDuel
          if(round==null||round.finished){
           if(round!=null)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins";WandPlayer.TWO->"Player 2 wins";null->"No winner"})
+          val physicalPool=localDuelSpellPool()
           Button(enabled=!localMatchFinished,onClick={localPhysical=false;localDuel=LocalDuel.start(listOf("Lumos","Nox"),challengeNow())}){Text("Simulated round")}
-          Button(enabled=!localMatchFinished&&wandReady&&secondReady,onClick={cancelCalibrationPractice();localPhysical=true;localDuel=LocalDuel.start(if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())importedNames.sorted() else listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
-          Text("Motion starts automatically on supported wands. Without motion on both wands, rounds use Lumos firmware recognition.")
+          Button(enabled=!localMatchFinished&&wandReady&&secondReady&&physicalPool.isNotEmpty(),onClick={cancelCalibrationPractice();localPhysical=true;localDuel=LocalDuel.start(physicalPool,challengeNow())}){Text("Two-wand round")}
+          if(wandReady&&secondReady&&physicalPool.isEmpty())Text("Cast at least one wand-native spell with each wand to start a no-import round.")
+          Text("With local motion templates, rounds use those matches. Otherwise, only spell names observed from both wand firmwares are used.")
           TextButton(onClick={localOne=0;localTwo=0;localRounds=0;localDuel=null;localPhysical=false}){Text("New match / rematch")}
          }else{
           Text(round.spell,style=MaterialTheme.typography.headlineLarge)
@@ -1117,8 +1156,10 @@ class MainActivity : ComponentActivity() {
           Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
            listOf("Easy" to 6000L,"Normal" to 4000L,"Hard" to 2500L).forEach{(label,ms)->FilterChip(selected=difficulty==ms,onClick={difficulty=ms},label={Text(label)})}
           }
+          val wandPool=physicalSpellPool()
+          if(wandReady&&wandPool.isEmpty())Text("Cast one wand-native spell to discover this wand's target list. No template import is needed.")
           Button(onClick={quickPhysical=false;quickDraw=QuickDraw.start(SpellCatalog.entries.map{it.name},challengeNow(),difficulty)}){Text("Simulated duel")}
-          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={cancelCalibrationPractice();quickPhysical=true;quickDraw=QuickDraw.start(importedNames.sorted(),challengeNow(),difficulty)}){Text("Wand duel")}
+          Button(enabled=wandReady&&wandPool.isNotEmpty(),onClick={cancelCalibrationPractice();quickPhysical=true;quickDraw=QuickDraw.start(wandPool,challengeNow(),difficulty)}){Text("Wand duel")}
          }else{
           Text(round.spell,style=MaterialTheme.typography.headlineLarge)
           Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium,color=if(now<round.readyAt)Color(0xFFD96577) else Color(0xFF72B8A4))
@@ -1139,8 +1180,10 @@ class MainActivity : ComponentActivity() {
          val current=challenge
          if(current==null||current.finished(now)){
           if(current!=null){Text("Result: ${current.correct} / ${current.targets.size}");Text("Attempted: ${current.index} • Best streak: ${current.bestStreak}")}
+          val wandPool=physicalSpellPool()
+          if(wandReady&&wandPool.isEmpty())Text("Cast one wand-native spell to discover this wand's target list. No template import is needed.")
           Button(onClick={challengePhysical=false;challengeRecorded=false;challenge=CastingChallenge.start(SpellCatalog.entries.map{it.name},challengeNow())}){Text("Start simulated challenge")}
-          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={cancelCalibrationPractice();challengePhysical=true;challengeRecorded=false;challenge=CastingChallenge.start(importedNames.sorted(),challengeNow())}){Text("Start wand challenge")}
+          Button(enabled=wandReady&&wandPool.isNotEmpty(),onClick={cancelCalibrationPractice();challengePhysical=true;challengeRecorded=false;challenge=CastingChallenge.start(wandPool,challengeNow())}){Text("Start wand challenge")}
          }else{
           Text(if(challengePhysical)"Physical wand" else "Simulation")
           Text("Time remaining: "+((current.remaining(now)+999)/1000)+" s")
@@ -1206,9 +1249,11 @@ class MainActivity : ComponentActivity() {
          Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
        Text("THE SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
        Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-       Text("Learn the incantations. Practice the movements. Master your spells.",color=MaterialTheme.colorScheme.secondary)
+       Text("Learn the incantations. Practice the movements. Track your progress.",color=MaterialTheme.colorScheme.secondary)
+       Text("Reference levels are informational only; spells and actions are not locked by level. Practice counts are ReCaster-only.")
        OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        if(importedNames.size<SpellCatalog.entries.size) TextButton(onClick={page="Restore"}){Text("Magic library • ${importedNames.size} / ${SpellCatalog.entries.size} recognition templates")}
+        Text(if(wandReady)"${observedFirmwareSpellNames.size} wand-native spell names learned from this wand." else "Connect your wand to receive firmware-recognized spells; no template import is required.")
+        TextButton(onClick={page="Restore"}){Text("Optional local matching tools • ${importedNames.size} templates")}
        Text(practiceStatus)
        practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
        var advanced by rememberSaveable{mutableStateOf(false)}
@@ -1246,11 +1291,11 @@ class MainActivity : ComponentActivity() {
           }
           val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
           Text(originalInfo["description"]?:entry.description)
-          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(entry.category.toString(),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium);Text(if(mastery==10)"Mastered" else "$mastery / 10 casts",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(entry.category.toString(),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium);Text(if(mastery==10)"Practice goal met" else "$mastery / 10 successes",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
           LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
           TextButton(onClick={selectedSpell=if(expanded)"" else entry.name}) { Text(if(expanded) "Close spell" else "Explore spell") }
           if(expanded) {
-           Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
+           Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level (not an unlock): ${originalInfo["required_level"]?:entry.referenceLevel}")
            originalInfo["incantation_name"]?.let{Text(it)}
            originalInfo["pronunciation"]?.let{Text("Pronunciation: "+it)}
            originalInfo["difficulty"]?.let{Text("Difficulty: "+it)}
@@ -1291,8 +1336,7 @@ class MainActivity : ComponentActivity() {
            }
             Text("Movement guide",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
             MovementGuidePanel(entry.name)
-            Text(if(entry.name in importedNames)"Recognition template installed." else "No local recognition template installed.")
-            if(entry.name !in importedNames){TextButton(onClick={page="Restore"}){Text("Open recognition setup")}}
+            Text(if(entry.name in importedNames)"Optional local motion template installed." else "No local motion template. This does not block spell events sent by the wand firmware.")
            val trace=remember(entry.name,importedNames,importStatus){references.records().firstOrNull{it.name==entry.name}?.let{GestureNormalization.normalize(GestureReferenceParser.parse(it.name,it.path).points)}}
            if(trace!=null){
              Text("Local matching template",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.secondary)
@@ -1338,21 +1382,24 @@ class MainActivity : ComponentActivity() {
             }
             if(capturedTarget==entry.name)Text(recognitionDetail)
            }
-           TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide resource tools" else "Resource tools")}
+           TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide optional tools" else "Optional tools")}
            if(spellTools){
            OutlinedButton(enabled=!referenceBusy,onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
            if(entry.name in importedNames)TextButton(enabled=!referenceBusy,onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
            }
-           Text("Reconstructed lighting • hardware unverified")
-           OutlinedButton(enabled=hardwareEffects&&(entry.effects.isNotEmpty()||(macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.WAND)!=null)||(boxEffects&&macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.BOX)!=null)),onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play on wand")}
+           val hasWandLightPattern=entry.effects.isNotEmpty()||macroStore.effect(entry.name,DeviceKind.WAND)!=null
+           Text(if(hasWandLightPattern)"Light pattern available • hardware response unverified; haptics are not sent." else "No spell-specific light pattern is bundled.")
+           OutlinedButton(enabled=hardwareEffects&&(hasWandLightPattern||(boxEffects&&macroStore.effect(entry.name,DeviceKind.BOX)!=null)),onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play light pattern on wand")}
            var preview by remember { mutableStateOf(0) }
            var glowing by remember { mutableStateOf(false) }
            if(spellTools){
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
            }
-           TextButton(onClick={if(mediaStore.files(entry.name,SpellMediaKind.AUDIO).isNotEmpty())playCue(entry.name) else mediaStatus="No local spell sound imported"}){Text("Play spell sound")}
-           TextButton(onClick={closePayoff();showPayoff(mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath);if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
+           if(spellTools){
+            TextButton(onClick={if(mediaStore.files(entry.name,SpellMediaKind.AUDIO).isNotEmpty())playCue(entry.name) else mediaStatus="No local spell sound imported"}){Text("Play imported sound")}
+            TextButton(onClick={closePayoff();showPayoff(mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath);if(videoFile==null)mediaStatus="No local video"}){Text("Play imported video")}
+           }
            if(spellTools)TextButton(enabled=!mediaBusy,onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
            if(mediaStatus.isNotEmpty())Text(mediaStatus)
            val cue=SpellFeedback.cue(entry.name)
@@ -1361,20 +1408,20 @@ class MainActivity : ComponentActivity() {
             if(preview>0) { glowing=true; delay(cue.durationMs.toLong()); glowing=false }
            }
            Box(Modifier.size(44.dp).alpha(glow).background(Color(cue.color),CircleShape))
-           OutlinedButton(enabled=entry.effects.isNotEmpty(),onClick={playCue(entry.name);preview++}) { Text("Preview sound and light") }
+           OutlinedButton(onClick={playCue(entry.name);preview++}) { Text("Preview spell cue") }
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
            val physical=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL)}
-           Text("Physical practice: ${physical.successes}/${physical.attempts} • mastery ${physical.successes.coerceAtMost(10)}/10")
+           Text("Physical practice: ${physical.successes}/${physical.attempts} • ReCaster goal ${physical.successes.coerceAtMost(10)}/10")
            val calibration=remember(progressRevision,entry.name){PhysicalCalibrationSummary.read(training,entry.name)}
            val observedRate=calibration.observedSuccessRate
            Text(if(observedRate==null) "Physical success rate: no scored attempts" else "Physical success rate: ${kotlin.math.round(observedRate*100).toInt()}% • ${calibration.misses} misses")
-           Text(when {
-            entry.name !in importedNames -> "Recognition readiness: gesture reference missing"
+            Text(when {
+             entry.name !in importedNames -> "Local motion matching: optional template not installed. Any spell event sent by the wand is handled independently."
             !calibration.hasMinimumSamples() -> "Recognition readiness: preliminary evidence • ${calibration.attempts}/10 scored physical attempts"
             else -> "Recognition readiness: practice sample target reached • not an accuracy guarantee"
            })
            Text(when {
-            entry.name !in importedNames -> "Next step: import a gesture reference before scored wand practice."
+             entry.name !in importedNames -> "Next step: none required for wand-native casting. Add a local template only if you want ReCaster to match this motion."
             !calibration.hasMinimumSamples() -> "Next step: complete ${10-calibration.attempts} more scored wand attempts."
             calibration.misses > 0 -> "Next step: review missed casts and compare your trace with the reference before adjusting your technique."
             else -> "Next step: repeat practice at varied casting speeds to check consistency."
@@ -1413,10 +1460,11 @@ class MainActivity : ComponentActivity() {
             Text("Observed practice outcomes, not guaranteed recognition accuracy.")
             if(session.state==CalibrationSessionState.ACTIVE) TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel calibration")}
            }
-           OutlinedButton(enabled=!activeCheckpointBlocked&&!interruptedCalibration&&!calibrationSavePending&&wandReady&&entry.name in importedNames&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Start guided calibration")}
+            if(entry.name in importedNames)OutlinedButton(enabled=!activeCheckpointBlocked&&!interruptedCalibration&&!calibrationSavePending&&wandReady&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Calibrate local motion matching")}
+            else Text("Optional local motion calibration needs a template; wand-native casting and practice do not.")
            OutlinedButton(enabled=wandReady,onClick={cancelCalibrationPractice();capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulated practice: ${stats.successes}/${stats.attempts}")
-           Text("Simulated mastery: ${stats.successes.coerceAtMost(10)}/10")
+           Text("Simulated practice: ${stats.successes.coerceAtMost(10)}/10")
            LinearProgressIndicator(progress={physical.successes.coerceAtMost(10)/10f},modifier=Modifier.fillMaxWidth())
            Button(onClick={
             val simulator=VirtualWand({ event ->

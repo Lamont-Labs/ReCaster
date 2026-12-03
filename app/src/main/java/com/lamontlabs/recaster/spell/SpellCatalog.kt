@@ -1,8 +1,15 @@
 package com.lamontlabs.recaster.spell
 
 import com.lamontlabs.recaster.ble.EffectStep
+import java.util.Locale
 
 data class SpellEntry(val name:String,val description:String,val effects:List<EffectStep>,val gestureVerified:Boolean=false,val category:String="",val referenceLevel:Int=0,val gestureReferenceAvailable:Boolean=false)
+object SpellNames {
+ private val separators=Regex("[_-]+")
+ private val whitespace=Regex("\\s+")
+ fun display(raw:String)=whitespace.replace(separators.replace(raw.trim()," ")," ")
+ fun key(raw:String?)=display(raw.orEmpty()).lowercase(Locale.ROOT)
+}
 object SpellCatalog {
  private fun lights(r:Int,g:Int,b:Int,ms:Int)=List(4){EffectStep.Light(it,r,g,b,ms)}
  private val starter=listOf(
@@ -80,5 +87,8 @@ object SpellCatalog {
  val entries=references.map { r ->
   (starter.firstOrNull{it.name==r.name} ?: SpellEntry(r.name,"Documented spell; effects not yet reconstructed.",emptyList())).copy(category=r.category,referenceLevel=r.level,gestureReferenceAvailable=r.gesture)
  }
- fun find(name:String)=entries.firstOrNull{it.name.equals(name.trim(),ignoreCase=true)}
+ fun find(name:String):SpellEntry? {
+  val key=SpellNames.key(name)
+  return entries.firstOrNull{SpellNames.key(it.name)==key}
+ }
 }
