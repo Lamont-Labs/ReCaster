@@ -39,6 +39,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.ble.*
+import com.lamontlabs.recaster.duel.WifiDuelController
+import com.lamontlabs.recaster.duel.WifiPhase
 import com.lamontlabs.recaster.spell.*
 
 private val ArcaneGold=Color(0xFFE9C77B)
@@ -132,6 +134,8 @@ class MainActivity : ComponentActivity() {
   lightingStatus="Preview: "+action.spell+" → "+(if(action.on)"Lights on" else "Lights off")
  }
  private lateinit var transport: AndroidBleTransport
+ private val wifiDuel by lazy { WifiDuelController() }
+ private val closeBackgroundDuel = Runnable { wifiDuel.close("The Wi-Fi lobby closed while ReCaster was in the background.") }
  private var localDuel by mutableStateOf<LocalDuel?>(null)
  private var localPhysical by mutableStateOf(false)
   private var duelingClubMatch by mutableStateOf(DuelingClubMatch())
@@ -559,7 +563,9 @@ class MainActivity : ComponentActivity() {
    playCue(match.name)
    previewLighting(match.name)
    if(gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))LightingRules.defaults(true).action(match.name)?.let{gatewayRequest(it)}
-   playSpellPayoff(match.name)
+   val wasWifiRound = wifiDuel.underway
+   if(match.firmware) wifiDuel.castFromWand(match.name)
+   if(!wasWifiRound) playSpellPayoff(match.name)
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    else if(boxEffects)effectStatus="Box: "+playBoxEffect(match.name)
    if(quickPhysical)quickCast(match.name)
@@ -1292,6 +1298,11 @@ class MainActivity : ComponentActivity() {
          }
         }
        }
+      } else if(page=="Wi-Fi Duel") {
+       WifiDuelScreen(
+        wifiDuel, wandReady, observedFirmwareSpellNames.toSet(),
+        onDevices={page="Devices"}, onBack={page="Local Duel"}, modifier=Modifier.weight(1f)
+       )
       } else if(page=="Local Duel") {
        var now by remember{mutableStateOf(challengeNow())}
        LaunchedEffect(Unit){while(true){now=challengeNow();val before=localDuel;val after=before?.tick(now);if(before?.finished==false&&after?.finished==true)duelingClubMatch=duelingClubMatch.recordRound(after.winner);localDuel=after;delay(50)}}
@@ -1299,7 +1310,10 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          if(localDuel?.finished!=false) PaintedTitle(PaintedScene.DUEL,"THREE ROUNDS","Duelling Club",height=220.dp)
-         Text("Play all three rounds. In this ReCaster mode, the player with the most round wins takes the trophy.")
+         if(localDuel?.finished!=false) Button(
+          onClick={page="Wi-Fi Duel"},modifier=Modifier.fillMaxWidth()
+         ){Text("Duel with a friend on Wi-Fi")}
+         Text("On this phone, play three rounds. The player with the most wins takes the trophy.")
          DuoScoreboard(duelingClubMatch.playerOneWins, duelingClubMatch.playerTwoWins,
           duelingClubMatch.roundsPlayed, DuelingClubMatch.ROUNDS)
          if(localMatchFinished)Text(when(duelingClubMatch.trophyWinner){WandPlayer.ONE->"Player 1 wins the Duelling Club trophy";WandPlayer.TWO->"Player 2 wins the Duelling Club trophy";null->"Three rounds complete • Match drawn"})
@@ -1841,7 +1855,12 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- override fun onStart(){super.onStart();resumeDiscovery()}
- override fun onStop(){handler.removeCallbacks(discoveryTick);if(::transport.isInitialized)transport.stopScan();handler.removeCallbacks(castTimeout);handler.removeCallbacks(secondTimeout);resetMotion();resetSecond();gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { handler.removeCallbacks(discoveryTick);handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
+ override fun onStart(){super.onStart();handler.removeCallbacks(closeBackgroundDuel);resumeDiscovery()}
+ override fun onStop(){
+  handler.removeCallbacks(closeBackgroundDuel)
+  if(wifiDuel.view.phase==WifiPhase.WAITING && wifiDuel.view.invite.isNotBlank())
+   handler.postDelayed(closeBackgroundDuel,45_000)
+  else wifiDuel.close()
+  handler.removeCallbacks(discoveryTick);if(::transport.isInitialized)transport.stopScan();handler.removeCallbacks(castTimeout);handler.removeCallbacks(secondTimeout);resetMotion();resetSecond();gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
+ override fun onDestroy() { handler.removeCallbacks(closeBackgroundDuel); wifiDuel.close(); handler.removeCallbacks(discoveryTick);handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }

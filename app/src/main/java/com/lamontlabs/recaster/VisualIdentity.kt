@@ -141,7 +141,7 @@ internal enum class DockMark(val destination: String, val label: String) {
 internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
     val group = when (active) {
         "Casting", "Restore", "Tutorial" -> "Spells"
-        "Challenge", "Quick Draw", "Practice Duel" -> "Local Duel"
+        "Challenge", "Quick Draw", "Practice Duel", "Wi-Fi Duel" -> "Local Duel"
         "Lighting" -> "Devices"
         "Achievements", "Settings" -> "Profile"
         else -> active
