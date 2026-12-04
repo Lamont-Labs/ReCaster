@@ -49,7 +49,10 @@ data class LifxPlayback(val acknowledged: Set<String>, val notAcknowledged: Set<
  * unauthenticated. There is no public endpoint, cloud API, background scan or remote fallback.
  * A fresh explicit scan is required per Wi-Fi session; keep this instance in memory only.
  */
-class LifxLan(private val subnet: LifxSubnet) {
+class LifxLan(
+    private val subnet: LifxSubnet,
+    private val bindNetwork: (DatagramSocket) -> Unit = {}
+) {
     private data class Endpoint(val id: String, val ip: InetAddress, val port: Int)
     private data class Verified(val endpoint: Endpoint, val bulb: LifxBulb)
     private val source = SecureRandom().let { r -> generateSequence { r.nextInt() }.first { it != 0 && it != 1 } }
@@ -190,6 +193,8 @@ class LifxLan(private val subnet: LifxSubnet) {
         try {
             broadcast = true
             bind(InetSocketAddress(subnet.localAddress, 0))
+            // Android passes Network::bindSocket so offline Wi-Fi still owns the route.
+            bindNetwork(this)
         } catch (e: Exception) { close(); throw e }
     }
 
