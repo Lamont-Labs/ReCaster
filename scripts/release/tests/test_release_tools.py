@@ -42,7 +42,7 @@ class ReleasePolicyTests(unittest.TestCase):
     def test_clean_install_smoke_completes_latest_four_step_welcome_onboarding(self):
         clicks = []
         completed = smoke_tools.complete_first_run_if_present(
-            {'WELCOME • STEP 1 OF 4', 'Enter'},
+            {'WELCOME • STEP 1 OF 4'},
             lambda control, scroll=False: clicks.append((control, scroll)))
         self.assertTrue(completed)
         self.assertEqual(clicks, [
@@ -72,11 +72,11 @@ class ReleasePolicyTests(unittest.TestCase):
 
     def test_release_smoke_captures_gallery_detail_and_movement_study(self):
         smoke = (tools.ROOT / 'scripts/release/upgrade_smoke.py').read_text()
-        for filename in ('spellbook.png', 'spell-detail.png', 'movement-study.png'):
+        for filename in ('welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'duel.png', 'spell-detail.png', 'movement-study.png'):
             self.assertIn(f"save='{filename}'", smoke)
         self.assertIn("open_spell_and_verify_back(click_text, 'Lumos')", smoke)
         self.assertIn("click_text('Follow the wand path', scroll=True)", smoke)
-        self.assertIn("ui_screenshots=['spellbook.png', 'spell-detail.png', 'movement-study.png']", smoke)
+        self.assertIn("ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'duel.png', 'spell-detail.png', 'movement-study.png']", smoke)
 
     def test_smoke_targets_playback_switch_by_its_label(self):
         tree = ET.fromstring(

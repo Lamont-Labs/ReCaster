@@ -34,8 +34,8 @@ private val Parchment = Color(0xFFFFF3DC)
 private val BookGold = Color(0xFFE9C77B)
 private val ArtFade = Brush.verticalGradient(
     0f to Color.Transparent,
-    0.30f to Color.Transparent,
-    0.72f to Color(0x770C0812),
+    0.40f to Color.Transparent,
+    0.74f to Color(0x660C0812),
     1f to BookInk
 )
 
@@ -54,7 +54,7 @@ internal fun SpellGalleryTile(name: String, onOpen: () -> Unit, modifier: Modifi
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            SpellGestureMark(name, Modifier.size(45.dp))
+            SpellGestureMark(name, Modifier.size(52.dp))
             Text(
                 name,
                 style = MaterialTheme.typography.titleMedium,

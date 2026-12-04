@@ -20,7 +20,7 @@ def preferences(data):
 
 def complete_first_run_if_present(labels, click_text):
     current_four_step = 'WELCOME • STEP 1 OF 4'
-    if current_four_step in labels and 'Enter' in labels:
+    if current_four_step in labels:
         for control in ('Enter', 'Continue', 'Choose later', 'Explore without a wand'):
             click_text(control, scroll=True)
         return True
@@ -194,9 +194,16 @@ def smoke(apk, update_apk, output, evidence):
                 'The fresh release APK did not launch')
         tree, _ = ui()
         labels = {node.attrib.get('text', '').strip() for node in tree.iter('node')}
+        command(['exec-out', 'screencap', '-p'], save='welcome.png')
         complete_first_run_if_present(labels, click_text)
         click_text('Spells')
         command(['exec-out', 'screencap', '-p'], save='spellbook.png')
+        click_text('Wizard')
+        command(['exec-out', 'screencap', '-p'], save='wizard-profile.png')
+        click_text('Devices')
+        command(['exec-out', 'screencap', '-p'], save='devices.png')
+        click_text('Duel')
+        command(['exec-out', 'screencap', '-p'], save='duel.png')
         click_text('Home')
         open_settings_from_home(click_text)
         click_text('Automatic payoff videos', scroll=True)
@@ -250,7 +257,7 @@ def smoke(apk, update_apk, output, evidence):
                       release_certificate_sha256=release_checked['certificate_sha256'],
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True,
-                      ui_screenshots=['spellbook.png', 'spell-detail.png', 'movement-study.png'],
+                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'duel.png', 'spell-detail.png', 'movement-study.png'],
                       android_api=30, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],
