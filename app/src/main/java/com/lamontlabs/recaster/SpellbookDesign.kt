@@ -1,0 +1,139 @@
+package com.lamontlabs.recaster
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.lamontlabs.recaster.spell.MovementGuideCatalog
+import com.lamontlabs.recaster.spell.MovementGuideOrigin
+
+private val BookInk = Color(0xFF100B18)
+private val Parchment = Color(0xFFFFF3DC)
+private val BookGold = Color(0xFFE9C77B)
+private val ArtFade = Brush.verticalGradient(
+    0f to Color.Transparent,
+    0.30f to Color.Transparent,
+    0.72f to Color(0x770C0812),
+    1f to BookInk
+)
+
+@Composable
+internal fun SpellGalleryTile(name: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.heightIn(min = 192.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(BookInk)
+            .clickable(role = Role.Button, onClickLabel = "Open spell study", onClick = onOpen)
+    ) {
+        SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
+        Box(Modifier.matchParentSize().background(ArtFade))
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            SpellGestureMark(name, Modifier.size(45.dp))
+            Text(
+                name,
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = FontFamily.Serif,
+                textAlign = TextAlign.Center,
+                color = Parchment
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SpellDetailHero(name: String, pronunciation: String?) {
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 340.dp)
+            .clip(RoundedCornerShape(14.dp)).background(BookInk)
+    ) {
+        SpellIllustration(name, Modifier.matchParentSize(), corner = 0.dp)
+        Box(Modifier.matchParentSize().background(ArtFade))
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            SpellGestureMark(name, Modifier.size(104.dp))
+            Text(
+                name, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif,
+                textAlign = TextAlign.Center, color = Parchment
+            )
+            pronunciation?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = Parchment)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SpellMastery(successes: Int) {
+    val count = successes.coerceIn(0, 10)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF23182D)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Text(if (count == 10) "Practice badge earned" else "Spell mastery",
+            style = MaterialTheme.typography.titleMedium, color = BookGold)
+        Text("$count / 10 successful wand casts", color = Parchment)
+        LinearProgressIndicator(
+            progress = { count / 10f }, modifier = Modifier.fillMaxWidth(),
+            color = BookGold, trackColor = Color(0xFF44314D)
+        )
+    }
+}
+
+@Composable
+private fun SpellGestureMark(name: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val guide = remember(name) { MovementGuideCatalog.forSpell(name) } ?: return
+    val asset = guide.imageAsset
+    if (guide.origin == MovementGuideOrigin.LICENSED_DIAGRAM && asset != null) {
+        val bitmap = remember(context, asset) {
+            runCatching {
+                val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+                context.assets.open("movement-guides/$asset").use {
+                    BitmapFactory.decodeStream(it, null, options)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+        if (bitmap != null) Image(bitmap, contentDescription = null, modifier = modifier, contentScale = ContentScale.Fit)
+    } else if (guide.points.size >= 2) {
+        // Decorative preview only; full study retains the unverified-suggestion label.
+        Canvas(modifier) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val scale = size.minDimension * 0.45f
+            val points = guide.points.map { center + Offset(it.x.toFloat() * scale, it.y.toFloat() * scale) }
+            points.zipWithNext().forEach { (from, to) ->
+                drawLine(Color.White, from, to, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            }
+            drawCircle(Color.White, radius = 2.8.dp.toPx(), center = points.first())
+        }
+    }
+}
