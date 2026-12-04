@@ -30,7 +30,12 @@ import kotlin.math.sin
  * name-specific magical motif; no proprietary app artwork is reused.
  */
 @androidx.compose.runtime.Composable
-fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth().height(168.dp)) {
+fun SpellIllustration(
+    name: String,
+    modifier: Modifier = Modifier.fillMaxWidth().height(168.dp),
+    animate: Boolean = true,
+    corner: androidx.compose.ui.unit.Dp = 18.dp
+) {
     val design = SpellIllustrationSignatures.design(name)
     val normalized = design?.normalizedName ?: name.lowercase(Locale.ROOT)
     val seed = design?.seed ?: (normalized.hashCode() and Int.MAX_VALUE)
@@ -49,15 +54,17 @@ fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth()
         0.42f + (seed % 9) * 0.022f,
         0.95f
     )
-    val transition = rememberInfiniteTransition(label = "spell illustration")
-    val pulse by transition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Reverse),
-        label = "spell artwork pulse"
-    )
+    val pulse = if (animate) {
+        val transition = rememberInfiniteTransition(label = "spell illustration")
+        transition.animateFloat(
+            initialValue = 0.96f,
+            targetValue = 1.04f,
+            animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Reverse),
+            label = "spell artwork pulse"
+        ).value
+    } else 1f
 
-    Canvas(modifier.clip(RoundedCornerShape(18.dp))) {
+    Canvas(modifier.clip(RoundedCornerShape(corner))) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val radius = size.minDimension * 0.31f * pulse
         val base = Color(0xFF17101F)

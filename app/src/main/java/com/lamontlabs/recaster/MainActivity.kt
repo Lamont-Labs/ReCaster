@@ -17,11 +17,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -833,7 +838,7 @@ class MainActivity : ComponentActivity() {
         }
        }
       }else{
-      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+      if(page!="Spells") Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
        Text("RECASTER",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
        TextButton(onClick={page="Profile"}){Text("Wizard")}
       }
@@ -870,6 +875,8 @@ class MainActivity : ComponentActivity() {
        }
       }
        var selectedSpell by rememberSaveable{mutableStateOf("")}
+       val activeSpell = if (page == "Spells") SpellCatalog.find(selectedSpell) else null
+       BackHandler(enabled = activeSpell != null) { selectedSpell = "" }
        if(page=="Home") {
        var showMoreHome by rememberSaveable{mutableStateOf(false)}
         val homeProgression=remember(progressRevision){WizardProgression.from(SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)})}
@@ -1454,54 +1461,102 @@ class MainActivity : ComponentActivity() {
         }
        }
       } else if(page=="Spells") {
-       var spellSearch by rememberSaveable{mutableStateOf("")}
-        var estimatedPath by rememberSaveable{mutableStateOf(false)}
-         val spellPractice=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
-         val progression=remember(progressRevision){WizardProgression.from(spellPractice)}
-         val masteredSpells=spellPractice.count{it.mastered}
-       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        item {
-          Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-           Card(
-            modifier=Modifier.fillMaxWidth().border(1.dp,ArcaneGold.copy(alpha=0.54f),RoundedCornerShape(24.dp)),
-            shape=RoundedCornerShape(24.dp),
-            colors=CardDefaults.cardColors(containerColor=Color(0xFF21172D))
-           ){
-            Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-              Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Text("YOUR SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
-                Text("A spell for every spark",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=Color(0xFFFFF3D8))
-                Text("Explore an original illustration and movement study for each spell.",color=Color(0xFFD8C9DE))
-              }
-              ArcaneSigil(Modifier.size(70.dp))
-             }
-             HorizontalDivider(color=ArcaneGold.copy(alpha=0.22f))
-             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-              Text("$masteredSpells / ${SpellCatalog.entries.size} practice badges",style=MaterialTheme.typography.labelLarge,color=Color(0xFFF1E8D8))
-              Text("Level ${progression.level}",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
-             }
-             LinearProgressIndicator(
-              progress={masteredSpells.toFloat()/SpellCatalog.entries.size.coerceAtLeast(1)},
-              modifier=Modifier.fillMaxWidth(),
-              color=ArcaneGold,
-              trackColor=Color(0xFF463550)
-             )
-            }
-           }
-         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-           FilterChip(selected=!estimatedPath,onClick={estimatedPath=false},label={Text("All spells")})
-           FilterChip(selected=estimatedPath,onClick={estimatedPath=true},label={Text("Progress path")})
+       var spellSearch by rememberSaveable { mutableStateOf("") }
+       var showSearch by rememberSaveable { mutableStateOf(false) }
+       var showProgress by rememberSaveable { mutableStateOf(false) }
+       var estimatedPath by rememberSaveable { mutableStateOf(false) }
+       var advanced by rememberSaveable { mutableStateOf(false) }
+       val galleryState = rememberLazyListState()
+       val spellPractice = remember(progressRevision) { SpellCatalog.entries.map { training.stats(it.name, PracticeSource.PHYSICAL) } }
+       val progression = remember(spellPractice) { WizardProgression.from(spellPractice) }
+       val masteredSpells = spellPractice.count { it.mastered }
+       val practiceControls: @Composable () -> Unit = {
+        practiceTarget?.let { target ->
+         Text(practiceStatus.ifBlank { "Practice with your wand" })
+         Text("Physical target: $target")
+         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          TextButton(onClick = { finishPractice(null) }) { Text("Record miss") }
+          TextButton(onClick = { cancelCalibrationPractice() }) { Text("Cancel practice") }
          }
-          if(estimatedPath)Text("A ReCaster practice estimate • ${progression.estimatedUnlockedSpellCount} shown at this level. The full spellbook is always available.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
-       OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
-         Text(if(wandReady)"Wand connected • ${observedFirmwareSpellNames.size} native spells learned" else "Connect your wand to cast; the spellbook is ready now.")
-         TextButton(onClick={page="Restore"}){Text("More practice tools")}
-       Text(practiceStatus)
-       practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
-       var advanced by rememberSaveable{mutableStateOf(false)}
-       TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide practice tools" else "Practice tools")}
-       if(advanced){
+        }
+       }
+       if (activeSpell == null) {
+        val orderedSpells = remember(macroFingerprint) {
+         val referenceOrder = listOf("Expecto Patronum", "Stupefy", "Incendio", "Ascendio",
+          "Wingardium Leviosa", "Lumos", "Piertotum Locomotor", "Vermillious")
+         SpellCatalog.entries.sortedWith(compareBy(
+          { entry -> referenceOrder.indexOf(entry.name).takeIf { it >= 0 } ?: Int.MAX_VALUE },
+          { entry -> macroStore.information(entry.name)["required_level"]?.toIntOrNull()?.takeIf { it > 0 } ?: entry.referenceLevel },
+          { entry -> entry.name }
+         ))
+        }
+        val pathSpells = SpellCatalog.entries.take(progression.estimatedUnlockedSpellCount)
+        val visibleSpells = (if (estimatedPath) pathSpells else orderedSpells).filter {
+         val query = spellSearch.trim()
+         query.isEmpty() || it.name.contains(query, ignoreCase = true) ||
+          it.category.contains(query, ignoreCase = true)
+        }
+        val columns = if (LocalDensity.current.fontScale >= 1.55f) 1 else 2
+        LazyColumn(
+         modifier = Modifier.weight(1f).fillMaxWidth(),
+         state = galleryState,
+         verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+         item(key = "gallery-heading") {
+          Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+           Text("MAGIC CASTER", style = MaterialTheme.typography.labelSmall, color = ArcaneGold)
+           Text("Spellbook", style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
+           Row(horizontalArrangement = Arrangement.Center) {
+            TextButton(onClick = { showSearch = !showSearch; if (!showSearch) spellSearch = "" }) {
+             Text(if (showSearch) "Hide search" else "Search")
+            }
+            TextButton(onClick = { showProgress = !showProgress }) {
+             Text(if (showProgress) "Hide progress" else "Progress")
+            }
+            if (estimatedPath && !showProgress) TextButton(onClick = { estimatedPath = false }) { Text("All spells") }
+           }
+           if (showSearch) {
+            OutlinedTextField(spellSearch, { spellSearch = it }, label = { Text("Find a spell") },
+             singleLine = true, modifier = Modifier.fillMaxWidth())
+           }
+           if (showProgress) {
+            Text("$masteredSpells / ${SpellCatalog.entries.size} practice badges  ·  Level ${progression.level}", color = ArcaneGold)
+            LinearProgressIndicator(
+             progress = { masteredSpells.toFloat() / SpellCatalog.entries.size.coerceAtLeast(1) },
+             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+             FilterChip(selected = !estimatedPath, onClick = { estimatedPath = false }, label = { Text("All spells") })
+             FilterChip(selected = estimatedPath, onClick = { estimatedPath = true }, label = { Text("Progress path") })
+            }
+            if (estimatedPath) Text(
+             "ReCaster practice estimate. Switch to All spells to see the full catalog.",
+             style = MaterialTheme.typography.bodySmall
+            )
+           }
+          }
+         }
+         if (practiceTarget != null) item(key = "active-practice") { Column { practiceControls() } }
+         if (visibleSpells.isEmpty()) item(key = "no-results") {
+          Text("No spells match your search.", Modifier.padding(vertical = 12.dp))
+         }
+         items(visibleSpells.chunked(columns), key = { "row:${it.first().name}" }) { row ->
+          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+           row.forEach { spell ->
+            SpellGalleryTile(spell.name, modifier = Modifier.weight(1f), onOpen = { selectedSpell = spell.name })
+           }
+           repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+          }
+         }
+         item(key = "practice-tools") {
+          Column {
+           if (practiceTarget == null && practiceStatus.isNotBlank()) Text(practiceStatus)
+           TextButton(onClick = { page = "Restore" }) { Text("More practice tools") }
+           TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide practice tools" else "Practice tools") }
+          }
+         }
+         if (advanced || activeCheckpointBlocked || interruptedCalibration || calibrationSavePending) item(key = "checkpoint-tools") {
+          Column {
        if(activeCheckpointBlocked){
         Text("Active checkpoint blocked")
         TextButton(onClick={cancelCalibrationPractice(true)}){Text("Discard blocked checkpoint")}
@@ -1518,57 +1573,47 @@ class MainActivity : ComponentActivity() {
        }
        OutlinedButton(onClick={calibrationExporter.launch("recaster-calibration.json")}){Text("Export calibration evidence")}
        if(calibrationExportStatus.isNotEmpty()) Text(calibrationExportStatus)
-       }
+
+          }
          }
         }
-         val orderedSpells=SpellCatalog.entries.sortedWith(compareBy({macroStore.information(it.name)["required_level"]?.toIntOrNull()?.takeIf{level->level>0}?:it.referenceLevel},{it.name}))
-         val pathSpells=SpellCatalog.entries.take(progression.estimatedUnlockedSpellCount)
-         val visibleSpells=(if(estimatedPath)pathSpells else orderedSpells).filter{spellSearch.isBlank()||it.name.contains(spellSearch.trim(),true)||it.category.toString().contains(spellSearch.trim(),true)}
-         items(visibleSpells,key={it.name}) { entry ->
-         val expanded=selectedSpell==entry.name
-         var spellTools by rememberSaveable(entry.name){mutableStateOf(false)}
-         val mastery=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL).successes.coerceIn(0,10)}
-            OutlinedCard(
-             Modifier.fillMaxWidth().border(
-              if(expanded)1.5.dp else 0.75.dp,
-              if(expanded)ArcaneGold.copy(alpha=0.72f) else Color(0xFF59466B),
-              RoundedCornerShape(24.dp)
-             ),
-             shape=RoundedCornerShape(24.dp),
-             colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF1C1625))
-            ) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Box{
-              SpellIllustration(entry.name,Modifier.fillMaxWidth().height(if(expanded)210.dp else 154.dp))
-             Column(
-              Modifier.align(Alignment.BottomStart).fillMaxWidth().background(
-               Brush.verticalGradient(listOf(Color.Transparent,Color(0xE8100C16))),
-               RoundedCornerShape(bottomStart=18.dp,bottomEnd=18.dp)
-              ).padding(horizontal=14.dp,vertical=12.dp),
-              verticalArrangement=Arrangement.spacedBy(2.dp)
-             ){
-               Text(entry.category.toString().replace('_',' ').uppercase(),style=MaterialTheme.typography.labelSmall,color=Color(0xFFE8CF9E))
-              Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=Color.White)
-             }
-            }
-           val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
-            Text(originalInfo["description"]?:entry.description,maxLines=2,style=MaterialTheme.typography.bodyMedium)
-           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-            Text(if(mastery==10)"Practice badge earned" else "Practice • $mastery / 10",color=ArcaneGold,style=MaterialTheme.typography.labelLarge)
-            Text(if(entry.name in importedNames)"Template ready" else "Wand-ready",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelSmall)
+       } else {
+        val entry = activeSpell
+        val originalInfo = remember(entry.name, macroFingerprint) { macroStore.information(entry.name) }
+        val mastery = remember(progressRevision, entry.name) {
+         training.stats(entry.name, PracticeSource.PHYSICAL).successes.coerceIn(0, 10)
+        }
+        IconButton(onClick = { selectedSpell = "" }, modifier = Modifier.semantics {
+         contentDescription = "Back to Spellbook"
+        }) { Text("‹", style = MaterialTheme.typography.headlineMedium, color = ArcaneGold) }
+        key(entry.name) {
+         LazyColumn(
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(12.dp)
+         ) {
+          item(key = "spell-hero") {
+           SpellDetailHero(entry.name, originalInfo["pronunciation"]?.takeIf { it.isNotBlank() })
+          }
+          item(key = "spell-mastery") {
+           SpellMastery(mastery)
+          }
+          item(key = "spell-guide") {
+           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            practiceControls()
+            if (practiceTarget == null && practiceStatus.isNotBlank()) Text(practiceStatus)
+            Text("Movement study", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif, color = ArcaneGold)
+            MovementGuidePanel(entry.name)
+            Text("Overview", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif, color = ArcaneGold)
+            Text(originalInfo["description"] ?: entry.description)
            }
-           LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
-            OutlinedButton(
-             onClick={selectedSpell=if(expanded)"" else entry.name},
-             modifier=Modifier.fillMaxWidth()
-            ) { Text(if(expanded) "Close study" else "Open spell study") }
-          if(expanded) {
-             HorizontalDivider(color=ArcaneGold.copy(alpha=0.3f))
-             Text("YOUR STUDY",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+          }
+          item(key = "spell-practice") {
+           Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            var spellTools by rememberSaveable { mutableStateOf(false) }
              TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide spell notes" else "Spell notes & source details")}
             if(spellTools){
              Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
              originalInfo["incantation_name"]?.let{Text(it)}
-             originalInfo["pronunciation"]?.let{Text("Pronunciation: "+it)}
              originalInfo["difficulty"]?.let{Text("Difficulty: "+it)}
              originalInfo["notable_uses"]?.let{Text(it)}
              originalInfo["spell_active"]?.let{Text("Manifest availability: "+if(it=="true")"Active" else "Inactive")}
@@ -1606,8 +1651,6 @@ class MainActivity : ComponentActivity() {
             if(mediaStore.patronusNames().isEmpty())Text("No guardian videos imported")
             Text(wizardStatus)
            }
-             Text("Movement study",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif,color=ArcaneGold)
-            MovementGuidePanel(entry.name)
              Text(
               if(entry.name in importedNames)"Optional local motion matching is available for this spell."
               else "Wand-native spell recognition works without importing a template.",
@@ -1750,8 +1793,10 @@ class MainActivity : ComponentActivity() {
             simulator.connect(); simulator.cast(entry.name); simulator.disconnect()
            }) { Text("Simulate successful cast") }
            OutlinedButton(onClick={stats=training.record(entry.name,null,PracticeSource.SIMULATED);playEvent(MagicEvent.MISHAP)}) { Text("Simulate missed cast") }
+
+           }
           }
-         } }
+         }
         }
        }
       } else {
@@ -1818,9 +1863,9 @@ class MainActivity : ComponentActivity() {
        item { Text("No firmware changes.",style=MaterialTheme.typography.bodySmall) }
       }
       }
-      NavigationBar(containerColor=Color(0xF2110D1A),tonalElevation=0.dp) {
+      if(activeSpell == null) NavigationBar(containerColor=Color(0xF2110D1A),tonalElevation=0.dp) {
        listOf("Home" to "Home","Devices" to "Devices","Spells" to "Spells","Duel" to "Local Duel").forEach { (label,destination) ->
-        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(label){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(label)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
+        NavigationBarItem(selected=page==destination,onClick={selectedSpell="";page=destination},icon={Text(when(label){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(label)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
        }
       }
       }

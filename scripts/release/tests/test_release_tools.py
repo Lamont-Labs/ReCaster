@@ -64,18 +64,19 @@ class ReleasePolicyTests(unittest.TestCase):
             lambda control, scroll=False: clicks.append((control, scroll)))
         self.assertEqual(clicks, [('More tools', True), ('Settings', True)])
 
-    def test_release_smoke_targets_the_current_spell_study_button(self):
-        source = (tools.ROOT / 'app/src/main/java/com/lamontlabs/recaster/MainActivity.kt').read_text()
-        smoke = (tools.ROOT / 'scripts/release/upgrade_smoke.py').read_text()
-        self.assertIn('else "Open spell study"', source)
-        self.assertIn("click_text('Open spell study', scroll=True)", smoke)
+    def test_smoke_opens_spell_study_checks_back_and_reopens(self):
+        clicks = []
+        smoke_tools.open_spell_and_verify_back(
+            lambda control, scroll=False: clicks.append((control, scroll)), 'Lumos')
+        self.assertEqual(clicks, [('Lumos', True), ('Back to Spellbook', False), ('Lumos', True)])
 
-    def test_release_smoke_captures_spellbook_and_movement_study(self):
+    def test_release_smoke_captures_gallery_detail_and_movement_study(self):
         smoke = (tools.ROOT / 'scripts/release/upgrade_smoke.py').read_text()
-        self.assertIn("save='spellbook.png'", smoke)
+        for filename in ('spellbook.png', 'spell-detail.png', 'movement-study.png'):
+            self.assertIn(f"save='{filename}'", smoke)
+        self.assertIn("open_spell_and_verify_back(click_text, 'Lumos')", smoke)
         self.assertIn("click_text('Follow the wand path', scroll=True)", smoke)
-        self.assertIn("save='movement-study.png'", smoke)
-        self.assertIn("ui_screenshots=['spellbook.png', 'movement-study.png']", smoke)
+        self.assertIn("ui_screenshots=['spellbook.png', 'spell-detail.png', 'movement-study.png']", smoke)
 
     def test_smoke_targets_playback_switch_by_its_label(self):
         tree = ET.fromstring(
