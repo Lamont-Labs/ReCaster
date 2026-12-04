@@ -78,6 +78,19 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertIn("click_text('Follow the wand path', scroll=True)", smoke)
         self.assertIn("ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'duel.png', 'spell-detail.png', 'movement-study.png']", smoke)
 
+    def test_emulator_can_tap_the_new_edge_to_edge_dock(self):
+        ui = ET.fromstring(
+            '<hierarchy><node bounds="[0,0][720,1280]">'
+            '<node content-desc="Spells" enabled="true" bounds="[68,1164][214,1260]"/>'
+            '<node content-desc="Hidden" enabled="true" bounds="[68,1274][214,1370]"/>'
+            '<node content-desc="Disabled" enabled="false" bounds="[68,1164][214,1260]"/>'
+            '</node></hierarchy>'
+        )
+        nodes = list(ui.iter('node'))[1:]
+        self.assertEqual(smoke_tools.visible_tap_point(ui, nodes[0]), (141, 1212))
+        self.assertIsNone(smoke_tools.visible_tap_point(ui, nodes[1]))
+        self.assertIsNone(smoke_tools.visible_tap_point(ui, nodes[2]))
+
     def test_smoke_targets_playback_switch_by_its_label(self):
         tree = ET.fromstring(
             '<hierarchy><node>'

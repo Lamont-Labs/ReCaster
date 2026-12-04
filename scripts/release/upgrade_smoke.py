@@ -43,6 +43,25 @@ def open_spell_and_verify_back(click_text, spell_name):
     click_text(spell_name, scroll=True)
 
 
+def bounds(node):
+    values = re.findall(r'-?\d+', node.attrib.get('bounds', ''))
+    return tuple(map(int, values)) if len(values) == 4 else None
+
+
+def visible_tap_point(tree, node):
+    """Use the actual app viewport, including valid edge-to-edge dock bounds."""
+    root = next(tree.iter('node'), None)
+    frame = bounds(root) if root is not None else None
+    box = bounds(node)
+    if frame is None or box is None or node.get('enabled') == 'false':
+        return None
+    left, top = max(box[0], frame[0]), max(box[1], frame[1])
+    right, bottom = min(box[2], frame[2]), min(box[3], frame[3])
+    if bottom - top < 24 or right - left < 24:
+        return None
+    return (left + right) // 2, (top + bottom) // 2
+
+
 def checkable_for_label(tree, label):
     def node_bounds(node):
         values = re.findall(r'\d+', node.attrib.get('bounds', ''))
@@ -138,25 +157,29 @@ def smoke(apk, update_apk, output, evidence):
             time.sleep(2)
         raise ReleaseError('Android System UI remained unresponsive')
 
-    def bounds(node):
-        values = re.findall(r'\d+', node.attrib.get('bounds', ''))
-        return tuple(map(int, values)) if len(values) == 4 else None
-
     def click_text(text, scroll=False):
         for attempt in range(15 if scroll else 30):
             tree, xml = ui()
             matches = [node for node in tree.iter('node')
                        if node.attrib.get('text', '').strip() == text or node.attrib.get('content-desc', '').strip() == text]
             for node in matches:
-                box = bounds(node)
-                if box and box[3] - box[1] >= 24 and box[1] >= 48 and box[3] <= 1248:
-                    shell('input', 'tap', str((box[0] + box[2]) // 2), str((box[1] + box[3]) // 2))
+                point = visible_tap_point(tree, node)
+                if point is not None:
+                    shell('input', 'tap', str(point[0]), str(point[1]))
                     return xml
             if scroll:
                 shell('input', 'swipe', '360', '1000', '360', '500', '400')
             else:
                 time.sleep(1)
         raise ReleaseError(f'Release UI control is inaccessible: {text}')
+
+    def require_screen(label):
+        for _ in range(8):
+            tree, _ = ui()
+            if any(label in (node.get('text'), node.get('content-desc')) for node in tree.iter('node')):
+                return
+            time.sleep(1)
+        raise ReleaseError(f'New screen did not open: {label}')
 
     log_path = evidence / 'emulator.log'
     process = None
@@ -197,12 +220,16 @@ def smoke(apk, update_apk, output, evidence):
         command(['exec-out', 'screencap', '-p'], save='welcome.png')
         complete_first_run_if_present(labels, click_text)
         click_text('Spells')
+        require_screen('Spellbook')
         command(['exec-out', 'screencap', '-p'], save='spellbook.png')
         click_text('Wizard')
+        require_screen('Your Wand')
         command(['exec-out', 'screencap', '-p'], save='wizard-profile.png')
         click_text('Devices')
+        require_screen('Magic Devices')
         command(['exec-out', 'screencap', '-p'], save='devices.png')
         click_text('Duel')
+        require_screen('Duelling Club')
         command(['exec-out', 'screencap', '-p'], save='duel.png')
         click_text('Home')
         open_settings_from_home(click_text)
@@ -219,6 +246,7 @@ def smoke(apk, update_apk, output, evidence):
                 'Baseline playback preference could not be enabled through Settings')
         click_text('Spells')
         open_spell_and_verify_back(click_text, 'Lumos')
+        require_screen('Spell mastery')
         command(['exec-out', 'screencap', '-p'], save='spell-detail.png')
         click_text('Follow the wand path', scroll=True)
         command(['exec-out', 'screencap', '-p'], save='movement-study.png')
