@@ -1470,9 +1470,9 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
              Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
               Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-               Text("YOUR SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
-               Text("Choose a spell",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=Color(0xFFFFF3D8))
-               Text("Study its movement, then bring it to life.",color=Color(0xFFD8C9DE))
+                Text("YOUR SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+                Text("A spell for every spark",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=Color(0xFFFFF3D8))
+                Text("Explore an original illustration and movement study for each spell.",color=Color(0xFFD8C9DE))
               }
               ArcaneSigil(Modifier.size(70.dp))
              }
@@ -1528,9 +1528,17 @@ class MainActivity : ComponentActivity() {
          val expanded=selectedSpell==entry.name
          var spellTools by rememberSaveable(entry.name){mutableStateOf(false)}
          val mastery=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL).successes.coerceIn(0,10)}
-           OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF1C1625))) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            OutlinedCard(
+             Modifier.fillMaxWidth().border(
+              if(expanded)1.5.dp else 0.75.dp,
+              if(expanded)ArcaneGold.copy(alpha=0.72f) else Color(0xFF59466B),
+              RoundedCornerShape(24.dp)
+             ),
+             shape=RoundedCornerShape(24.dp),
+             colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF1C1625))
+            ) { Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Box{
-             SpellIllustration(entry.name,Modifier.fillMaxWidth().height(188.dp))
+              SpellIllustration(entry.name,Modifier.fillMaxWidth().height(if(expanded)210.dp else 154.dp))
              Column(
               Modifier.align(Alignment.BottomStart).fillMaxWidth().background(
                Brush.verticalGradient(listOf(Color.Transparent,Color(0xE8100C16))),
@@ -1538,20 +1546,25 @@ class MainActivity : ComponentActivity() {
               ).padding(horizontal=14.dp,vertical=12.dp),
               verticalArrangement=Arrangement.spacedBy(2.dp)
              ){
-              Text(entry.category.toString().replace('_',' '),style=MaterialTheme.typography.labelSmall,color=Color(0xFFE8CF9E))
+               Text(entry.category.toString().replace('_',' ').uppercase(),style=MaterialTheme.typography.labelSmall,color=Color(0xFFE8CF9E))
               Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=Color.White)
              }
             }
            val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
-           Text(originalInfo["description"]?:entry.description,maxLines=2)
+            Text(originalInfo["description"]?:entry.description,maxLines=2,style=MaterialTheme.typography.bodyMedium)
            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
             Text(if(mastery==10)"Practice badge earned" else "Practice • $mastery / 10",color=ArcaneGold,style=MaterialTheme.typography.labelLarge)
             Text(if(entry.name in importedNames)"Template ready" else "Wand-ready",color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelSmall)
            }
            LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
-           TextButton(onClick={selectedSpell=if(expanded)"" else entry.name}) { Text(if(expanded) "Close study" else "Open spell study") }
+            OutlinedButton(
+             onClick={selectedSpell=if(expanded)"" else entry.name},
+             modifier=Modifier.fillMaxWidth()
+            ) { Text(if(expanded) "Close study" else "Open spell study") }
           if(expanded) {
-            TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide spell notes" else "Spell notes")}
+             HorizontalDivider(color=ArcaneGold.copy(alpha=0.3f))
+             Text("YOUR STUDY",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
+             TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide spell notes" else "Spell notes & source details")}
             if(spellTools){
              Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
              originalInfo["incantation_name"]?.let{Text(it)}
@@ -1593,7 +1606,7 @@ class MainActivity : ComponentActivity() {
             if(mediaStore.patronusNames().isEmpty())Text("No guardian videos imported")
             Text(wizardStatus)
            }
-            Text("Movement guide",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
+             Text("Movement study",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif,color=ArcaneGold)
             MovementGuidePanel(entry.name)
              Text(
               if(entry.name in importedNames)"Optional local motion matching is available for this spell."

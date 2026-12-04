@@ -190,6 +190,7 @@ def smoke(apk, update_apk, output, evidence):
         labels = {node.attrib.get('text', '').strip() for node in tree.iter('node')}
         complete_first_run_if_present(labels, click_text)
         click_text('Spells')
+        command(['exec-out', 'screencap', '-p'], save='spellbook.png')
         click_text('Home')
         open_settings_from_home(click_text)
         click_text('Automatic payoff videos', scroll=True)
@@ -205,6 +206,8 @@ def smoke(apk, update_apk, output, evidence):
                 'Baseline playback preference could not be enabled through Settings')
         click_text('Spells')
         click_text('Open spell study', scroll=True)
+        click_text('Follow the wand path', scroll=True)
+        command(['exec-out', 'screencap', '-p'], save='movement-study.png')
         click_text('Simulate successful cast', scroll=True)
         _, xml = ui()
         (evidence / 'release-practice-ui.xml').write_bytes(xml)
@@ -240,6 +243,7 @@ def smoke(apk, update_apk, output, evidence):
                       release_certificate_sha256=release_checked['certificate_sha256'],
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True,
+                      ui_screenshots=['spellbook.png', 'movement-study.png'],
                       android_api=30, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],

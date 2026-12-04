@@ -70,6 +70,13 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertIn('else "Open spell study"', source)
         self.assertIn("click_text('Open spell study', scroll=True)", smoke)
 
+    def test_release_smoke_captures_spellbook_and_movement_study(self):
+        smoke = (tools.ROOT / 'scripts/release/upgrade_smoke.py').read_text()
+        self.assertIn("save='spellbook.png'", smoke)
+        self.assertIn("click_text('Follow the wand path', scroll=True)", smoke)
+        self.assertIn("save='movement-study.png'", smoke)
+        self.assertIn("ui_screenshots=['spellbook.png', 'movement-study.png']", smoke)
+
     def test_smoke_targets_playback_switch_by_its_label(self):
         tree = ET.fromstring(
             '<hierarchy><node>'

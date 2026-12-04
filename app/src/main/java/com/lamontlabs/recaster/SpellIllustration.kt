@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -30,25 +31,24 @@ import kotlin.math.sin
  */
 @androidx.compose.runtime.Composable
 fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth().height(168.dp)) {
-    val seed = name.hashCode() and Int.MAX_VALUE
-    val normalized = name.lowercase()
-    val (accent, secondary) = when {
-        normalized.contains("lumos") || normalized == "nox" ->
-            Color(0xFFFFD982) to Color(0xFF9CEBFF)
-        normalized.contains("expecto") || normalized.contains("patronum") ->
-            Color(0xFF7FE5E0) to Color(0xFFC6A8FF)
-        normalized.contains("incendio") || normalized.contains("confringo") ||
-            normalized.contains("bombarda") || normalized.contains("stupefy") ->
-            Color(0xFFFF795F) to Color(0xFFFFD28A)
-        normalized.contains("protego") || normalized.contains("salvio") ->
-            Color(0xFF7ED7FF) to Color(0xFFC2B4FF)
-        normalized.contains("accio") || normalized.contains("wingardium") ->
-            Color(0xFFD7C4FF) to Color(0xFFFFD982)
-        else -> {
-            val hue = (seed % 360).toFloat()
-            Color.hsv(hue, 0.56f, 0.98f) to Color.hsv((hue + 54f) % 360f, 0.5f, 0.95f)
-        }
-    }
+    val design = SpellIllustrationSignatures.design(name)
+    val normalized = design?.normalizedName ?: name.lowercase(Locale.ROOT)
+    val seed = design?.seed ?: (normalized.hashCode() and Int.MAX_VALUE)
+    val familyHue = design?.familyHue ?: (seed % 360).toFloat()
+    val motif = design?.motif ?: SpellIllustrationSignatures.motifFor(normalized)
+    // Keep a recognizable family palette, while giving every spell its own
+    // small color signature instead of repeating one tint across a category.
+    val hueShift = (seed % 29).toFloat()
+    val accent = Color.hsv(
+        (familyHue + hueShift) % 360f,
+        0.52f + (seed % 13) * 0.018f,
+        0.97f
+    )
+    val secondary = Color.hsv(
+        (familyHue + 56f + hueShift * 1.7f) % 360f,
+        0.42f + (seed % 9) * 0.022f,
+        0.95f
+    )
     val transition = rememberInfiniteTransition(label = "spell illustration")
     val pulse by transition.animateFloat(
         initialValue = 0.96f,
@@ -78,35 +78,50 @@ fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth()
             radius = radius * 2.15f,
             center = center
         )
-        for (i in 0 until 24) {
-            val angle = i * PI / 12.0
-            val distance = radius * (1.45f + (i % 3) * 0.16f)
+        val moteCount = 16 + seed % 13
+        for (i in 0 until moteCount) {
+            val angle = i * 2.0 * PI / moteCount + (seed % 31) * PI / 180.0
+            val distance = radius * (1.38f + ((i * 7 + seed) % 5) * 0.12f)
             drawCircle(
-                color = secondary.copy(alpha = 0.28f + (i % 3) * 0.08f),
-                radius = (0.8f + (i % 3) * 0.45f).dp.toPx(),
+                color = secondary.copy(alpha = 0.24f + ((i + seed) % 4) * 0.08f),
+                radius = (0.75f + ((i * 3 + seed) % 4) * 0.38f).dp.toPx(),
                 center = Offset(
                     center.x + (cos(angle) * distance).toFloat(),
-                    center.y + (sin(angle) * distance * 0.72f).toFloat()
+                    center.y + (sin(angle) * distance * (0.58f + (seed % 5) * 0.045f)).toFloat()
                 )
             )
         }
 
         val stroke = 3.dp.toPx()
         val glowStroke = 12.dp.toPx()
+        val orbitCount = 1 + seed % 3
+        repeat(orbitCount) { index ->
+            val orbitRadius = radius * (1.22f + index * 0.2f)
+            val startAngle = (seed % 180) + index * 82f
+            drawArc(
+                color = secondary.copy(alpha = 0.2f + index * 0.09f),
+                startAngle = startAngle,
+                sweepAngle = 118f + ((seed shr (index + 2)) and 0x7F).toFloat(),
+                useCenter = false,
+                topLeft = Offset(center.x - orbitRadius, center.y - orbitRadius * 0.72f),
+                size = androidx.compose.ui.geometry.Size(orbitRadius * 2f, orbitRadius * 1.44f),
+                style = Stroke(width = if (index == 0) 1.4.dp.toPx() else 0.9.dp.toPx())
+            )
+        }
         val core = when {
-            normalized == "nox" -> Offset(center.x - radius * 0.12f, center.y)
-            normalized.contains("accio") -> Offset(center.x + radius * 0.48f, center.y)
+            motif == "nox" -> Offset(center.x - radius * 0.12f, center.y)
+            motif == "accio" -> Offset(center.x + radius * 0.48f, center.y)
             else -> center
         }
         drawCircle(accent.copy(alpha = 0.2f), radius = radius * 0.78f, center = core, style = Stroke(glowStroke))
 
-        when {
-            normalized == "nox" -> {
+        when (motif) {
+            "nox" -> {
                 drawCircle(accent.copy(alpha = 0.9f), radius = radius * 0.68f, center = core, style = Stroke(stroke))
                 drawCircle(base, radius = radius * 0.62f, center = Offset(core.x + radius * 0.42f, core.y - radius * 0.2f))
                 drawCircle(secondary.copy(alpha = 0.8f), radius = radius * 0.09f, center = Offset(center.x - radius * 1.1f, center.y - radius * 0.7f))
             }
-            normalized.contains("lumos") -> {
+            "lumos" -> {
                 drawCircle(accent.copy(alpha = 0.34f), radius = radius * 0.62f, center = center)
                 drawCircle(Color(0xFFFFF2C7), radius = radius * 0.28f, center = center)
                 repeat(20) { index ->
@@ -121,7 +136,7 @@ fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
-            normalized.contains("accio") -> {
+            "accio" -> {
                 repeat(5) { index ->
                     val path = Path().apply {
                         moveTo(size.width * (0.05f + index * 0.02f), size.height * (0.2f + index * 0.14f))
@@ -131,7 +146,7 @@ fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth()
                 }
                 drawCircle(Color(0xFFFFF2C7), radius = radius * 0.22f, center = core)
             }
-            normalized.contains("expecto") || normalized.contains("patronum") -> {
+            "spirit" -> {
                 val spirit = Path().apply {
                     moveTo(center.x, center.y + radius * 0.95f)
                     cubicTo(center.x - radius * 0.18f, center.y + radius * 0.36f, center.x - radius * 0.62f, center.y + radius * 0.22f, center.x - radius * 0.68f, center.y - radius * 0.28f)
@@ -145,7 +160,7 @@ fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth()
                 drawCircle(Color.White.copy(alpha = 0.92f), radius = 3.dp.toPx(), center = Offset(center.x - radius * 0.22f, center.y - radius * 0.16f))
                 drawCircle(Color.White.copy(alpha = 0.92f), radius = 3.dp.toPx(), center = Offset(center.x + radius * 0.22f, center.y - radius * 0.16f))
             }
-            normalized.contains("protego") || normalized.contains("salvio") -> {
+            "shield" -> {
                 val shield = Path().apply {
                     moveTo(center.x, center.y - radius)
                     cubicTo(center.x + radius * 0.38f, center.y - radius * 0.62f, center.x + radius * 0.76f, center.y - radius * 0.7f, center.x + radius * 0.78f, center.y - radius * 0.56f)
@@ -160,7 +175,7 @@ fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth()
                 drawPath(shield, accent, style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                 drawCircle(secondary.copy(alpha = 0.84f), radius = radius * 0.08f, center = center)
             }
-            normalized.contains("incendio") || normalized.contains("confringo") || normalized.contains("bombarda") || normalized.contains("stupefy") -> {
+            "flame" -> {
                 repeat(3) { layer ->
                     val flame = Path().apply {
                         moveTo(center.x, center.y + radius * 0.88f)
@@ -171,7 +186,7 @@ fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth()
                     drawPath(flame, if (layer == 0) accent.copy(alpha = 0.88f) else secondary.copy(alpha = 0.44f), style = Stroke(width = if (layer == 0) stroke else stroke * 0.72f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                 }
             }
-            normalized.contains("wingardium") -> {
+            "feather" -> {
                 val feather = Path().apply {
                     moveTo(center.x - radius * 0.5f, center.y + radius * 0.85f)
                     cubicTo(center.x - radius * 0.16f, center.y + radius * 0.2f, center.x - radius * 0.1f, center.y - radius * 0.55f, center.x + radius * 0.42f, center.y - radius)
@@ -182,7 +197,7 @@ fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth()
                 drawLine(secondary, Offset(center.x - radius * 0.5f, center.y + radius * 0.85f), Offset(center.x + radius * 0.42f, center.y - radius), strokeWidth = 1.5.dp.toPx())
                 for (i in 1..4) drawCircle(secondary, radius = 2.dp.toPx(), center = Offset(center.x + radius * (0.3f + i * 0.15f), center.y - radius * (0.5f + i * 0.13f)))
             }
-            normalized.contains("expelliarmus") -> {
+            "disarm" -> {
                 val diagonal = Path().apply {
                     moveTo(center.x - radius * 1.1f, center.y + radius * 0.85f)
                     cubicTo(center.x - radius * 0.38f, center.y + radius * 0.35f, center.x + radius * 0.3f, center.y - radius * 0.42f, center.x + radius * 1.1f, center.y - radius * 0.85f)
@@ -192,26 +207,88 @@ fun SpellIllustration(name: String, modifier: Modifier = Modifier.fillMaxWidth()
                 drawLine(secondary, Offset(center.x - radius * 0.65f, center.y - radius * 0.85f), Offset(center.x + radius * 0.65f, center.y + radius * 0.85f), strokeWidth = stroke)
                 drawCircle(Color.White, radius = radius * 0.14f, center = center)
             }
-            else -> {
+            "procedural" -> {
                 val rotation = (seed % 360) * PI / 180.0
-                for (scale in listOf(1f, 0.72f, 0.42f)) {
-                    drawCircle(accent.copy(alpha = if (scale == 1f) 0.74f else 0.3f), radius = radius * scale, center = center, style = Stroke(width = if (scale == 1f) stroke else 1.dp.toPx()))
-                }
-                val sides = 5 + seed % 4
-                val vertices = List(sides) { index ->
-                    val angle = rotation + index * 2.0 * PI / sides
-                    Offset(center.x + (cos(angle) * radius * 0.75f).toFloat(), center.y + (sin(angle) * radius * 0.75f).toFloat())
-                }
-                val motif = Path().apply {
-                    moveTo(vertices.first().x, vertices.first().y)
-                    vertices.drop(1).forEach { lineTo(it.x, it.y) }
-                    close()
-                }
-                drawPath(motif, accent.copy(alpha = 0.76f), style = Stroke(width = stroke * 0.8f))
-                vertices.forEachIndexed { index, point ->
-                    val crossIndex = (index + sides / 2).mod(sides)
-                    drawLine(secondary.copy(alpha = 0.5f), point, vertices[crossIndex], strokeWidth = 1.dp.toPx())
-                    drawCircle(secondary, radius = 2.dp.toPx(), center = point)
+                when (seed % 4) {
+                    0 -> {
+                        val loops = 2 + (seed / 7) % 3
+                        val spiral = Path().apply {
+                            for (step in 0..72) {
+                                val progress = step / 72f
+                                val angle = rotation + progress * loops * 2.0 * PI
+                                val distance = radius * (0.12f + progress * 0.72f)
+                                val point = Offset(
+                                    center.x + (cos(angle) * distance).toFloat(),
+                                    center.y + (sin(angle) * distance).toFloat()
+                                )
+                                if (step == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+                            }
+                        }
+                        drawPath(spiral, accent.copy(alpha = 0.88f), style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        drawCircle(secondary, radius = radius * 0.14f, center = center)
+                    }
+                    1 -> {
+                        val petals = 5 + (seed / 11) % 5
+                        repeat(petals) { index ->
+                            val angle = rotation + index * 2.0 * PI / petals
+                            val end = Offset(
+                                center.x + (cos(angle) * radius * 0.82f).toFloat(),
+                                center.y + (sin(angle) * radius * 0.82f).toFloat()
+                            )
+                            val petal = Path().apply {
+                                moveTo(center.x, center.y)
+                                quadraticTo(
+                                    center.x + (cos(angle - 0.32) * radius * 0.82).toFloat(),
+                                    center.y + (sin(angle - 0.32) * radius * 0.82).toFloat(),
+                                    end.x, end.y
+                                )
+                                quadraticTo(
+                                    center.x + (cos(angle + 0.32) * radius * 0.82).toFloat(),
+                                    center.y + (sin(angle + 0.32) * radius * 0.82).toFloat(),
+                                    center.x, center.y
+                                )
+                            }
+                            drawPath(petal, accent.copy(alpha = 0.72f), style = Stroke(width = stroke * 0.8f))
+                            drawCircle(secondary, radius = 2.1.dp.toPx(), center = end)
+                        }
+                    }
+                    2 -> {
+                        val turns = 5 + seed % 4
+                        val bolt = Path().apply {
+                            moveTo(center.x - radius * 0.74f, center.y + radius * 0.68f)
+                            for (index in 0..turns) {
+                                val fraction = index.toFloat() / turns
+                                val x = center.x - radius * 0.74f + radius * 1.48f * fraction
+                                val offset = if ((index + seed) % 2 == 0) -0.68f else 0.68f
+                                lineTo(x, center.y + radius * offset)
+                            }
+                        }
+                        drawPath(bolt, accent.copy(alpha = 0.86f), style = Stroke(width = stroke * 1.1f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        drawCircle(secondary.copy(alpha = 0.9f), radius = radius * 0.11f, center = center)
+                    }
+                    else -> {
+                        val sides = 5 + seed % 5
+                        val vertices = List(sides) { index ->
+                            val angle = rotation + index * 2.0 * PI / sides
+                            val variation = 0.56f + ((index * 3 + seed) % 5) * 0.085f
+                            Offset(
+                                center.x + (cos(angle) * radius * variation).toFloat(),
+                                center.y + (sin(angle) * radius * variation).toFloat()
+                            )
+                        }
+                        val motif = Path().apply {
+                            moveTo(vertices.first().x, vertices.first().y)
+                            vertices.drop(1).forEach { lineTo(it.x, it.y) }
+                            close()
+                        }
+                        drawPath(motif, accent.copy(alpha = 0.82f), style = Stroke(width = stroke * 0.9f))
+                        vertices.forEachIndexed { index, point ->
+                            val crossIndex = (index + 1 + seed % (sides - 1)).mod(sides)
+                            drawLine(secondary.copy(alpha = 0.58f), point, vertices[crossIndex], strokeWidth = 1.dp.toPx())
+                            drawCircle(secondary, radius = 2.dp.toPx(), center = point)
+                        }
+                        drawCircle(accent.copy(alpha = 0.25f), radius = radius * (0.2f + (seed % 4) * 0.08f), center = center)
+                    }
                 }
             }
         }

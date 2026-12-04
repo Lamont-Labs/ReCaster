@@ -55,7 +55,9 @@ fun MovementGuidePanel(spellName: String) {
     val isSuggestion = guide.origin == MovementGuideOrigin.RECASTER_SUGGESTION
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, Color(0xFF554267), RoundedCornerShape(22.dp)),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1D1726))
     ) {
@@ -87,11 +89,19 @@ fun MovementGuidePanel(spellName: String) {
                 MovementGuideOrigin.RECASTER_SUGGESTION -> SuggestedGuideDrawing(guide)
             }
 
-            Text(guide.instruction, style = MaterialTheme.typography.bodyLarge)
             Text(
-                if (isSuggestion) "Original practice suggestion" else "Licensed gesture reference",
+                guide.instruction,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color(0xFFF1E8D8)
+            )
+            Text(
+                if (isSuggestion) {
+                    "Unverified practice suggestion • not a recognition template"
+                } else {
+                    "Licensed gesture reference • wand-native casting needs no import"
+                },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
+                color = Color(0xFFC7B6D8)
             )
         }
     }
