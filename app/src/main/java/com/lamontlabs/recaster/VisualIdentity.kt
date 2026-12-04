@@ -77,9 +77,14 @@ internal enum class PaintedScene(val asset: Int) {
 }
 
 @Composable
-internal fun PaintedBackdrop(scene: PaintedScene, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
+internal fun PaintedBackdrop(
+    scene: PaintedScene, modifier: Modifier, scale: ContentScale = ContentScale.Crop,
+    cinematic: Boolean = false
+) {
+    val reveal = paintedReveal(scene, enabled = cinematic)
     Box(modifier) {
-        Image(painterResource(scene.asset), null, Modifier.matchParentSize(), contentScale = scale)
+        Image(painterResource(scene.asset), null, Modifier.matchParentSize().paintedCamera(reveal), contentScale = scale)
+        if (cinematic) SceneEmbers(Modifier.matchParentSize(), reveal, EmberGold)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             0f to NightInk.copy(alpha = 0.15f),
             0.52f to Color.Transparent,
@@ -97,7 +102,7 @@ internal fun PaintedTitle(
     height: Dp = 244.dp
 ) {
     Box(Modifier.fillMaxWidth().heightIn(min = height).clip(RoundedCornerShape(12.dp))) {
-        PaintedBackdrop(scene, Modifier.matchParentSize())
+        PaintedBackdrop(scene, Modifier.matchParentSize(), cinematic = true)
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -113,7 +118,7 @@ internal fun PaintedTitle(
 @Composable
 internal fun WelcomeCover() {
     Box(Modifier.fillMaxWidth().heightIn(min = 390.dp).clip(RoundedCornerShape(9.dp))) {
-        PaintedBackdrop(PaintedScene.WELCOME, Modifier.matchParentSize())
+        PaintedBackdrop(PaintedScene.WELCOME, Modifier.matchParentSize(), cinematic = true)
         Column(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 28.dp, start = 12.dp, end = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

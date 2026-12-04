@@ -4,10 +4,14 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +27,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -68,18 +74,25 @@ internal fun SpellGalleryTile(name: String, onOpen: () -> Unit, modifier: Modifi
 
 @Composable
 internal fun SpellDetailHero(name: String, pronunciation: String?) {
+    val reveal = paintedReveal(name)
     Box(
         Modifier.fillMaxWidth().heightIn(min = 340.dp)
             .clip(RoundedCornerShape(14.dp)).background(BookInk)
     ) {
-        SpellIllustration(name, Modifier.matchParentSize(), corner = 0.dp)
+        SpellIllustration(name, Modifier.matchParentSize().paintedCamera(reveal), corner = 0.dp)
+        SceneEmbers(Modifier.matchParentSize(), reveal, BookGold)
         Box(Modifier.matchParentSize().background(ArtFade))
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            SpellGestureMark(name, Modifier.size(104.dp))
+            Box(Modifier.size(122.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.matchParentSize().background(
+                    Brush.radialGradient(listOf(Color(0x9E0C0812), Color.Transparent))
+                ))
+                SpellGestureMark(name, Modifier.size(112.dp))
+            }
             Text(
                 name, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif,
                 textAlign = TextAlign.Center, color = Parchment
@@ -92,7 +105,7 @@ internal fun SpellDetailHero(name: String, pronunciation: String?) {
 }
 
 @Composable
-internal fun SpellMastery(successes: Int) {
+internal fun SpellMastery(successes: Int, onStudyMovement: () -> Unit) {
     val count = successes.coerceIn(0, 10)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -104,8 +117,52 @@ internal fun SpellMastery(successes: Int) {
         Text("$count / 10 successful wand casts", color = Parchment)
         LinearProgressIndicator(
             progress = { count / 10f }, modifier = Modifier.fillMaxWidth(),
-            color = BookGold, trackColor = Color(0xFF44314D)
+            color = BookGold, trackColor = Color(0xFF44314D), drawStopIndicator = {}
         )
+        TextButton(onClick = onStudyMovement, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Study movement")
+        }
+    }
+}
+
+@Composable
+internal fun SpellbookMasthead(onHome: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(48.dp)) {
+        IconButton(
+            onClick = onHome, modifier = Modifier.align(Alignment.CenterStart).semantics {
+                contentDescription = "Home"
+            }
+        ) {
+            Canvas(Modifier.size(19.dp)) {
+                val w = size.width
+                val stroke = 1.45.dp.toPx()
+                fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+                    drawLine(BookGold, Offset(x1*w, y1*w), Offset(x2*w, y2*w), stroke, StrokeCap.Round)
+                line(0.08f,0.52f,0.5f,0.11f); line(0.5f,0.11f,0.92f,0.52f)
+                line(0.2f,0.44f,0.2f,0.89f); line(0.2f,0.89f,0.8f,0.89f)
+                line(0.8f,0.89f,0.8f,0.44f)
+            }
+        }
+        Text("MAGIC CASTER", modifier = Modifier.align(Alignment.Center),
+            style = MaterialTheme.typography.labelSmall, color = BookGold)
+    }
+}
+
+@Composable
+internal fun SpellStudyMasthead(onBack: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(48.dp)) {
+        IconButton(
+            onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).semantics {
+                contentDescription = "Back to Spellbook"
+            }
+        ) {
+            Box(Modifier.size(32.dp).border(1.dp, BookGold.copy(alpha = 0.45f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Text("‹", color = BookGold, style = MaterialTheme.typography.titleLarge)
+            }
+        }
+        Text("SPELL STUDY", modifier = Modifier.align(Alignment.Center),
+            style = MaterialTheme.typography.labelSmall, color = BookGold)
     }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
@@ -27,8 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -790,9 +789,9 @@ class MainActivity : ComponentActivity() {
         item{
           Surface(Modifier.fillMaxWidth(), color=NightInk.copy(alpha=.72f), shape=RoundedCornerShape(10.dp)){
            Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
-            Text(listOf("Welcome to ReCaster","Choose your Hogwarts House","A wand for your journey","Ready when you are")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
+            Text(listOf("Enter the wand shop","Choose your Hogwarts House","A wand for your journey","Ready when you are")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
             Text(listOf(
-             "Enter the wand shop to begin your journey.",
+             "A wand, a spellbook, and a little magic await.",
              "Select the House you want to add to your profile.",
              "A wand is as individual as its wizard. Choose the design that feels like yours.",
              "Connect your Magic Caster Wand when you’re ready, or begin exploring the spellbook now."
@@ -1470,9 +1469,7 @@ class MainActivity : ComponentActivity() {
         ) {
          item(key = "gallery-heading") {
           Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-           TextButton(onClick = { page = "Home" }, modifier = Modifier.semantics { contentDescription = "Home" }) {
-            Text("MAGIC CASTER", style = MaterialTheme.typography.labelSmall, color = ArcaneGold)
-           }
+           SpellbookMasthead(onHome = { page = "Home" })
            Text("Spellbook", style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
            Row(horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { showSearch = !showSearch; if (!showSearch) spellSearch = "" }) {
@@ -1551,19 +1548,25 @@ class MainActivity : ComponentActivity() {
         val mastery = remember(progressRevision, entry.name) {
          training.stats(entry.name, PracticeSource.PHYSICAL).successes.coerceIn(0, 10)
         }
-        IconButton(onClick = { selectedSpell = "" }, modifier = Modifier.semantics {
-         contentDescription = "Back to Spellbook"
-        }) { Text("‹", style = MaterialTheme.typography.headlineMedium, color = ArcaneGold) }
+        SpellStudyMasthead(onBack = { selectedSpell = "" })
         key(entry.name) {
+         val detailList = rememberLazyListState()
+         val scope = rememberCoroutineScope()
          LazyColumn(
           modifier = Modifier.weight(1f).fillMaxWidth(),
+          state = detailList,
           verticalArrangement = Arrangement.spacedBy(12.dp)
          ) {
           item(key = "spell-hero") {
            SpellDetailHero(entry.name, originalInfo["pronunciation"]?.takeIf { it.isNotBlank() })
           }
           item(key = "spell-mastery") {
-           SpellMastery(mastery)
+           SpellMastery(mastery, onStudyMovement = {
+            scope.launch {
+             if (android.animation.ValueAnimator.areAnimatorsEnabled()) detailList.animateScrollToItem(2)
+             else detailList.scrollToItem(2)
+            }
+           })
           }
           item(key = "spell-guide") {
            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
