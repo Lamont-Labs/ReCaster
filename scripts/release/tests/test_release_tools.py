@@ -76,7 +76,7 @@ class ReleasePolicyTests(unittest.TestCase):
             self.assertIn(f"save='{filename}'", smoke)
         self.assertIn("open_spell_and_verify_back(click_text, 'Lumos')", smoke)
         self.assertIn("click_text('Follow the wand path', scroll=True)", smoke)
-        self.assertIn("ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'duel.png', 'wifi-duel.png', 'spell-detail.png', 'movement-study.png']", smoke)
+        self.assertIn("ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'spell-detail.png', 'movement-study.png']", smoke)
 
     def test_emulator_can_tap_the_new_edge_to_edge_dock(self):
         ui = ET.fromstring(

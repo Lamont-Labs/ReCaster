@@ -256,6 +256,8 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('Pair your wand')
         command(['exec-out', 'screencap', '-p'], save='wifi-duel.png')
         click_text('Home')
+        require_screen('Begin the lesson')
+        command(['exec-out', 'screencap', '-p'], save='home-chapters.png')
         open_settings_from_home(click_text)
         click_text('Automatic payoff videos', scroll=True)
         tree, _ = ui()
@@ -309,7 +311,7 @@ def smoke(apk, update_apk, output, evidence):
                       release_certificate_sha256=release_checked['certificate_sha256'],
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True,
-                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'duel.png', 'wifi-duel.png', 'spell-detail.png', 'movement-study.png'],
+                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'spell-detail.png', 'movement-study.png'],
                       android_api=30, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],

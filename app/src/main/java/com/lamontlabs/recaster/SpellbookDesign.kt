@@ -60,6 +60,7 @@ internal fun SpellGalleryTile(
     ) {
         SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
         Box(Modifier.matchParentSize().background(ArtFade))
+        CopperCornerwork(BookGold, Modifier.matchParentSize(), if (journey?.mastered == true) .70f else .38f)
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -95,6 +96,7 @@ internal fun SpellDetailHero(name: String, pronunciation: String?) {
         SpellIllustration(name, Modifier.matchParentSize().paintedCamera(reveal), corner = 0.dp)
         SceneEmbers(Modifier.matchParentSize(), reveal, BookGold)
         Box(Modifier.matchParentSize().background(ArtFade))
+        CopperCornerwork(BookGold, Modifier.matchParentSize(), .66f)
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -138,6 +140,25 @@ internal fun SpellMastery(journey: com.lamontlabs.recaster.spell.SpellJourneySta
         )
         TextButton(onClick = onStudyMovement, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Study movement")
+        }
+    }
+}
+
+@Composable
+internal fun SpellbookCover(unlocked: Int, total: Int, mastered: Int) {
+    val shape = RoundedCornerShape(19.dp)
+    Box(Modifier.fillMaxWidth().heightIn(min = 145.dp).clip(shape)
+        .border(1.dp, BookGold.copy(alpha = .42f), shape)) {
+        PaintedBackdrop(PaintedScene.GRIMOIRE, Modifier.matchParentSize(), cinematic = true)
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+            0f to BookInk.copy(alpha = .98f), .51f to BookInk.copy(alpha = .70f), 1f to Color.Transparent
+        )))
+        CopperCornerwork(BookGold, Modifier.matchParentSize(), .68f)
+        Column(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("THE ILLUSTRATED COLLECTION",color=BookGold,style=MaterialTheme.typography.labelSmall)
+            Text("Spellbook",Modifier.semantics{heading()},color=Parchment,style=MaterialTheme.typography.headlineLarge)
+            Text("$unlocked of $total unlocked · $mastered mastered",color=Ivory,style=MaterialTheme.typography.bodySmall)
         }
     }
 }

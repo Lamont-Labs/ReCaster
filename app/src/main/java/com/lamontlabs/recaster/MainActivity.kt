@@ -1070,6 +1070,7 @@ class MainActivity : ComponentActivity() {
           }
         }
          item{
+          EditionDivider("CHOOSE YOUR CHAPTER")
           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
            listOf("Spellbook" to "Spells","Devices" to "Devices","Duel" to "Local Duel").forEach{(title,destination)->
             OutlinedCard(onClick={page=destination},modifier=Modifier.weight(1f),shape=RoundedCornerShape(18.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xB51C1625))){
@@ -1575,11 +1576,16 @@ class MainActivity : ComponentActivity() {
        DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;duelingClubMatch=DuelingClubMatch()}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         if(localDuel?.finished!=false) PaintedTitle(PaintedScene.DUEL,"THREE ROUNDS","Duelling Club",height=220.dp)
-         if(localDuel?.finished!=false) Button(
-          onClick={page="Wi-Fi Duel"},modifier=Modifier.fillMaxWidth()
-         ){Text("Duel with a friend on Wi-Fi")}
-         Text("On this phone, play three rounds. The player with the most wins takes the trophy.")
+         if(localDuel?.finished!=false) {
+          PaintedTitle(PaintedScene.DUEL,"THE CHALLENGE HALL","Duelling Club",height=198.dp)
+          Spacer(Modifier.height(10.dp))
+          EditionSurface {
+           RitualHeading("TWO PHONES","Challenge a friend","First to three wins, up to five rounds.")
+           Button(onClick={page="Wi-Fi Duel"},modifier=Modifier.fillMaxWidth()){Text("Duel with a friend on Wi-Fi")}
+          }
+         }
+         EditionDivider("PLAY ON THIS PHONE")
+         Text("Win the most of three rounds to claim the trophy.",style=MaterialTheme.typography.bodyMedium,color=LilacMist)
          DuoScoreboard(duelingClubMatch.playerOneWins, duelingClubMatch.playerTwoWins,
           duelingClubMatch.roundsPlayed, DuelingClubMatch.ROUNDS)
          if(localMatchFinished)Text(when(duelingClubMatch.trophyWinner){WandPlayer.ONE->"Player 1 wins the Duelling Club trophy";WandPlayer.TWO->"Player 2 wins the Duelling Club trophy";null->"Three rounds complete • Match drawn"})
@@ -1743,9 +1749,7 @@ class MainActivity : ComponentActivity() {
          item(key = "gallery-heading") {
           Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
            SpellbookMasthead(onHome = { page = "Home" })
-           Text("Spellbook", Modifier.semantics { heading() },style=MaterialTheme.typography.headlineLarge)
-           Text("${progression.unlockedCount} of ${progression.spells.size} unlocked · ${progression.masteryCount} mastered",
-            style=MaterialTheme.typography.labelSmall,color=LilacMist)
+           SpellbookCover(progression.unlockedCount,progression.spells.size,progression.masteryCount)
            Row(horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { showSearch = !showSearch; if (!showSearch) spellSearch = "" }) {
              Text(if (showSearch) "Hide search" else "Search")
@@ -1764,10 +1768,16 @@ class MainActivity : ComponentActivity() {
             }
            }
            if (showProgress) {
-            Text("${progression.unlockedCount} unlocked · ${progression.masteryCount} mastered", color = ArcaneGold)
-            Text("Estimated level ${progression.level} · ${progression.learningXp} XP",style=MaterialTheme.typography.bodySmall)
-            progression.nextUnlocks.takeIf{it.isNotEmpty()}?.let {
-             Text("Next: "+it.joinToString{entry->entry.name},style=MaterialTheme.typography.bodySmall)
+            EditionSurface {
+             Row(Modifier.fillMaxWidth()){
+              EditionStat("UNLOCKED",progression.unlockedCount.toString(),EmberGold,Modifier.weight(1f))
+              EditionStat("MASTERED",progression.masteryCount.toString(),EmberGold,Modifier.weight(1f))
+              EditionStat("LEVEL*",progression.level.toString(),LilacMist,Modifier.weight(1f))
+             }
+             Text("*Estimated level · ${progression.learningXp} XP",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+             progression.nextUnlocks.takeIf{it.isNotEmpty()}?.let {
+              Text("Next unlock: "+it.joinToString{entry->entry.name},style=MaterialTheme.typography.bodySmall,color=LilacMist)
+             }
             }
            }
           }
@@ -2058,14 +2068,21 @@ class MainActivity : ComponentActivity() {
       var showDiagnostics by rememberSaveable { mutableStateOf(false) }
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
        item {
-      PaintedTitle(PaintedScene.DEVICES,"WANDS & PRESENTATION BOX","Magic Devices",height=230.dp)
-      DeviceSummary("Primary wand", wandReady, battery, discoveryStatus.ifBlank { status })
-      DeviceSummary("Presentation box", boxStatus=="Live notifications enabled", boxBattery, boxStatus)
-      RitualHeading("CONNECT","Ready your wand","Wake the wand and open the box before scanning.")
-      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-       Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) },modifier=Modifier.weight(1f)) { Text("Scan") }
-       OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()},modifier=Modifier.weight(1f)) { Text("Stop") }
+      PaintedTitle(PaintedScene.DEVICES,"WANDS & PRESENTATION BOX","Magic Devices",height=175.dp)
+      Spacer(Modifier.height(10.dp))
+      EditionSurface {
+       RitualHeading("CONNECT","Ready your wand","Wake the wand and open the box before scanning.")
+       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) },modifier=Modifier.weight(1f)) { Text("Scan") }
+        OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()},modifier=Modifier.weight(1f)) { Text("Stop") }
+       }
       }
+      EditionDivider("YOUR EQUIPMENT")
+      Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+       DeviceSummary("Primary wand", wandReady, battery, discoveryStatus.ifBlank { status })
+       DeviceSummary("Presentation box", boxStatus=="Live notifications enabled", boxBattery, boxStatus)
+      }
+      Spacer(Modifier.height(9.dp))
       RitualAction("Open the wand ceremony","Replay Ollivanders and cast your first Lumos.",onClick={page="Tutorial"})
       RitualHeading("ROOM MAGIC","Sound, lights & TV")
       RitualAction("Connect Bluetooth speaker","Use Android’s active media output for spell audio.",onClick={openSpeakerSettings()})

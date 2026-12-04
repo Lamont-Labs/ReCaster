@@ -85,7 +85,7 @@ internal enum class PaintedScene(val asset: Int) {
     DUEL(R.drawable.recaster_duel), PATRONUS(R.drawable.recaster_patronus), DEVICES(R.drawable.recaster_devices),
     GRYFFINDOR(R.drawable.recaster_gryffindor), HUFFLEPUFF(R.drawable.recaster_hufflepuff),
     RAVENCLAW(R.drawable.recaster_ravenclaw), SLYTHERIN(R.drawable.recaster_slytherin),
-    SHOP_DETAIL(R.drawable.recaster_shop_detail)
+    SHOP_DETAIL(R.drawable.recaster_shop_detail), GRIMOIRE(R.drawable.recaster_grimoire)
 }
 
 @Composable
@@ -119,8 +119,9 @@ internal fun PaintedTitle(
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             .25f to Color.Transparent, .72f to NightInk.copy(alpha = .49f), 1f to NightInk
         )))
+        CopperCornerwork(EmberGold, Modifier.matchParentSize(), accent = .54f)
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -138,6 +139,7 @@ internal fun WelcomeCover() {
     val frame = RoundedCornerShape(19.dp)
     Box(Modifier.fillMaxWidth().heightIn(min = 370.dp).clip(frame).border(1.dp, EmberGold.copy(alpha = .27f), frame)) {
         PaintedBackdrop(PaintedScene.WELCOME, Modifier.matchParentSize(), cinematic = true)
+        CopperCornerwork(EmberGold, Modifier.matchParentSize(), accent = .8f)
         Column(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 28.dp, start = 12.dp, end = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -289,45 +291,55 @@ internal fun WizardPortrait(
     points: Int, pointsInLevel: Int, levelSize: Int, badges: Int, onSettings: () -> Unit
 ) {
     val tint = houseAccent(house)
-    Box(Modifier.fillMaxWidth().heightIn(min = 450.dp).clip(RoundedCornerShape(15.dp))) {
-        val portrait = when (house) {
-            WizardHouse.GRYFFINDOR -> PaintedScene.GRYFFINDOR
-            WizardHouse.HUFFLEPUFF -> PaintedScene.HUFFLEPUFF
-            WizardHouse.RAVENCLAW -> PaintedScene.RAVENCLAW
-            WizardHouse.SLYTHERIN -> PaintedScene.SLYTHERIN
-            WizardHouse.NONE -> PaintedScene.WAND
-        }
-        PaintedBackdrop(portrait, Modifier.matchParentSize(), scale = ContentScale.FillHeight)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            0f to tint.copy(alpha = 0.24f), 0.48f to Color.Transparent, 1f to NightInk
-        )))
-        Column(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(15.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Text(name.ifBlank { "Wizard" }, style = MaterialTheme.typography.headlineLarge, color = Ivory, textAlign = TextAlign.Center)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Level $level", color = tint, style = MaterialTheme.typography.labelLarge)
-                LinearProgressIndicator(
-                    progress = { pointsInLevel.toFloat() / levelSize.coerceAtLeast(1) },
-                    modifier = Modifier.weight(1f), color = tint, trackColor = tint.copy(alpha = 0.22f)
-                )
-                Text("$pointsInLevel/$levelSize", color = Ivory, style = MaterialTheme.typography.labelMedium)
+    val portrait = when (house) {
+        WizardHouse.GRYFFINDOR -> PaintedScene.GRYFFINDOR
+        WizardHouse.HUFFLEPUFF -> PaintedScene.HUFFLEPUFF
+        WizardHouse.RAVENCLAW -> PaintedScene.RAVENCLAW
+        WizardHouse.SLYTHERIN -> PaintedScene.SLYTHERIN
+        WizardHouse.NONE -> PaintedScene.WAND
+    }
+    val frame = RoundedCornerShape(19.dp)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 232.dp).clip(frame)
+            .border(1.dp, tint.copy(alpha = .42f), frame)) {
+            PaintedBackdrop(portrait, Modifier.matchParentSize(), cinematic = true)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to NightInk.copy(alpha = .12f), .45f to Color.Transparent, 1f to NightInk
+            )))
+            CopperCornerwork(tint, Modifier.matchParentSize(), .68f)
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 19.dp, end = 19.dp, bottom = 16.dp, top = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                HouseShield(house, 30.dp)
+                Text("WIZARD RECORD", color = tint, style = MaterialTheme.typography.labelSmall)
+                Text(name.ifBlank { "Wizard" }, Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium, color = Ivory)
+                Text(wand.ifBlank { "Your Wand" }, style = MaterialTheme.typography.titleMedium, color = Ivory)
+                Text(listOfNotNull(
+                    house.takeUnless { it == WizardHouse.NONE }?.name?.lowercase()?.replaceFirstChar { it.uppercase() },
+                    patronus.takeIf { it.isNotBlank() }
+                ).joinToString(" · ").ifBlank { "Choose your House and Patronus below" },
+                    color = LilacMist, style = MaterialTheme.typography.bodySmall)
             }
-            TextButton(onClick = onSettings) { Text("Settings") }
         }
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(15.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Text(wand.ifBlank { "Your Wand" }, style = MaterialTheme.typography.headlineSmall, color = Ivory)
-            HouseShield(house, 36.dp)
-            Text(house.name.lowercase().replaceFirstChar { it.uppercase() } + " · " + patronus.ifBlank { "Unknown Patronus" },
-                color = Ivory, textAlign = TextAlign.Center)
-            Text("$points XP · $badges mastery badges", style = MaterialTheme.typography.labelMedium, color = LilacMist)
+        EditionSurface(tint = tint) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                EditionStat("LEVEL", level.toString(), tint, Modifier.weight(1f))
+                EditionStat("XP", points.toString(), tint, Modifier.weight(1f))
+                EditionStat("MASTERY", badges.toString(), tint, Modifier.weight(1f))
+            }
+            LinearProgressIndicator(
+                progress = { (pointsInLevel.toFloat() / levelSize.coerceAtLeast(1)).coerceIn(0f,1f) },
+                modifier = Modifier.fillMaxWidth(), color = tint, trackColor = tint.copy(alpha = 0.18f)
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("$pointsInLevel / $levelSize toward next level", color = LilacMist, modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onSettings) { Text("Settings") }
+            }
         }
     }
+
 }
 
 @Composable
@@ -343,7 +355,21 @@ internal fun DeviceSummary(title: String, connected: Boolean, battery: Int?, sta
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(accent.copy(alpha = 0.10f), CircleShape),
                 contentAlignment = Alignment.Center) {
-                ArcaneDockGlyph(DockMark.DEVICES, Modifier.size(20.dp), accent)
+                Canvas(Modifier.size(21.dp)) {
+                    val stroke = 1.45.dp.toPx()
+                    val w = size.width
+                    fun p(x: Float,y: Float) = Offset(x*w,y*w)
+                    fun ln(x: Float,y: Float,x2: Float,y2: Float) =
+                        drawLine(accent,p(x,y),p(x2,y2),stroke,StrokeCap.Round)
+                    if (title.contains("box",ignoreCase=true)) {
+                        drawRoundRect(accent,topLeft=p(.10f,.32f),size=Size(w*.8f,w*.48f),
+                            cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.08f),style=Stroke(stroke))
+                        ln(.12f,.51f,.88f,.51f);ln(.44f,.57f,.56f,.57f)
+                    } else {
+                        ln(.14f,.86f,.62f,.38f);ln(.66f,.12f,.66f,.35f);ln(.54f,.235f,.78f,.235f)
+                        ln(.81f,.36f,.88f,.43f)
+                    }
+                }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = Ivory)
@@ -365,18 +391,15 @@ internal fun DeviceSummary(title: String, connected: Boolean, battery: Int?, sta
 
 @Composable
 internal fun DuoScoreboard(one: Int, two: Int, completed: Int, maxRounds: Int) {
-    val teams = listOf(Triple("PLAYER 1", one, Color(0xFFF4BC93)), Triple("PLAYER 2", two, Color(0xFFB1BEFF)))
-    Column(Modifier.fillMaxWidth().background(Color(0xFF201628), RoundedCornerShape(12.dp)).padding(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("ROUNDS $completed / $maxRounds", color = LilacMist, style = MaterialTheme.typography.labelMedium)
-        Row(Modifier.fillMaxWidth()) {
-            teams.forEach { (label, score, tint) ->
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(label, color = tint, style = MaterialTheme.typography.labelMedium)
-                    Text(score.toString(), color = Ivory, style = MaterialTheme.typography.headlineMedium)
-                }
-            }
+    val left = Color(0xFFFFC59E)
+    val right = Color(0xFFB9C8FF)
+    EditionSurface {
+        EditionDivider("ROUNDS $completed / $maxRounds")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditionStat("PLAYER 1", one.toString(), left, Modifier.weight(1f))
+            Text("VS", style = MaterialTheme.typography.labelSmall, color = LilacMist)
+            EditionStat("PLAYER 2", two.toString(), right, Modifier.weight(1f))
         }
     }
 }
