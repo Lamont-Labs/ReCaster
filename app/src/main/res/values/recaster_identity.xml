@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">ReCaster</string>
+    <color name="recaster_startup_ink">#100815</color>
+    <style name="Theme.ReCaster.Base" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/recaster_startup_ink</item>
+        <item name="android:colorBackground">@color/recaster_startup_ink</item>
+        <item name="android:colorAccent">#E7C892</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="Theme.ReCaster" parent="Theme.ReCaster.Base" />
+</resources>

@@ -13,6 +13,8 @@ import android.os.PersistableBundle
 import android.os.SystemClock
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,6 +22,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.duel.DuelInvite
@@ -58,6 +65,7 @@ internal fun WifiDuelScreen(
 ) {
     val context = LocalContext.current
     val state = controller.view
+    val pageScroll = rememberLazyListState()
     var inviteInput by remember { mutableStateOf("") }
     var joining by rememberSaveable { mutableStateOf(false) }
     var localMessage by remember { mutableStateOf("") }
@@ -99,6 +107,9 @@ internal fun WifiDuelScreen(
             controller.close("Your wand disconnected. Reconnect before starting a new duel.")
         }
     }
+    LaunchedEffect(state.phase, state.round?.number) {
+        if (state.phase != WifiPhase.IDLE) pageScroll.scrollToItem(0)
+    }
     LaunchedEffect(state.round) {
         val round = state.round ?: return@LaunchedEffect
         while (SystemClock.elapsedRealtime() <= round.closesAt + 1500) {
@@ -107,11 +118,11 @@ internal fun WifiDuelScreen(
         }
     }
 
-    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier.fillMaxWidth(), state = pageScroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             TextButton(onClick = onBack) { Text("Back to Duelling Club") }
             if (state.phase != WifiPhase.ROUND) {
-                PaintedTitle(PaintedScene.DUEL, "TWO PHONES · ONE WI-FI", "Duel with a Friend", height = 192.dp)
+                PaintedTitle(PaintedScene.DUEL, "TWO PHONES · ONE WI-FI", "Duel with a Friend", height = 170.dp)
             }
         }
         if (state.phase == WifiPhase.IDLE) item {
@@ -119,9 +130,9 @@ internal fun WifiDuelScreen(
                 RitualHeading("MATCH RULES","First to three wins · up to five rounds")
                 SignalPill(if (wandReady) "Wand ready" else "Wand needed", if (wandReady) SignalMood.READY else SignalMood.QUIET)
                 Text("Open ReCaster on both phones and connect to the same Wi-Fi. Each player pairs one wand and casts a familiar spell to teach their app.")
-                if (!wandReady) TextButton(onClick = onDevices) { Text("Pair your wand") }
-                if (state.status.isNotBlank()) Text(state.status, color = MaterialTheme.colorScheme.error)
-                if (localMessage.isNotBlank()) Text(localMessage, color = MaterialTheme.colorScheme.error)
+                if (!wandReady) TextButton(onClick = onDevices, modifier = Modifier.fillMaxWidth()) { Text("Pair your wand") }
+                DuelStatusText(state.status, isError = true)
+                DuelStatusText(localMessage, isError = true)
                 Button(
                     enabled = wandReady, modifier = Modifier.fillMaxWidth(),
                     onClick = {
@@ -135,10 +146,13 @@ internal fun WifiDuelScreen(
                     Text(if (joining) "Hide join form" else "Join a duel")
                 }
                 if (joining) {
-                    OutlinedButton(onClick = {
+                    HorizontalDivider(Modifier.padding(vertical = 3.dp))
+                    Text("Find a host", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    Text("Search this Wi-Fi for a host, or paste the private code they sent you.")
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                         if (browsing) {
                             directory.stopBrowsing(); nearby = emptyList(); browsing = false
-                        } else if (localWifi(context) != null) {
+                        } else if (runCatching { localWifi(context) }.getOrNull() != null) {
                             browsing = true
                             directory.browse { names, active ->
                                 browsing = active; nearby = names.orEmpty()
@@ -146,17 +160,21 @@ internal fun WifiDuelScreen(
                             }
                         } else localMessage = "Connect to a private Wi-Fi network first."
                     }) { Text(if (browsing) "Stop nearby search" else "Find nearby duels") }
+                    if (browsing && nearby.isEmpty()) DuelStatusText("Looking for nearby duels…")
                     nearby.forEach { name ->
-                        TextButton(onClick = { selectedLabel = name }) { Text(name) }
+                        OutlinedButton(onClick = { selectedLabel = name }, modifier = Modifier.fillMaxWidth()) {
+                            Text(name)
+                        }
                     }
                     selectedLabel?.let { label ->
-                        Text("Found $label. Ask the host for its private invite to connect.")
+                        DuelStatusText("Found $label. Ask the host for its private invite to connect.")
                     }
                     OutlinedTextField(
                         inviteInput, { inviteInput = it.take(80) }, label = { Text("Invite code") },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false)
                     )
-                    Button(enabled = inviteInput.isNotBlank(), onClick = {
+                    Button(enabled = inviteInput.isNotBlank(), modifier = Modifier.fillMaxWidth(), onClick = {
                         val wifi = runCatching { localWifi(context) }.getOrNull()
                         val invite = DuelInvite.parse(inviteInput)
                         localMessage = when {
@@ -172,18 +190,18 @@ internal fun WifiDuelScreen(
                     }) { Text("Connect to host") }
                 }
             }
-        } else item {
-            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
+        } else if (state.phase != WifiPhase.ROUND || state.status.isNotBlank()) item {
+            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     if (state.invite.isNotBlank()) {
                         RitualHeading("INVITE ONLY","Private lobby")
-                        Text("Share this private code with your friend, then return here to accept.")
+                        Text("Send the private code only to your challenger. Then return here to accept the request.")
                         if (state.phase == WifiPhase.WAITING && state.side == DuelSide.HOST)
-                            OutlinedButton(onClick = { listing = !listing }) {
+                            OutlinedButton(onClick = { listing = !listing }, modifier = Modifier.fillMaxWidth()) {
                                 Text(if (listing) "Hide from nearby search" else "Show in nearby search")
                             }
-                        publicLabel?.let { Text("Nearby lobby: $it · Private invite still required") }
-                        Button(onClick = {
+                        publicLabel?.let { DuelStatusText("Nearby lobby: $it. A private invite is still required.") }
+                        Button(modifier = Modifier.fillMaxWidth(), onClick = {
                             val clipboard = context.getSystemService(ClipboardManager::class.java)
                             val clip = ClipData.newPlainText("ReCaster duel invite", state.invite)
                             if (Build.VERSION.SDK_INT >= 33) {
@@ -194,24 +212,25 @@ internal fun WifiDuelScreen(
                             clipboard?.setPrimaryClip(clip)
                             localMessage = if (clipboard != null) "Invite copied." else "Clipboard is unavailable."
                         }) { Text("Copy invite code") }
-                        OutlinedButton(onClick = {
+                        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                             val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                                 .putExtra(Intent.EXTRA_TEXT, state.invite)
                             runCatching { context.startActivity(Intent.createChooser(send, "Share private duel invite")) }
                                 .onFailure { localMessage = "Sharing is unavailable. You can copy the code instead." }
                         }) { Text("Share invite") }
-                        if (localMessage.isNotBlank()) Text(localMessage)
+                        DuelStatusText(localMessage)
                     }
-                    if (state.status.isNotBlank()) Text(state.status, color = Ivory)
+                    DuelStatusText(state.status)
                     if (state.phase == WifiPhase.REQUEST && state.side == DuelSide.HOST) {
-                        Button(onClick = controller::accept) { Text("Accept challenger") }
+                        Button(onClick = controller::accept, modifier = Modifier.fillMaxWidth()) { Text("Accept challenger") }
                     }
                     if (state.phase == WifiPhase.LOBBY) {
                         val isHostWithSpellbook = state.side == DuelSide.HOST && hostSpellbook != null
                         val eligible = duelSpellPool(observed, hostSpellbook.takeIf { isHostWithSpellbook }).size
                         Text(if (isHostWithSpellbook) "$eligible unlocked Spellbook spells recognized by your wand."
                             else "$eligible spells recognized by your wand.", style = MaterialTheme.typography.labelLarge)
-                        Button(enabled = wandReady, onClick = { controller.ready(observed, hostSpellbook) }) { Text("I’m ready") }
+                        Button(enabled = wandReady, modifier = Modifier.fillMaxWidth(),
+                            onClick = { controller.ready(observed, hostSpellbook) }) { Text("I’m ready") }
                     }
                 }
             }
@@ -231,20 +250,39 @@ internal fun WifiDuelScreen(
                 val seconds = if (now < round.opensAt) (round.opensAt - now + 999) / 1000
                 else (round.closesAt - now + 999).coerceAtLeast(0) / 1000
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(phaseText, color = EmberGold, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+                    Text(
+                        phaseText, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = EmberGold, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center
+                    )
+                    // The phase changes are announced, not every countdown tick.
                     Text("Round ${round.number} · ${seconds}s", color = LilacMist)
                 }
                 val spell = SpellCatalog.entries[round.spell].name
+                Text(
+                    spell, Modifier.fillMaxWidth().semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(6.dp))
                 SpellIllustration(spell, Modifier.fillMaxWidth().height(132.dp), animate = false)
-                Text(spell, style = MaterialTheme.typography.headlineLarge)
                 Text("Cast with your paired wand. First correct cast wins the round.")
             }
         }
         if (state.phase != WifiPhase.IDLE) item {
             if (state.phase == WifiPhase.FINISHED && state.side == DuelSide.HOST) {
-                Button(onClick = controller::rematch) { Text("Rematch") }
+                Button(onClick = controller::rematch, modifier = Modifier.fillMaxWidth()) { Text("Rematch") }
             }
-            TextButton(onClick = { controller.close(); localMessage = "" }) { Text("End Wi-Fi duel") }
+            TextButton(onClick = { controller.close(); localMessage = "" }, modifier = Modifier.fillMaxWidth()) { Text("End Wi-Fi duel") }
         }
+    }
+}
+
+@Composable
+private fun DuelStatusText(message: String, isError: Boolean = false) {
+    if (message.isNotBlank()) {
+        Text(
+            message,
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+        )
     }
 }

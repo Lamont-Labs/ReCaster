@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.lamontlabs.recaster.ble.*
@@ -1265,6 +1266,7 @@ class MainActivity : ComponentActivity() {
        }
       } else if(page=="Profile") {
         var showProgressDetails by rememberSaveable{mutableStateOf(false)}
+        var confirmProfileReset by rememberSaveable{mutableStateOf(false)}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          val totals=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
@@ -1366,10 +1368,21 @@ class MainActivity : ComponentActivity() {
          TextButton(onClick={page="Restore"}){Text("Manage magic library")}
          OutlinedTextField(value=wizard.wandName,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(wandName=v)},label={Text("Wand nickname")},singleLine=true)
          Button(modifier=Modifier.fillMaxWidth(),onClick={wizardStatus=if(wizardStore.save(wizard))"Profile saved" else "Save failed"}){Text("Save profile")}
-         TextButton(onClick={if(wizardStore.reset()){wizard=WizardProfile();wizardStatus="Profile reset"}}){Text("Reset profile")}
+         TextButton(onClick={confirmProfileReset=true}){Text("Reset profile")}
          Text(wizardStatus)
         }
        }
+        if(confirmProfileReset) AlertDialog(
+         onDismissRequest={confirmProfileReset=false},
+         title={Text("Reset your wizard profile?")},
+         text={Text("This clears your name, House, wand nickname and Patronus on this phone. Spell progress and imported media stay.")},
+         confirmButton={TextButton(onClick={
+          confirmProfileReset=false
+          if(wizardStore.reset()){wizard=WizardProfile();wizardStatus="Profile reset"}
+          else wizardStatus="Could not reset your profile"
+         }){Text("Reset profile",color=MaterialTheme.colorScheme.error)}},
+         dismissButton={TextButton(onClick={confirmProfileReset=false}){Text("Keep profile")}}
+        )
         if(showProgressDetails)AlertDialog(
          onDismissRequest={showProgressDetails=false},
          title={Text("Your practice progress")},
@@ -1377,6 +1390,10 @@ class MainActivity : ComponentActivity() {
          confirmButton={TextButton(onClick={showProgressDetails=false}){Text("Got it")}}
         )
       } else if(page=="Settings") {
+       var confirmPreferencesReset by rememberSaveable{mutableStateOf(false)}
+       val appVersion=remember {
+        runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull()
+       }
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          PaintedTitle(PaintedScene.SHOP,"RECASTER","Settings",height=155.dp)
@@ -1398,15 +1415,40 @@ class MainActivity : ComponentActivity() {
            }
           }
          }
-         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it});Text("Automatic payoff videos")}
-         Text("Hardware effects and physical lighting require activation each session.")
-         Text("Gateway credentials are encrypted using Android Keystore when explicitly saved.")
-         Button(onClick={page="Lighting"}){Text("Manage lighting configuration")}
-         OutlinedButton(enabled=!gatewayBusy,onClick={settings.reset();applyWandColor(settings.wandColor);transport.stopCastingGlow();secondTransport.stopCastingGlow();transport.interruptWelcome();secondTransport.interruptWelcome();autoVideo=false;hardwareEffects=false;boxEffects=false;lightingEnabled=false;clearLighting()}){Text("Reset preferences and gateway")}
-         Text(savedLightingStatus)
-         Text("Reset preserves wizard profile, spell progress and imported media.")
+        }
+        item {
+         RitualHeading("PLAYBACK & DEVICES","Spell effects","Choose what happens after you cast.")
+         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+          Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+           Text("Automatic payoff videos",style=MaterialTheme.typography.titleMedium)
+           Text("Play a built-in or imported scene after a matching spell.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+          }
+          Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it},modifier=Modifier.semantics{
+           contentDescription="Play spell scenes automatically"
+          })
+         }
+         Text("Wand and room effects need to be enabled each session.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+         RitualAction("Manage lighting configuration","Manage encrypted Home Assistant credentials or test a room scene.",onClick={page="Lighting"})
+         Text(savedLightingStatus,style=MaterialTheme.typography.bodySmall,color=LilacMist)
+        }
+        item {
+         RitualHeading("ABOUT","ReCaster",appVersion?.let{"Version "+it})
+         Text("An unofficial companion for the Magic Caster Wand. Wizard profiles and spell progress stay on this phone.",style=MaterialTheme.typography.bodyMedium,color=LilacMist)
+         OutlinedButton(enabled=!gatewayBusy,onClick={confirmPreferencesReset=true}){Text("Reset preferences and gateway")}
         }
        }
+       if(confirmPreferencesReset)AlertDialog(
+        onDismissRequest={confirmPreferencesReset=false},
+        title={Text("Reset app preferences?")},
+        text={Text("This restores default wand colors and playback, turns off hardware effects, and removes saved lighting credentials. It keeps your wizard profile, spell progress, and imported media.")},
+        confirmButton={TextButton(enabled=!gatewayBusy,onClick={
+         confirmPreferencesReset=false
+         settings.reset();applyWandColor(settings.wandColor);transport.stopCastingGlow();secondTransport.stopCastingGlow()
+         transport.interruptWelcome();secondTransport.interruptWelcome();autoVideo=false;hardwareEffects=false
+         boxEffects=false;lightingEnabled=false;clearLighting()
+        }){Text("Reset preferences",color=MaterialTheme.colorScheme.error)}},
+        dismissButton={TextButton(onClick={confirmPreferencesReset=false}){Text("Keep preferences")}}
+       )
       } else if(page=="LIFX") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
