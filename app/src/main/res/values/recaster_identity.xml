@@ -6,7 +6,6 @@
         <item name="android:colorBackground">@color/recaster_startup_ink</item>
         <item name="android:colorAccent">#E7C892</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
     </style>
     <style name="Theme.ReCaster" parent="Theme.ReCaster.Base" />
 </resources>
