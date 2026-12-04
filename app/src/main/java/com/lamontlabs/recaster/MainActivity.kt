@@ -43,6 +43,7 @@ import com.lamontlabs.recaster.duel.WifiDuelController
 import com.lamontlabs.recaster.duel.WifiPhase
 import com.lamontlabs.recaster.spell.*
 import com.lamontlabs.recaster.room.*
+import com.lamontlabs.recaster.tv.TvReceiver
 
 private val ArcaneGold=Color(0xFFE9C77B)
 private val ArcaneInk=Color(0xFF100D19)
@@ -157,6 +158,119 @@ class MainActivity : ComponentActivity() {
     }
    }
   }
+ }
+ private val lifxWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
+ private val lifxGeneration=java.util.concurrent.atomic.AtomicLong()
+ private var lifxAdapter:LifxLan?=null
+ private var lifxWifi:LocalWifi?=null
+ private var lifxBulbs by mutableStateOf(emptyList<LifxBulb>())
+ private var lifxChosen by mutableStateOf(emptySet<String>())
+ private var lifxBusy by mutableStateOf(false)
+ private var lifxEnabled by mutableStateOf(false)
+ private var lifxStatus by mutableStateOf("")
+ private fun stopLifx(clear:Boolean=false){
+  lifxGeneration.incrementAndGet();lifxEnabled=false
+  if(clear){lifxAdapter=null;lifxWifi=null;lifxBulbs=emptyList();lifxChosen=emptySet()}
+ }
+ private fun scanLifx(){
+  if(lifxBusy)return
+  val wifi=runCatching{localWifi(this)}.getOrNull()
+  if(wifi==null){lifxStatus="Connect to private Wi-Fi first";return}
+  stopLifx(true)
+  val device=runCatching{LifxLan(LifxSubnet(wifi.ip,wifi.prefix),bindNetwork={socket->wifi.network.bindSocket(socket)})}
+   .getOrElse{lifxStatus="This Wi-Fi subnet is not supported";return}
+  lifxStatus="Looking for compatible color bulbs…";lifxBusy=true
+  val generation=lifxGeneration.get()
+  lifxWorker.execute{
+   val result=runCatching{device.scan{lifxGeneration.get()==generation&&localWifi(this)==wifi}}
+   handler.post{
+    lifxBusy=false
+    if(lifxGeneration.get()==generation){
+     val bulbs=result.getOrDefault(emptyList())
+     lifxBulbs=bulbs
+     if(bulbs.isNotEmpty()){lifxAdapter=device;lifxWifi=wifi}
+     lifxStatus=when {
+      result.isFailure -> "LIFX search could not be completed"
+      bulbs.isEmpty() -> "No supported LIFX color bulbs found"
+      else -> "Choose the bulbs ReCaster is allowed to control"
+     }
+    }
+   }
+  }
+ }
+ private fun castLifx(name:String){
+  if(!lifxEnabled||lifxBusy||lifxChosen.isEmpty())return
+  val spell=displaySpellName(name)
+  val supported=setOf("Lumos","Lumos Maxima","Nox","Colovaria","Orchideous","Scourgify","Ventus")
+  if(spell !in supported)return
+  val adapter=lifxAdapter?:return
+  val wifi=lifxWifi?:return
+  if(runCatching{localWifi(this)}.getOrNull()!=wifi){stopLifx(true);lifxStatus="Wi-Fi changed. Scan again.";return}
+  val selected=lifxChosen.toSet()
+  val generation=lifxGeneration.get()
+  lifxBusy=true
+  lifxWorker.execute {
+   val result=runCatching{adapter.play(spell,selected,{
+    lifxGeneration.get()==generation&&localWifi(this)==wifi
+   })}
+   handler.post {
+    lifxBusy=false
+    if(lifxGeneration.get()==generation)lifxStatus=result.fold(
+     onSuccess={when{
+      it.cancelled -> "Scene stopped"
+      it.acknowledged.isEmpty() -> "No bulb confirmed the command. Scan again if needed."
+      it.notAcknowledged.isNotEmpty() -> "${it.acknowledged.size} confirmed · ${it.notAcknowledged.size} did not reply"
+      else -> "${it.acknowledged.size} bulbs confirmed $spell"
+     }},
+     onFailure={ "Scene unavailable. Check Wi-Fi and scan again." }
+    )
+   }
+  }
+ }
+ private var tvReceiver:TvReceiver?=null
+ private var tvWifi:LocalWifi?=null
+ private var tvLink by mutableStateOf("")
+ private var tvStatus by mutableStateOf("")
+ private val tvCheck=object:Runnable {
+  override fun run(){
+   val current=tvReceiver?:return
+   if(!current.active||tvWifi!=localWifi(this@MainActivity)){
+    stopTV("TV session ended or Wi-Fi changed")
+   }else handler.postDelayed(this,1000)
+  }
+ }
+ private fun startTV(){
+  if(tvReceiver!=null)return
+  val wifi=localWifi(this)?:run{tvStatus="Connect to a private Wi-Fi network to start";return}
+  val receiver=runCatching{TvReceiver.start(wifi.ip,wifi.prefix)}
+   .getOrElse{tvStatus="Could not open a local TV session";return}
+  tvReceiver=receiver
+  tvWifi=wifi
+  tvLink=receiver.link
+  tvStatus="TV session ready"
+  window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+  handler.post(tvCheck)
+ }
+ private fun stopTV(message:String="TV session closed"){
+  if(tvReceiver==null)return
+  handler.removeCallbacks(tvCheck)
+  tvReceiver?.close();tvReceiver=null;tvWifi=null;tvLink="";tvStatus=message
+  window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+ }
+ private fun castTV(name:String){
+  val current=tvReceiver?:return
+  if(tvWifi!=localWifi(this)||!current.active){stopTV("TV session ended or Wi-Fi changed");return}
+  current.cast(displaySpellName(name),wizard.patronus)
+ }
+ private fun copyTVLink(){
+  if(tvLink.isBlank())return
+  val clipboard=getSystemService(android.content.ClipboardManager::class.java)?:return
+  val clip=android.content.ClipData.newPlainText("Private ReCaster TV link",tvLink)
+  if(android.os.Build.VERSION.SDK_INT>=33)clip.description.extras=android.os.PersistableBundle().apply {
+   putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true)
+  }
+  clipboard.setPrimaryClip(clip)
+  tvStatus="Private link copied"
  }
  private fun openSpeakerSettings(){
   runCatching{startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))}
@@ -606,11 +720,12 @@ class MainActivity : ComponentActivity() {
    playCue(match.name)
    previewLighting(match.name)
    val wasWifiRound = wifiDuel.underway
+   if(!wasWifiRound&&lifxEnabled)castLifx(match.name)
    if(!wasWifiRound&&gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)){
     if(roomEnabled)roomCast(match.name) else LightingRules.defaults(true).action(match.name)?.let{gatewayRequest(it)}
    }
    val duelCredit = match.firmware && wifiDuel.castFromWand(match.name)
-   if(!wasWifiRound) playSpellPayoff(match.name)
+   if(!wasWifiRound){castTV(match.name);playSpellPayoff(match.name)}
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    else if(boxEffects)effectStatus="Box: "+playBoxEffect(match.name)
    if(quickPhysical)quickCast(match.name)
@@ -1291,6 +1406,55 @@ class MainActivity : ComponentActivity() {
          Text("Reset preserves wizard profile, spell progress and imported media.")
         }
        }
+      } else if(page=="LIFX") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         PaintedTitle(PaintedScene.DEVICES,"LIGHTS ON YOUR WI-FI","LIFX color bulbs",height=172.dp)
+         Text("Use a private home network you trust. ReCaster only sends light effects to bulbs you select. Bulbs and selections are cleared when you leave the app.")
+         Text("LIFX LAN does not require an account here. Supported color models only; this does not include LIFX switches or multi-zone fixtures.")
+         Button(enabled=!lifxBusy,onClick={scanLifx()}){Text("Find LIFX bulbs")}
+         if(lifxStatus.isNotEmpty())Text(lifxStatus)
+        }
+        items(lifxBulbs,key={it.id}){bulb->
+         val checked=bulb.id in lifxChosen
+         Row(verticalAlignment=Alignment.CenterVertically){
+          Checkbox(checked=checked,enabled=!lifxBusy&&(checked||lifxChosen.size<6),onCheckedChange={
+           stopLifx()
+           lifxChosen=if(it)lifxChosen+bulb.id else lifxChosen-bulb.id
+          })
+          Text(bulb.label.ifBlank{"LIFX "+bulb.id.takeLast(4)})
+         }
+        }
+        item{
+         Row(verticalAlignment=Alignment.CenterVertically){
+          Switch(checked=lifxEnabled,enabled=lifxChosen.isNotEmpty()&&!lifxBusy,onCheckedChange={
+           if(it){invalidateGateway();lifxEnabled=true}else stopLifx()
+          })
+          Text("Enable selected lights for this session")
+         }
+         OutlinedButton(enabled=lifxEnabled&&!lifxBusy,onClick={castLifx("Lumos")}){Text("Test LIFX with Lumos")}
+         TextButton(onClick={page="Devices"}){Text("Back to Devices")}
+        }
+       }
+      } else if(page=="TV") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         PaintedTitle(PaintedScene.DEVICES,"THE BIG SCREEN","ReCaster TV",height=182.dp)
+         Text("Cast Incendio, Meteolojinx, or Expecto Patronum to play an original scene on your TV.")
+         Text("Use a TV or streaming device with a web browser on the same trusted private Wi-Fi. The private link opens the receiver; it is not an internet link.")
+         if(tvLink.isBlank()) Button(onClick={startTV()}){Text("Start TV session")}
+         else {
+          androidx.compose.foundation.text.selection.SelectionContainer { Text(tvLink,color=ArcaneGold) }
+          Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+           OutlinedButton(onClick={copyTVLink()}){Text("Copy private link")}
+           OutlinedButton(onClick={stopTV()}){Text("End TV session")}
+          }
+          Text("Leave ReCaster open to keep the session running. The link expires after one hour.",style=MaterialTheme.typography.bodySmall)
+         }
+         if(tvStatus.isNotBlank())Text(tvStatus)
+         TextButton(onClick={page="Devices"}){Text("Back to Devices")}
+        }
+       }
       } else if(page=="Lighting") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -1308,7 +1472,7 @@ class MainActivity : ComponentActivity() {
          }
          Text(savedLightingStatus)
          Button(enabled=!gatewayBusy,onClick={gatewayRequest()}){Text("Test gateway")}
-         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=gatewayEnabled,enabled=gatewayVerified&&!gatewayBusy,onCheckedChange={gatewayEnabled=it;if(!it)stopRoom()});Text("Enable physical lighting")}
+         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=gatewayEnabled,enabled=gatewayVerified&&!gatewayBusy,onCheckedChange={gatewayEnabled=it;if(it)stopLifx() else stopRoom()});Text("Enable physical lighting")}
          if(gatewayBusy)CircularProgressIndicator()
          Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
           OutlinedButton(enabled=gatewayEnabled&&!gatewayBusy,onClick={gatewayRequest(LightingRule("Lumos",true))}){Text("Physical on")}
@@ -1615,6 +1779,7 @@ class MainActivity : ComponentActivity() {
         val entry = activeSpell
         val originalInfo = remember(entry.name, macroFingerprint) { macroStore.information(entry.name) }
         val journey = requireNotNull(progression.status(entry.name))
+        val notes=remember(entry.name){SpellFieldNotes.find(entry.name)}
         SpellStudyMasthead(onBack = { selectedSpell = "" })
         key(entry.name) {
          val detailList = rememberLazyListState()
@@ -1625,7 +1790,7 @@ class MainActivity : ComponentActivity() {
           verticalArrangement = Arrangement.spacedBy(12.dp)
          ) {
           item(key = "spell-hero") {
-           SpellDetailHero(entry.name, originalInfo["pronunciation"]?.takeIf { it.isNotBlank() })
+           SpellDetailHero(entry.name, originalInfo["pronunciation"]?.takeIf { it.isNotBlank() } ?: notes?.pronunciation)
           }
           item(key = "spell-mastery") {
            SpellMastery(journey, onStudyMovement = {
@@ -1643,7 +1808,17 @@ class MainActivity : ComponentActivity() {
             MovementGuidePanel(entry.name)
             if(wandReady) LiveLessonTrace(liveTrace, primaryMotion)
             Text("Overview", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif, color = ArcaneGold)
-            Text(originalInfo["description"] ?: entry.description)
+            Text(originalInfo["description"] ?: notes?.overview ?: entry.description)
+            (originalInfo["notable_uses"] ?: notes?.notableUse)?.let { note ->
+             Text("Notable uses",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
+             Text(note)
+            }
+            notes?.originalDeviceUse?.let { detail ->
+             Text("In the original Magic Caster Wand app",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
+             Text(detail)
+            }
+            if(SpellFieldNotes.isCommunityDuelTagged(entry.name))
+             Text("Marked for duelling in the community reference",style=MaterialTheme.typography.bodySmall)
            }
           }
           if (journey.unlocked) item(key = "spell-practice") {
@@ -1654,7 +1829,6 @@ class MainActivity : ComponentActivity() {
              Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
              originalInfo["incantation_name"]?.let{Text(it)}
              originalInfo["difficulty"]?.let{Text("Difficulty: "+it)}
-             originalInfo["notable_uses"]?.let{Text(it)}
              originalInfo["spell_active"]?.let{Text("Manifest availability: "+if(it=="true")"Active" else "Inactive")}
              originalInfo["compatible_devices"]?.takeIf{it!="[]"}?.let{Text("Documented devices: "+it)}
             }
@@ -1849,6 +2023,8 @@ class MainActivity : ComponentActivity() {
       OutlinedButton(onClick={openSpeakerSettings()},modifier=Modifier.fillMaxWidth()){Text("Connect Bluetooth speaker")}
       Text("Pair in Android settings. Spell audio follows your active media output.",style=MaterialTheme.typography.bodySmall)
       OutlinedButton(onClick={page="Lighting"},modifier=Modifier.fillMaxWidth()){Text("Connect room lights")}
+      OutlinedButton(onClick={page="LIFX"},modifier=Modifier.fillMaxWidth()){Text("Find LIFX color bulbs")}
+      OutlinedButton(onClick={page="TV"},modifier=Modifier.fillMaxWidth()){Text("Open TV companion")}
       OutlinedButton(onClick={
        runCatching{startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS))}
         .onFailure{status="Open your phone’s screen mirroring settings, if supported"}
@@ -1920,10 +2096,12 @@ class MainActivity : ComponentActivity() {
  }
  override fun onStart(){super.onStart();handler.removeCallbacks(closeBackgroundDuel);resumeDiscovery()}
  override fun onStop(){
+  stopTV("TV session closed when ReCaster left the foreground")
+  stopLifx(true)
   handler.removeCallbacks(closeBackgroundDuel)
   if(wifiDuel.view.phase==WifiPhase.WAITING && wifiDuel.view.invite.isNotBlank())
    handler.postDelayed(closeBackgroundDuel,45_000)
   else wifiDuel.close()
   handler.removeCallbacks(discoveryTick);if(::transport.isInitialized)transport.stopScan();handler.removeCallbacks(castTimeout);handler.removeCallbacks(secondTimeout);resetMotion();resetSecond();stopRoom();gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { handler.removeCallbacks(closeBackgroundDuel); wifiDuel.close(); handler.removeCallbacks(discoveryTick);handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
+ override fun onDestroy() { stopTV();stopLifx(true);lifxWorker.shutdownNow();handler.removeCallbacks(closeBackgroundDuel); wifiDuel.close(); handler.removeCallbacks(discoveryTick);handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }

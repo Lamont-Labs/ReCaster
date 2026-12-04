@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.duel.DuelInvite
+import com.lamontlabs.recaster.duel.NearbyDuelDirectory
 import com.lamontlabs.recaster.duel.DuelSide
 import com.lamontlabs.recaster.duel.WifiDuelController
 import com.lamontlabs.recaster.duel.WifiPhase
@@ -32,10 +33,10 @@ import com.lamontlabs.recaster.spell.SpellCatalog
 import java.net.Inet4Address
 import kotlinx.coroutines.delay
 
-private data class LocalWifi(val network: Network, val ip: Inet4Address, val prefix: Int)
+internal data class LocalWifi(val network: Network, val ip: Inet4Address, val prefix: Int)
 
 @Suppress("DEPRECATION")
-private fun localWifi(context: Context): LocalWifi? {
+internal fun localWifi(context: Context): LocalWifi? {
     val manager = context.getSystemService(ConnectivityManager::class.java) ?: return null
     val active = manager.activeNetwork
     val candidates = listOfNotNull(active) + manager.allNetworks.filter { it != active }
@@ -61,7 +62,38 @@ internal fun WifiDuelScreen(
     var joining by rememberSaveable { mutableStateOf(false) }
     var localMessage by remember { mutableStateOf("") }
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    DisposableEffect(controller) { onDispose { controller.close() } }
+    val directory = remember { NearbyDuelDirectory(context) }
+    var nearby by remember { mutableStateOf(emptyList<String>()) }
+    var browsing by remember { mutableStateOf(false) }
+    var listing by remember { mutableStateOf(false) }
+    var publicLabel by remember { mutableStateOf<String?>(null) }
+    var selectedLabel by remember { mutableStateOf<String?>(null) }
+    val activity = context as? androidx.lifecycle.LifecycleOwner
+    DisposableEffect(controller, directory, activity) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                directory.close()
+                nearby = emptyList(); browsing = false; publicLabel = null; listing = false
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer); directory.close(); controller.close() }
+    }
+    LaunchedEffect(state.invite, state.phase, listing) {
+        val invite = DuelInvite.parse(state.invite)
+        if (listing && invite != null && state.phase == WifiPhase.WAITING && state.side == DuelSide.HOST) {
+            directory.advertise(invite.port) {
+                publicLabel = it
+                if (it == null) { listing = false; localMessage = "Nearby listing unavailable; use the private invite." }
+            }
+        } else { directory.stopAdvertising(); publicLabel = null }
+    }
+    LaunchedEffect(state.phase, joining) {
+        if (!joining || state.phase != WifiPhase.IDLE) {
+            directory.stopBrowsing(); nearby = emptyList(); browsing = false; selectedLabel = null
+        }
+        if (state.phase !in setOf(WifiPhase.IDLE,WifiPhase.WAITING))listing=false
+    }
     LaunchedEffect(wandReady) {
         if (!wandReady && controller.view.phase != WifiPhase.IDLE) {
             controller.close("Your wand disconnected. Reconnect before starting a new duel.")
@@ -102,6 +134,23 @@ internal fun WifiDuelScreen(
                     Text(if (joining) "Hide join form" else "Join a duel")
                 }
                 if (joining) {
+                    OutlinedButton(onClick = {
+                        if (browsing) {
+                            directory.stopBrowsing(); nearby = emptyList(); browsing = false
+                        } else if (localWifi(context) != null) {
+                            browsing = true
+                            directory.browse { names, active ->
+                                browsing = active; nearby = names.orEmpty()
+                                if (names == null) localMessage = "Nearby search unavailable; paste your private invite."
+                            }
+                        } else localMessage = "Connect to a private Wi-Fi network first."
+                    }) { Text(if (browsing) "Stop nearby search" else "Find nearby duels") }
+                    nearby.forEach { name ->
+                        TextButton(onClick = { selectedLabel = name }) { Text(name) }
+                    }
+                    selectedLabel?.let { label ->
+                        Text("Found $label. Ask the host for its private invite to connect.")
+                    }
                     OutlinedTextField(
                         inviteInput, { inviteInput = it.take(80) }, label = { Text("Invite code") },
                         modifier = Modifier.fillMaxWidth(), singleLine = true
@@ -128,6 +177,11 @@ internal fun WifiDuelScreen(
                     if (state.invite.isNotBlank()) {
                         Text("Private lobby", style = MaterialTheme.typography.titleLarge)
                         Text("Share this private code with your friend, then return here to accept.")
+                        if (state.phase == WifiPhase.WAITING && state.side == DuelSide.HOST)
+                            OutlinedButton(onClick = { listing = !listing }) {
+                                Text(if (listing) "Hide from nearby search" else "Show in nearby search")
+                            }
+                        publicLabel?.let { Text("Nearby lobby: $it · Private invite still required") }
                         Button(onClick = {
                             val clipboard = context.getSystemService(ClipboardManager::class.java)
                             val clip = ClipData.newPlainText("ReCaster duel invite", state.invite)
