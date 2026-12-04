@@ -27,6 +27,7 @@ import com.lamontlabs.recaster.duel.DuelSide
 import com.lamontlabs.recaster.duel.WifiDuelController
 import com.lamontlabs.recaster.duel.WifiPhase
 import com.lamontlabs.recaster.duel.sameWifiSubnet
+import com.lamontlabs.recaster.duel.duelSpellPool
 import com.lamontlabs.recaster.spell.SpellCatalog
 import java.net.Inet4Address
 import kotlinx.coroutines.delay
@@ -51,7 +52,8 @@ private fun localWifi(context: Context): LocalWifi? {
 @Composable
 internal fun WifiDuelScreen(
     controller: WifiDuelController, wandReady: Boolean, observed: Collection<String>,
-    onDevices: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier
+    onDevices: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier,
+    hostSpellbook: Collection<String>? = null
 ) {
     val context = LocalContext.current
     val state = controller.view
@@ -150,8 +152,11 @@ internal fun WifiDuelScreen(
                         Button(onClick = controller::accept) { Text("Accept challenger") }
                     }
                     if (state.phase == WifiPhase.LOBBY) {
-                        Text("${observed.size} wand-native spells learned on this phone.", style = MaterialTheme.typography.labelLarge)
-                        Button(enabled = wandReady, onClick = { controller.ready(observed) }) { Text("I’m ready") }
+                        val isHostWithSpellbook = state.side == DuelSide.HOST && hostSpellbook != null
+                        val eligible = duelSpellPool(observed, hostSpellbook.takeIf { isHostWithSpellbook }).size
+                        Text(if (isHostWithSpellbook) "$eligible unlocked Spellbook spells recognized by your wand."
+                            else "$eligible spells recognized by your wand.", style = MaterialTheme.typography.labelLarge)
+                        Button(enabled = wandReady, onClick = { controller.ready(observed, hostSpellbook) }) { Text("I’m ready") }
                     }
                 }
             }

@@ -55,6 +55,28 @@ class LanDuelTest {
         assertFalse(round.accepts(2, 11, 9000))
     }
 
+    @Test fun hostCandidatesMustBeObservedAndUnlocked() {
+        assertEquals(setOf(spellIndex("Lumos")), duelSpellPool(
+            listOf("lumos", "Nox", "unknown"), listOf("Lumos", "Accio")
+        ))
+        assertEquals(setOf(spellIndex("Lumos"), spellIndex("Nox")), duelSpellPool(listOf("Lumos", "Nox")))
+        assertTrue(duelSpellPool(listOf("Lumos"), emptyList()).isEmpty())
+    }
+
+    @Test fun learningCreditOnlyOncePerRoundForCorrectInWindowCast() {
+        val credit = DuelLearningCredit()
+        val first = WifiRound(number = 1, spell = 11, opensAt = 5000, closesAt = 9000)
+        assertFalse(credit.award(first, 11, 4999))
+        assertFalse(credit.award(first, 12, 5000))
+        assertFalse(credit.award(first, 11, 9000))
+        assertTrue(credit.award(first, 11, 5000))
+        assertFalse(credit.award(first, 11, 5100))
+        assertTrue(credit.award(first.copy(number = 2), 11, 5100))
+        assertFalse(credit.award(first, 11, 5200))
+        credit.reset()
+        assertTrue(credit.award(first, 11, 5200))
+    }
+
     @Test fun authenticatedLoopbackExchangesRealReadyRoundCastAndResultFrames() {
         val executor = Executors.newSingleThreadExecutor()
         val key = ByteArray(16) { it.toByte() }

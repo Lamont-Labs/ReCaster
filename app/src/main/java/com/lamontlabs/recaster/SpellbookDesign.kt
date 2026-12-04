@@ -105,18 +105,22 @@ internal fun SpellDetailHero(name: String, pronunciation: String?) {
 }
 
 @Composable
-internal fun SpellMastery(successes: Int, onStudyMovement: () -> Unit) {
-    val count = successes.coerceIn(0, 10)
+internal fun SpellMastery(journey: com.lamontlabs.recaster.spell.SpellJourneyStatus, onStudyMovement: () -> Unit) {
+    val count = journey.masteryCasts
+    val goal = journey.goal
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(Color(0xFF23182D)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Text(if (count == 10) "Practice badge earned" else "Spell mastery",
+        Text(if (journey.mastered) "Mastery badge earned" else "Spell mastery",
             style = MaterialTheme.typography.titleMedium, color = BookGold)
-        Text("$count / 10 successful wand casts", color = Parchment)
-        LinearProgressIndicator(
-            progress = { count / 10f }, modifier = Modifier.fillMaxWidth(),
+        Text(if (journey.unlocked) "$count / $goal successful wand casts"
+            else "Locked in the journey · Reach estimated level ${journey.requiredLevel}", color = Parchment)
+        Text(journey.difficulty.name.lowercase().replaceFirstChar { it.uppercase() } + " · Reference tier", color = Parchment,
+            style = MaterialTheme.typography.bodySmall)
+        if (journey.unlocked) LinearProgressIndicator(
+            progress = { count.toFloat() / goal }, modifier = Modifier.fillMaxWidth(),
             color = BookGold, trackColor = Color(0xFF44314D), drawStopIndicator = {}
         )
         TextButton(onClick = onStudyMovement, modifier = Modifier.align(Alignment.CenterHorizontally)) {

@@ -21,6 +21,24 @@ internal data class WifiDuelView(
 internal fun spellIndex(name: String): Int? =
     SpellCatalog.entries.indexOfFirst { SpellNames.key(it.name) == SpellNames.key(name) }.takeIf { it >= 0 }
 
+/** Guests describe locally observed capability; the host also applies its Spellbook gates. */
+internal fun duelSpellPool(observed: Collection<String>, allowed: Collection<String>? = null): Set<Int> {
+    val recognized = observed.mapNotNull(::spellIndex).toSet()
+    return if (allowed == null) recognized else recognized.intersect(allowed.mapNotNull(::spellIndex).toSet())
+}
+
+internal class DuelLearningCredit {
+    private var lastRound: Int = 0
+
+    fun award(round: WifiRound, spell: Int, now: Long): Boolean {
+        if (round.number <= lastRound || !round.accepts(round.number, spell, now)) return false
+        lastRound = round.number
+        return true
+    }
+
+    fun reset() { lastRound = 0 }
+}
+
 internal class WifiDuelController(
     private val main: Handler = Handler(Looper.getMainLooper()),
     private val now: () -> Long = SystemClock::elapsedRealtime
@@ -33,7 +51,7 @@ internal class WifiDuelController(
     private var homePool: Set<Int>? = null
     private var remotePool: Set<Int>? = null
     private var shared: List<Int> = emptyList()
-    private var lastCastRound = 0
+    private val learningCredit = DuelLearningCredit()
     private var timer: Runnable? = null
 
     val underway: Boolean get() = view.phase == WifiPhase.ROUND || view.phase == WifiPhase.BETWEEN
@@ -73,11 +91,13 @@ internal class WifiDuelController(
         view = view.copy(phase = WifiPhase.LOBBY, status = "Both players choose I’m ready.")
     }
 
-    fun ready(observed: Collection<String>) {
+    fun ready(observed: Collection<String>, hostSpellbook: Collection<String>? = null) {
         if (view.phase != WifiPhase.LOBBY) return
-        val available = observed.mapNotNull(::spellIndex).toSet()
+        val available = duelSpellPool(observed, hostSpellbook.takeIf { view.side == DuelSide.HOST })
         if (available.isEmpty()) {
-            view = view.copy(status = "Cast a familiar spell with your paired wand before getting ready.")
+            view = view.copy(status = if (view.side == DuelSide.HOST && hostSpellbook != null)
+                "Cast an unlocked Spellbook spell on your paired wand before getting ready."
+            else "Cast a familiar spell with your paired wand before getting ready.")
             return
         }
         homePool = available
@@ -118,19 +138,24 @@ internal class WifiDuelController(
         view = view.copy(phase = WifiPhase.ROUND, round = WifiRound(number, spell, opens, opens + WINDOW), status = "")
     }
 
-    /** Called only from the primary wand’s hardware-recognized event callback. */
-    fun castFromWand(name: String) {
-        val round = view.round ?: return
-        if (view.phase != WifiPhase.ROUND) return
-        val spell = spellIndex(name) ?: return
-        if (!round.accepts(round.number, spell, now())) return
-        if (view.side == DuelSide.HOST) {
+    /**
+     * Called only for hardware-recognized primary-wand events.
+     * Returns whether the local cast was correct and in-window, once per round.
+     * This is learning credit, not confirmation of winning the network race.
+     */
+    fun castFromWand(name: String): Boolean {
+        val round = view.round ?: return false
+        if (view.phase != WifiPhase.ROUND) return false
+        val side = view.side ?: return false
+        val spell = spellIndex(name) ?: return false
+        if (!learningCredit.award(round, spell, now())) return false
+        if (side == DuelSide.HOST) {
             resolve(DuelSide.HOST)
-        } else if (lastCastRound != round.number) {
-            lastCastRound = round.number
+        } else {
             link?.send("C,${round.number},$spell")
             view = view.copy(status = "Cast sent to the host.")
         }
+        return true
     }
 
     private fun resolve(winner: DuelSide?) {
@@ -165,7 +190,7 @@ internal class WifiDuelController(
     }
 
     private fun resetRoundState() {
-        homePool = null; remotePool = null; shared = emptyList(); lastCastRound = 0
+        homePool = null; remotePool = null; shared = emptyList(); learningCredit.reset()
         view = view.copy(phase = WifiPhase.LOBBY, scores = WifiScores(), round = null, status = "Both players choose I’m ready.")
     }
 
@@ -230,7 +255,7 @@ internal class WifiDuelController(
         generation++
         timer?.let(main::removeCallbacks); timer = null
         link?.close(); link = null
-        homePool = null; remotePool = null; shared = emptyList(); lastCastRound = 0
+        homePool = null; remotePool = null; shared = emptyList(); learningCredit.reset()
         view = WifiDuelView(status = message)
     }
 
