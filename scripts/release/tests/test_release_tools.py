@@ -112,6 +112,36 @@ class ReleasePolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(tools.ReleaseError, 'not aligned'):
             smoke_tools.checkable_for_label(tree, 'Automatic payoff videos')
 
+    def test_playback_taps_exact_switch_only_after_it_clears_dock(self):
+        def ui(top, bottom, checked=False):
+            return ET.fromstring(
+                '<hierarchy><node bounds="[0,0][720,1280]">'
+                '<node scrollable="true" bounds="[32,180][688,1142]">'
+                '<node checkable="true" clickable="true" checked="false" bounds="[32,837][128,933]"/>'
+                f'<node content-desc="Play spell scenes automatically" checkable="true" clickable="true" '
+                f'checked="{str(checked).lower()}" bounds="[584,{top}][688,{bottom}]"/>'
+                '</node><node bounds="[68,1164][214,1260]"/></node></hierarchy>'
+            )
+
+        clipped = ui(1118, 1190)
+        target = smoke_tools.playback_control(clipped)
+        self.assertIsNone(smoke_tools.fully_visible_tap_point(clipped, target))
+        readings = iter([clipped, ui(768, 840), ui(768, 840, checked=True)])
+        actions = []
+        smoke_tools.enable_playback_via_ui(lambda: next(readings), lambda *point: actions.append(point),
+                                           lambda: actions.append('reveal'))
+        self.assertEqual(actions, ['reveal', (636, 804)])
+
+    def test_playback_fails_if_toggle_does_not_persist_in_ui(self):
+        tree = ET.fromstring(
+            '<hierarchy><node bounds="[0,0][720,1280]">'
+            '<node content-desc="Play spell scenes automatically" checkable="true" clickable="true" '
+            'checked="false" bounds="[584,768][688,840]"/>'
+            '</node></hierarchy>'
+        )
+        with self.assertRaisesRegex(tools.ReleaseError, 'could not be enabled'):
+            smoke_tools.enable_playback_via_ui(lambda: tree, lambda *_: None, lambda: None)
+
     def test_initial_release_exceeds_all_known_code_two_deliveries(self):
         self.assertTrue(tools.release_plan(self.version(), [])['release_required'])
 

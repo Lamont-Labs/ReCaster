@@ -62,6 +62,57 @@ def visible_tap_point(tree, node):
     return (left + right) // 2, (top + bottom) // 2
 
 
+PLAYBACK_SWITCH = 'Play spell scenes automatically'
+
+
+def playback_control(tree):
+    matches = [node for node in tree.iter('node') if node.get('content-desc') == PLAYBACK_SWITCH]
+    require(len(matches) <= 1, 'Multiple playback switches were exposed')
+    if not matches:
+        return None
+    switch = matches[0]
+    require(switch.get('checkable') == 'true' and switch.get('clickable') == 'true'
+            and switch.get('enabled') != 'false', 'The playback control is not an interactive switch')
+    return switch
+
+
+def fully_visible_tap_point(tree, node):
+    """A scroll item's bounds may extend under the fixed navigation dock."""
+    box = bounds(node)
+    frame = bounds(next(tree.iter('node')))
+    if box is None or frame is None or visible_tap_point(tree, node) is None:
+        return None
+    parents = {child: parent for parent in tree.iter() for child in parent}
+    left, top, right, bottom = frame
+    ancestor = parents.get(node)
+    while ancestor is not None:
+        clip = bounds(ancestor) if ancestor.get('scrollable') == 'true' else None
+        if clip is not None:
+            left, top, right, bottom = max(left, clip[0]), max(top, clip[1]), min(right, clip[2]), min(bottom, clip[3])
+        ancestor = parents.get(ancestor)
+    if box[0] < left or box[1] < top or box[2] > right or box[3] > bottom:
+        return None
+    return (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
+
+
+def enable_playback_via_ui(read_tree, tap, reveal):
+    for _ in range(15):
+        tree = read_tree()
+        target = playback_control(tree)
+        point = fully_visible_tap_point(tree, target) if target is not None else None
+        if point is None:
+            reveal()
+            continue
+        if target.get('checked') != 'true':
+            tap(*point)
+        for _ in range(5):
+            checked = playback_control(read_tree())
+            if checked is not None and checked.get('checked') == 'true':
+                return
+        raise ReleaseError('Baseline playback preference could not be enabled through Settings')
+    raise ReleaseError('The playback switch could not be fully revealed in Settings')
+
+
 def checkable_for_label(tree, label):
     def node_bounds(node):
         values = re.findall(r'\d+', node.attrib.get('bounds', ''))
@@ -259,17 +310,11 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('Begin the lesson')
         command(['exec-out', 'screencap', '-p'], save='home-chapters.png')
         open_settings_from_home(click_text)
-        click_text('Automatic payoff videos', scroll=True)
-        tree, _ = ui()
-        playback_switch = checkable_for_label(tree, 'Automatic payoff videos')
-        if playback_switch.attrib.get('checked') != 'true':
-            box = bounds(playback_switch)
-            require(box, 'Baseline preference control has no bounds')
-            shell('input', 'tap', str((box[0] + box[2]) // 2), str((box[1] + box[3]) // 2))
-        tree, _ = ui()
-        playback_switch = checkable_for_label(tree, 'Automatic payoff videos')
-        require(playback_switch.attrib.get('checked') == 'true',
-                'Baseline playback preference could not be enabled through Settings')
+        enable_playback_via_ui(
+            lambda: ui()[0],
+            lambda x, y: shell('input', 'tap', str(x), str(y)),
+            lambda: shell('input', 'swipe', '360', '1000', '360', '650', '400'),
+        )
         click_text('Spells')
         open_spell_and_verify_back(click_text, 'Lumos')
         require_screen('Spell mastery')
