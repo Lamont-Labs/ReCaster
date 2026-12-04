@@ -1,6 +1,9 @@
 package com.lamontlabs.recaster
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,8 +29,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Original ReCaster spell-card artwork. Each spell has a recognizable,
- * name-specific magical motif; no proprietary app artwork is reused.
+ * Scene-led ReCaster art, with the original procedural renderer retained for non-spell effects.
+ * No proprietary assets from the discontinued app are bundled.
  */
 @androidx.compose.runtime.Composable
 fun SpellIllustration(
@@ -36,6 +39,15 @@ fun SpellIllustration(
     animate: Boolean = true,
     corner: androidx.compose.ui.unit.Dp = 18.dp
 ) {
+    val painted = PaintedSpellCatalog.assetFor(name)
+    if (painted != null) {
+        Image(
+            painter = painterResource(painted), contentDescription = null,
+            modifier = modifier.clip(RoundedCornerShape(corner)), contentScale = ContentScale.Crop
+        )
+        return
+    }
+    // Keep existing procedural effects for non-catalog animation/event names.
     val design = SpellIllustrationSignatures.design(name)
     val normalized = design?.normalizedName ?: name.lowercase(Locale.ROOT)
     val seed = design?.seed ?: (normalized.hashCode() and Int.MAX_VALUE)

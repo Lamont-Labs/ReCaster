@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -756,57 +758,48 @@ class MainActivity : ComponentActivity() {
   secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it=="Live notifications enabled"&&!secondReady){secondReady=true;if(hardwareEffects&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))secondTransport.playWelcome();secondMotion=secondTransport.startMotion()};if(it.startsWith("Motion interrupted")){resetSecond();if(localPhysical){localDuel=null;localPhysical=false}};if(it.startsWith("Disconnected")||it.startsWith("BLE write")||it=="BLE command rejected"||it.startsWith("Connection failed")||it=="Connection unavailable"||it=="Connection rejected"){secondReady=false;if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
   applyWandColor(wandColor)
   restoreConnections()
+  enableEdgeToEdge(
+   statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+   navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+  )
   setContent {
-   MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
+   ReCasterVisualTheme {
     Surface(Modifier.fillMaxSize()) {
      Box(Modifier.fillMaxSize()){
      ArcaneBackdrop()
      Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
       val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
        var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
-      var page by rememberSaveable { mutableStateOf("Home") }
+      var page by rememberSaveable { mutableStateOf("Spells") }
       if(onboarding>=0){
-       LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally){
+       val welcomeList = rememberLazyListState()
+       LaunchedEffect(onboarding) { welcomeList.scrollToItem(0) }
+       LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=welcomeList,verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally){
         item{
-          Spacer(Modifier.height(12.dp))
-          if(onboarding==0)SpellIllustration("Lumos",Modifier.fillMaxWidth().height(204.dp))
-          else ArcaneSigil(Modifier.size(88.dp))
-          Text("RECASTER",style=MaterialTheme.typography.headlineLarge,fontFamily=FontFamily.Serif,color=ArcaneGold)
-          Text("YOUR WIZARDING JOURNEY",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
+          val stageScenes = listOf(PaintedScene.WELCOME, PaintedScene.SHOP, PaintedScene.SHOP_DETAIL, PaintedScene.DEVICES)
+          val stageNames = listOf("ReCaster", "The Wand Shop", "Your Wand", "Bring It to Life")
+          androidx.compose.animation.Crossfade(targetState = onboarding, label = "wand shop chapter") { stage ->
+           if(stage==0) WelcomeCover()
+           else PaintedTitle(stageScenes[stage], "CHAPTER ${stage+1}", stageNames[stage], height = 220.dp)
+          }
           Row(Modifier.fillMaxWidth().padding(horizontal=24.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
            repeat(4){step->LinearProgressIndicator(progress={if(step<=onboarding)1f else 0f},modifier=Modifier.weight(1f).height(3.dp),color=if(step<=onboarding)ArcaneGold else Color(0xFF4A3B53),trackColor=Color.Transparent)}
           }
           Text("WELCOME • STEP "+(onboarding+1)+" OF 4",style=MaterialTheme.typography.labelMedium,color=ArcaneGold)
         }
         item{
-          Card(Modifier.fillMaxWidth().padding(horizontal=4.dp).border(1.dp,ArcaneGold.copy(alpha=0.38f),RoundedCornerShape(26.dp)),shape=RoundedCornerShape(26.dp),colors=CardDefaults.cardColors(containerColor=Color(0xD91C1428))){
+          Surface(Modifier.fillMaxWidth(), color=NightInk.copy(alpha=.72f), shape=RoundedCornerShape(10.dp)){
            Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
-            Text(listOf("A little magic, right at home","Find your House","A wand for your journey","Ready when you are")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
+            Text(listOf("Welcome to ReCaster","Choose your Hogwarts House","A wand for your journey","Ready when you are")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
             Text(listOf(
-             "Make a spellbook of your own and bring your favourite movements to life.",
-             "Choose the House that feels like home.",
-             "Choose a style for your local wizard profile.",
+             "Enter the wand shop to begin your journey.",
+             "Select the House you want to add to your profile.",
+             "A wand is as individual as its wizard. Choose the design that feels like yours.",
              "Connect your Magic Caster Wand when you’re ready, or begin exploring the spellbook now."
             )[onboarding],color=Color(0xFFE7DDEE))
           if(onboarding==1){
            OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
-           WizardHouse.entries.forEach{house->
-             val houseColor=Color(android.graphics.Color.parseColor("#"+house.color))
-             Row(
-              Modifier.fillMaxWidth().border(
-               if(wizard.house==house)2.dp else 1.dp,
-               if(wizard.house==house)ArcaneGold else houseColor.copy(alpha=0.38f),
-               RoundedCornerShape(16.dp)
-              ).background(houseColor.copy(alpha=if(wizard.house==house)0.30f else 0.12f),RoundedCornerShape(16.dp)).padding(12.dp),
-              verticalAlignment=Alignment.CenterVertically
-             ){
-              RadioButton(selected=wizard.house==house,onClick={wizard=wizard.copy(house=house)})
-              Column(Modifier.weight(1f)){
-               Text(house.name.lowercase().replaceFirstChar{it.uppercase()},style=MaterialTheme.typography.titleMedium)
-               Text(if(wizard.house==house)"Your House is chosen" else "Choose this House",style=MaterialTheme.typography.labelSmall,color=Color(0xFFD8C9DE))
-              }
-            }
-           }
+           HouseChoices(wizard.house) { wizard = wizard.copy(house = it) }
           }
           if(onboarding==2){
              Text("Choose the wand that feels like yours.",style=MaterialTheme.typography.bodyMedium)
@@ -839,7 +832,10 @@ class MainActivity : ComponentActivity() {
        }
       }else{
       if(page!="Spells") Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-       Text("RECASTER",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
+       TextButton(onClick={page="Home"}){Text("Home")}
+       Spacer(Modifier.weight(1f))
+       Text("RECASTER",style=MaterialTheme.typography.labelLarge,color=EmberGold)
+       Spacer(Modifier.weight(1f))
        TextButton(onClick={page="Profile"}){Text("Wizard")}
       }
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
@@ -883,32 +879,22 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
           val featuredSpell=SpellCatalog.find(lastSpell.substringBefore(" ("))?.name?: "Lumos"
-          Card(Modifier.fillMaxWidth().border(1.dp,Brush.linearGradient(listOf(ArcaneGold.copy(alpha=0.82f),Color(0xFF675080),ArcaneGold.copy(alpha=0.28f))),RoundedCornerShape(26.dp)),shape=RoundedCornerShape(26.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF1B1425))) {
-           Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-             Box(Modifier.size(48.dp).background(Color(android.graphics.Color.parseColor("#"+wizard.house.color)),CircleShape),contentAlignment=Alignment.Center){
-              Text(wizard.house.name.take(1),style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=Color.White)
-             }
-             Column(Modifier.weight(1f).padding(start=12.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
-              Text(wizard.name.ifBlank{"Your spellbook"},style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif,color=Color(0xFFFFF3D8))
-              Text(wizard.house.name.lowercase().replaceFirstChar{it.uppercase()}+" • Level ${homeProgression.level}",style=MaterialTheme.typography.labelMedium,color=Color(0xFFD8C9DE))
-             }
-             TextButton(onClick={page="Profile"}){Text("Profile")}
-            }
-            SpellIllustration(featuredSpell,Modifier.fillMaxWidth().height(184.dp))
-            Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
-             Text(if(lastSpell=="None")"YOUR FIRST LESSON" else "RETURN TO YOUR MAGIC",style=MaterialTheme.typography.labelMedium,color=ArcaneGold)
-             Text(featuredSpell,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=Color(0xFFFFF3D8))
-             Text(SpellCatalog.find(featuredSpell)?.description.orEmpty(),style=MaterialTheme.typography.bodyMedium,color=Color(0xFFD8C9DE),maxLines=2)
-            }
-            Button(onClick={page="Spells";selectedSpell=featuredSpell},modifier=Modifier.fillMaxWidth()){
-             Text(if(lastSpell=="None")"Begin the lesson" else "Continue studying")
-            }
-            TextButton(onClick={page=if(wandReady)"Casting" else "Devices"},modifier=Modifier.fillMaxWidth()){
-             Text(if(wandReady)"Cast with your connected wand" else "Connect your wand")
-            }
+          PaintedTitle(
+           PaintedScene.WELCOME,
+           if(lastSpell=="None") "YOUR FIRST LESSON" else "RETURN TO YOUR MAGIC",
+           featuredSpell,
+           SpellCatalog.find(featuredSpell)?.description,
+           height = 346.dp
+          )
+          Button(onClick={page="Spells";selectedSpell=featuredSpell},modifier=Modifier.fillMaxWidth()){
+           Text(if(lastSpell=="None")"Begin the lesson" else "Continue studying")
           }
-         }
+          TextButton(onClick={page=if(wandReady)"Casting" else "Devices"},modifier=Modifier.fillMaxWidth()){
+           Text(if(wandReady)"Cast with your connected wand" else "Connect your wand")
+          }
+          TextButton(onClick={page="Profile"},modifier=Modifier.fillMaxWidth()){
+           Text(wizard.name.ifBlank{"Wizard profile"}+" · Level ${homeProgression.level}")
+          }
         }
          item{
           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
@@ -949,7 +935,7 @@ class MainActivity : ComponentActivity() {
         LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
          item{
           Text("FIRST SPELL LESSON • ${step+1} OF ${tutorialTitles.size}",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
-          Text("ReCaster tutorial",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+          PaintedTitle(PaintedScene.SHOP,"THE WAND SHOP","ReCaster tutorial",height=190.dp)
           LinearProgressIndicator(progress={(step+1).toFloat()/tutorialTitles.size},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
           Text(tutorialTitles[step],style=MaterialTheme.typography.titleLarge)
           Text(tutorialDescriptions[step])
@@ -979,8 +965,7 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          var castingTools by rememberSaveable{mutableStateOf(false)}
-         Text("THE CASTING CHAMBER",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
-         Text("Channel your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         PaintedTitle(PaintedScene.WAND,"THE CASTING CHAMBER","Channel your magic",height=180.dp)
          val castingHint=when{
           !wandReady->"Connect your wand to begin"
           !primaryMotion->"Wand connected • motion unavailable"
@@ -1054,7 +1039,7 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Restore") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Your magic library",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         PaintedTitle(PaintedScene.SHOP,"OPTIONAL RESOURCES","Your magic library",height=176.dp)
           Text("All 61 movement guides and community wand-light patterns are bundled. Wand-native spell events need no imports.")
           Text("Local motion templates, personal media and custom effect libraries are optional. Only restore files you are authorized to use; everything stays on this phone.")
           Text("Already have an optional local library ZIP? Select it below.",style=MaterialTheme.typography.bodyMedium)
@@ -1125,45 +1110,26 @@ class MainActivity : ComponentActivity() {
         var showProgressDetails by rememberSaveable{mutableStateOf(false)}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("YOUR WIZARD",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
-         Text("Magical identity",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
          val totals=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
-          val mastered=totals.count{it.mastered}
-          val progression=remember(progressRevision){WizardProgression.from(totals)}
-         val houseTint=Color(android.graphics.Color.parseColor("#"+wizard.house.color))
-         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(houseTint.copy(alpha=0.65f),ArcaneInk)),RoundedCornerShape(24.dp)).border(1.dp,ArcaneGold.copy(alpha=0.65f),RoundedCornerShape(24.dp)).padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
-          Box(contentAlignment=Alignment.Center){
-           ArcaneSigil(Modifier.size(144.dp))
-           Text(wizard.house.name.take(1),fontFamily=FontFamily.Serif,fontSize=42.sp,color=ArcaneGold)
-          }
-          Text(wizard.name.ifBlank{"Wizard"},style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
-          Text(wizard.house.name.lowercase().replaceFirstChar{it.uppercase()},style=MaterialTheme.typography.titleMedium)
-          Text("Patronus • "+wizard.patronus.ifBlank{"Random"})
-           if(wizard.wandName.isNotBlank())Text(wizard.wandName)
-           wizard.wandDesign?.let{Text("Wand design • "+it.name.lowercase().replaceFirstChar{c->c.uppercase()})}
-          HorizontalDivider(color=ArcaneGold.copy(alpha=0.3f))
-          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-           Column(horizontalAlignment=Alignment.CenterHorizontally){Text(totals.sumOf{it.successes.toLong()}.toString(),style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Successful casts",style=MaterialTheme.typography.labelSmall)}
-           Column(horizontalAlignment=Alignment.CenterHorizontally){Text("$mastered / "+totals.size,style=MaterialTheme.typography.headlineSmall,color=ArcaneGold);Text("Practice goals met",style=MaterialTheme.typography.labelSmall)}
-          }
-          LinearProgressIndicator(progress={mastered.toFloat()/totals.size.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
-           Text("Level ${progression.level} • ReCaster estimate",style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
-           Text("${progression.practicePoints} practice points • ${progression.practiceBadges} practice badges")
-            LinearProgressIndicator(progress={progression.pointsInLevel.toFloat()/WizardProgression.POINTS_PER_ESTIMATED_LEVEL},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
-         }
+         val progression=remember(totals){WizardProgression.from(totals)}
+         WizardPortrait(
+          name=wizard.name, house=wizard.house, patronus=wizard.patronus,
+          wand=wizard.wandName.ifBlank{wizard.wandDesign?.name?.lowercase()?.replaceFirstChar{it.uppercase()} ?: "Your Wand"},
+          level=progression.level, points=progression.practicePoints, pointsInLevel=progression.pointsInLevel,
+          levelSize=WizardProgression.POINTS_PER_ESTIMATED_LEVEL, badges=progression.practiceBadges,
+          onSettings={page="Settings"}
+         )
+         Text("Successful casts: ${totals.sumOf{it.successes.toLong()}} · Practice goals: ${totals.count{it.mastered}} / ${totals.size}")
           TextButton(onClick={showProgressDetails=true}){Text("How progress works")}
          Button(onClick={page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
          Text("Customize your identity",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
          OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
          Text("Choose your House",style=MaterialTheme.typography.titleMedium)
         }
-        items(WizardHouse.entries){house->
-         OutlinedCard(onClick={wizard=wizard.copy(house=house);MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}},modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(android.graphics.Color.parseColor("#"+house.color)).copy(alpha=if(wizard.house==house)0.45f else 0.15f))){
-          Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-           Box(Modifier.size(24.dp).background(Color(android.graphics.Color.parseColor("#"+house.color)),CircleShape))
-           Text(house.name.lowercase().replaceFirstChar{it.uppercase()},Modifier.padding(start=12.dp))
-           Spacer(Modifier.weight(1f));if(wizard.house==house)Text("Selected")
-          }
+        item {
+         HouseChoices(wizard.house) { house ->
+          wizard=wizard.copy(house=house)
+          MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}
          }
         }
         item{
@@ -1180,7 +1146,7 @@ class MainActivity : ComponentActivity() {
          }
         }
         item{
-         Text("Your Patronus",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
+         PaintedTitle(PaintedScene.PATRONUS,"CHOOSE YOUR GUARDIAN","Your Patronus",height=214.dp)
          var animalPickerOpen by rememberSaveable{mutableStateOf(false)}
          var animalSearch by rememberSaveable{mutableStateOf("")}
          var previewSpirit by rememberSaveable{mutableStateOf(false)}
@@ -1253,7 +1219,7 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Settings") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Settings",style=MaterialTheme.typography.headlineMedium)
+         PaintedTitle(PaintedScene.SHOP,"RECASTER","Settings",height=155.dp)
          TextButton(onClick={onboarding=0}){Text("Replay welcome journey")}
          OutlinedButton(onClick={page="Restore"},modifier=Modifier.fillMaxWidth()){Text("Manage magic library")}
          Text("Default wand color")
@@ -1283,7 +1249,7 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Lighting") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Environmental lighting",style=MaterialTheme.typography.headlineMedium)
+         PaintedTitle(PaintedScene.DEVICES,"MAGIC DEVICES","Environmental lighting",height=166.dp)
          Text("Preview and optional Home Assistant HTTPS gateway.")
          Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=lightingEnabled,onCheckedChange={lightingEnabled=it;if(!it){lightingPreview=false;lightingStatus="Preview disabled"}});Text("Enable spell lighting preview")}
          Box(Modifier.fillMaxWidth().height(120.dp).background(if(lightingPreview)Color(0xFFE9C77B) else Color(0xFF191622),RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){Text(if(lightingPreview)"LIGHTS ON" else "LIGHTS OFF",color=if(lightingPreview)Color.Black else Color.White)}
@@ -1313,7 +1279,7 @@ class MainActivity : ComponentActivity() {
        }
       } else if(page=="Achievements") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        item{Text("Wizard achievements",style=MaterialTheme.typography.headlineMedium);Text("Completed challenges and Quick Draw rounds")}
+        item{PaintedTitle(PaintedScene.WAND,"WIZARD ACHIEVEMENTS","Your Records",height=168.dp);Text("Completed challenges and Quick Draw rounds")}
         items(listOf(false,true)){physical->
          val s=remember(physical,statsRevision){activityStats.load(physical)}
          Card(Modifier.fillMaxWidth()){
@@ -1333,10 +1299,10 @@ class MainActivity : ComponentActivity() {
        DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;duelingClubMatch=DuelingClubMatch()}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("DUELLING CLUB",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
-         Text("Three-round duel",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         if(localDuel?.finished!=false) PaintedTitle(PaintedScene.DUEL,"THREE ROUNDS","Duelling Club",height=220.dp)
          Text("Play all three rounds. In this ReCaster mode, the player with the most round wins takes the trophy.")
-         Text("Player 1: ${duelingClubMatch.playerOneWins} • Player 2: ${duelingClubMatch.playerTwoWins} • Rounds: ${duelingClubMatch.roundsPlayed}/${DuelingClubMatch.ROUNDS}")
+         DuoScoreboard(duelingClubMatch.playerOneWins, duelingClubMatch.playerTwoWins,
+          duelingClubMatch.roundsPlayed, DuelingClubMatch.ROUNDS)
          if(localMatchFinished)Text(when(duelingClubMatch.trophyWinner){WandPlayer.ONE->"Player 1 wins the Duelling Club trophy";WandPlayer.TWO->"Player 2 wins the Duelling Club trophy";null->"Three rounds complete • Match drawn"})
          val round=localDuel
          if(round==null||round.finished){
@@ -1348,8 +1314,9 @@ class MainActivity : ComponentActivity() {
           Text("Targets are limited to spell names observed from both wand firmwares.")
           TextButton(onClick={duelingClubMatch=DuelingClubMatch();localDuel=null;localPhysical=false}){Text("New match / rematch")}
          }else{
-          Text(round.spell,style=MaterialTheme.typography.headlineLarge)
-          Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium)
+          Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium,color=EmberGold)
+          SpellIllustration(round.spell,Modifier.fillMaxWidth().height(124.dp),animate=false)
+          Text(round.spell,style=MaterialTheme.typography.headlineMedium)
           Text("Incorrect casts may be retried. First correct cast wins.")
           if(now>=round.readyAt)Text("Seconds remaining: "+((round.deadline-now).coerceAtLeast(0)+999)/1000)
           if(!localPhysical){
@@ -1367,7 +1334,7 @@ class MainActivity : ComponentActivity() {
        DisposableEffect(Unit){onDispose{quickDraw=null;quickPhysical=false}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Quick Draw",style=MaterialTheme.typography.headlineMedium)
+         PaintedTitle(PaintedScene.DUEL,"DUELLING CLUB","Quick Draw",height=184.dp)
          Text("Wait for CAST, then complete the requested spell before your rival.")
          val round=quickDraw
          if(round==null||round.result!=null){
@@ -1394,7 +1361,7 @@ class MainActivity : ComponentActivity() {
        DisposableEffect(Unit){onDispose{challenge=null;challengePhysical=false}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Casting challenge",style=MaterialTheme.typography.headlineMedium)
+         PaintedTitle(PaintedScene.DUEL,"SPELL TRIALS","Casting challenge",height=156.dp)
          Text("Ten targets • 60 seconds • session scores only")
          val current=challenge
          if(current==null||current.finished(now)){
@@ -1418,8 +1385,7 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Practice Duel") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("THE DUELING CHAMBER",style=MaterialTheme.typography.labelLarge,color=ArcaneGold)
-         Text("Practice duel",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
+         PaintedTitle(PaintedScene.DUEL,"THE DUELLING CLUB","Practice duel",height=157.dp)
          Text("Simulated opponent • turn-based",color=MaterialTheme.colorScheme.secondary)
          Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
           DuelDifficulty.entries.forEach{d->FilterChip(selected=d==difficulty,onClick={difficulty=d},label={Text(d.name.lowercase().replaceFirstChar{it.uppercase()})})}
@@ -1504,7 +1470,9 @@ class MainActivity : ComponentActivity() {
         ) {
          item(key = "gallery-heading") {
           Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-           Text("MAGIC CASTER", style = MaterialTheme.typography.labelSmall, color = ArcaneGold)
+           TextButton(onClick = { page = "Home" }, modifier = Modifier.semantics { contentDescription = "Home" }) {
+            Text("MAGIC CASTER", style = MaterialTheme.typography.labelSmall, color = ArcaneGold)
+           }
            Text("Spellbook", style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
            Row(horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { showSearch = !showSearch; if (!showSearch) spellSearch = "" }) {
@@ -1803,18 +1771,14 @@ class MainActivity : ComponentActivity() {
       var showDiagnostics by rememberSaveable { mutableStateOf(false) }
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
        item {
-      Text("Wands & presentation box",style=MaterialTheme.typography.titleMedium)
-      Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
-       Text("Primary wand: "+if(wandReady)"connected" else "not connected")
-       Text("Wand status: $status")
+      PaintedTitle(PaintedScene.DEVICES,"WANDS & PRESENTATION BOX","Magic Devices",height=230.dp)
+      DeviceSummary("Primary wand", wandReady, battery, discoveryStatus.ifBlank { status })
+      DeviceSummary("Presentation box", boxStatus=="Live notifications enabled", boxBattery, boxStatus)
+      if(showDiagnostics){
        Text("Wand notifications: "+if(wandReady)"enabled" else "not enabled")
-       if(discoveryStatus.isNotEmpty())Text(discoveryStatus)
-       Text(battery?.let { "Wand battery: $it%" } ?: "Wand battery: not available")
-       Text("Native spells observed from primary wand: "+(observedFirmwareSpellNames.joinToString().ifEmpty{"none"}))
-       Text("Box status: $boxStatus")
        Text("Box notifications: "+if(boxStatus=="Live notifications enabled")"enabled" else "not enabled")
-       Text(boxBattery?.let { "Box battery: $it%" } ?: "Box battery: not available")
-      } }
+       Text("Native spells observed from primary wand: "+observedFirmwareSpellNames.joinToString().ifEmpty{"none"})
+      }
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
        Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
        OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()}) { Text("Stop") }
@@ -1863,10 +1827,9 @@ class MainActivity : ComponentActivity() {
        item { Text("No firmware changes.",style=MaterialTheme.typography.bodySmall) }
       }
       }
-      if(activeSpell == null) NavigationBar(containerColor=Color(0xF2110D1A),tonalElevation=0.dp) {
-       listOf("Home" to "Home","Devices" to "Devices","Spells" to "Spells","Duel" to "Local Duel").forEach { (label,destination) ->
-        NavigationBarItem(selected=page==destination,onClick={selectedSpell="";page=destination},icon={Text(when(label){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(label)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
-       }
+      if(activeSpell == null) ArcaneDock(page) { destination ->
+       selectedSpell = ""
+       page = destination
       }
       }
      }

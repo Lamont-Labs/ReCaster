@@ -1,0 +1,349 @@
+package com.lamontlabs.recaster
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lamontlabs.recaster.spell.WizardHouse
+
+internal val NightInk = Color(0xFF100815)
+internal val EmberGold = Color(0xFFE7C892)
+internal val Ivory = Color(0xFFF9F0E9)
+internal val LilacMist = Color(0xFFC8B7D1)
+
+private fun serif(size: Int, height: Int) = TextStyle(
+    fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium, fontSize = size.sp, lineHeight = height.sp
+)
+
+@Composable
+internal fun ReCasterVisualTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFFB9ACFF), onPrimary = Color(0xFF261B4F),
+            secondary = LilacMist, onSecondary = NightInk,
+            tertiary = EmberGold, background = NightInk, onBackground = Ivory,
+            surface = Color(0xFF190E22), onSurface = Ivory,
+            surfaceVariant = Color(0xFF30243B), onSurfaceVariant = LilacMist,
+            outline = Color(0xFF8A7294)
+        ),
+        typography = Typography(
+            displayLarge = serif(52, 57), displayMedium = serif(43, 48), displaySmall = serif(37, 42),
+            headlineLarge = serif(33, 37), headlineMedium = serif(28, 33), headlineSmall = serif(24, 29),
+            titleLarge = serif(21, 26)
+        ),
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(5.dp), small = RoundedCornerShape(8.dp),
+            medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(17.dp)
+        ),
+        content = content
+    )
+}
+
+internal enum class PaintedScene(val asset: Int) {
+    WELCOME(R.drawable.recaster_welcome), SHOP(R.drawable.recaster_shop), WAND(R.drawable.recaster_wand),
+    DUEL(R.drawable.recaster_duel), PATRONUS(R.drawable.recaster_patronus), DEVICES(R.drawable.recaster_devices),
+    GRYFFINDOR(R.drawable.recaster_gryffindor), HUFFLEPUFF(R.drawable.recaster_hufflepuff),
+    RAVENCLAW(R.drawable.recaster_ravenclaw), SLYTHERIN(R.drawable.recaster_slytherin),
+    SHOP_DETAIL(R.drawable.recaster_shop_detail)
+}
+
+@Composable
+internal fun PaintedBackdrop(scene: PaintedScene, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
+    Box(modifier) {
+        Image(painterResource(scene.asset), null, Modifier.matchParentSize(), contentScale = scale)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            0f to NightInk.copy(alpha = 0.15f),
+            0.52f to Color.Transparent,
+            1f to NightInk
+        )))
+    }
+}
+
+@Composable
+internal fun PaintedTitle(
+    scene: PaintedScene,
+    eyebrow: String,
+    title: String,
+    caption: String? = null,
+    height: Dp = 244.dp
+) {
+    Box(Modifier.fillMaxWidth().heightIn(min = height).clip(RoundedCornerShape(12.dp))) {
+        PaintedBackdrop(scene, Modifier.matchParentSize())
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(eyebrow, style = MaterialTheme.typography.labelMedium, color = EmberGold, textAlign = TextAlign.Center)
+            Text(title, style = MaterialTheme.typography.displaySmall, color = Ivory, textAlign = TextAlign.Center)
+            caption?.let { Text(it, color = LilacMist, textAlign = TextAlign.Center) }
+        }
+    }
+}
+
+@Composable
+internal fun WelcomeCover() {
+    Box(Modifier.fillMaxWidth().heightIn(min = 390.dp).clip(RoundedCornerShape(9.dp))) {
+        PaintedBackdrop(PaintedScene.WELCOME, Modifier.matchParentSize())
+        Column(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 28.dp, start = 12.dp, end = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text("THE MAGIC CASTER COMPANION", color = Ivory, style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center)
+            Text("ReCaster", color = EmberGold, style = MaterialTheme.typography.displayLarge,
+                textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(390.dp))
+    }
+}
+
+internal enum class DockMark(val destination: String, val label: String) {
+    BOOK("Spells", "Spells"), DUEL("Local Duel", "Duel"), DEVICES("Devices", "Devices"), WIZARD("Profile", "Wizard")
+}
+
+@Composable
+internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
+    val group = when (active) {
+        "Casting", "Restore", "Tutorial" -> "Spells"
+        "Challenge", "Quick Draw", "Practice Duel" -> "Local Duel"
+        "Lighting" -> "Devices"
+        "Achievements", "Settings" -> "Profile"
+        else -> active
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).clip(CircleShape)
+            .background(Color(0xEE1D1427)).border(1.dp, Color(0xFF47354F), CircleShape)
+            .selectableGroup().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        DockMark.entries.forEach { item ->
+            val selected = group == item.destination
+            Box(
+                Modifier.weight(1f).height(48.dp).clip(CircleShape)
+                    .background(if (selected) Color(0xFF382B4B) else Color.Transparent)
+                    .selectable(selected, role = Role.Tab, onClick = { onPage(item.destination) })
+                    .semantics { contentDescription = item.label },
+                contentAlignment = Alignment.Center
+            ) {
+                ArcaneDockGlyph(item, Modifier.size(22.dp), if (selected) Ivory else LilacMist)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArcaneDockGlyph(icon: DockMark, modifier: Modifier, tint: Color) {
+    Canvas(modifier) {
+        val w = size.width
+        fun p(x: Float, y: Float) = Offset(x * w, y * w)
+        val stroke = 1.45.dp.toPx()
+        fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(tint, p(x, y), p(x2, y2), stroke, StrokeCap.Round)
+        fun ring(x: Float, y: Float, r: Float) = drawCircle(tint, r * w, p(x, y), style = Stroke(stroke))
+        when (icon) {
+            DockMark.BOOK -> {
+                val book = Path().apply {
+                    moveTo(0.5f*w,0.32f*w); quadraticBezierTo(0.30f*w,0.10f*w,0.10f*w,0.24f*w)
+                    lineTo(0.10f*w,0.77f*w); quadraticBezierTo(0.32f*w,0.65f*w,0.5f*w,0.85f*w)
+                    quadraticBezierTo(0.69f*w,0.65f*w,0.90f*w,0.77f*w); lineTo(0.90f*w,0.24f*w)
+                    quadraticBezierTo(0.70f*w,0.10f*w,0.5f*w,0.32f*w)
+                }
+                drawPath(book, tint, style = Stroke(stroke)); line(0.50f,0.34f,0.50f,0.83f)
+                line(0.22f,0.43f,0.39f,0.44f); line(0.62f,0.44f,0.78f,0.43f)
+            }
+            DockMark.DUEL -> {
+                ring(0.30f,0.28f,0.13f); ring(0.71f,0.28f,0.13f)
+                drawArc(tint, 192f, 156f, false, p(0.08f,0.53f), Size(0.44f*w,0.57f*w), style = Stroke(stroke))
+                drawArc(tint, 192f, 156f, false, p(0.49f,0.53f), Size(0.44f*w,0.57f*w), style = Stroke(stroke))
+            }
+            DockMark.DEVICES -> {
+                ring(0.50f,0.42f,0.24f)
+                line(0.39f,0.64f,0.39f,0.78f); line(0.61f,0.64f,0.61f,0.78f); line(0.39f,0.78f,0.61f,0.78f)
+                line(0.43f,0.88f,0.57f,0.88f); line(0.50f,0.04f,0.50f,0.12f)
+                line(0.15f,0.18f,0.21f,0.24f); line(0.85f,0.18f,0.79f,0.24f)
+            }
+            DockMark.WIZARD -> {
+                drawPath(shield(w), tint, style = Stroke(stroke))
+                ring(0.50f,0.41f,0.10f); line(0.38f,0.62f,0.62f,0.62f)
+            }
+        }
+    }
+}
+
+private fun shield(w: Float) = Path().apply {
+    moveTo(0.5f*w,0.08f*w); lineTo(0.86f*w,0.23f*w); lineTo(0.79f*w,0.62f*w)
+    quadraticBezierTo(0.71f*w,0.80f*w,0.5f*w,0.93f*w)
+    quadraticBezierTo(0.29f*w,0.80f*w,0.21f*w,0.62f*w); lineTo(0.14f*w,0.23f*w); close()
+}
+
+internal fun houseAccent(house: WizardHouse): Color = when (house.name) {
+    "GRYFFINDOR" -> Color(0xFFF18D72)
+    "HUFFLEPUFF" -> Color(0xFFE9B957)
+    "RAVENCLAW" -> Color(0xFF84B7F1)
+    "SLYTHERIN" -> Color(0xFF73CAA1)
+    else -> Color(0xFFBDA2E3)
+}
+
+@Composable
+internal fun HouseShield(house: WizardHouse, size: Dp = 42.dp) {
+    val tint = houseAccent(house)
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            drawPath(shield(this.size.width), tint.copy(alpha = 0.15f))
+            drawPath(shield(this.size.width), tint, style = Stroke(1.7.dp.toPx()))
+        }
+        Text(if (house == WizardHouse.NONE) "·" else house.name.take(1), color = tint,
+            fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+internal fun HouseChoices(selected: WizardHouse, onHouse: (WizardHouse) -> Unit) {
+    val houses = WizardHouse.entries.filter { it != WizardHouse.NONE }
+    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        houses.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { house ->
+                    val chosen = selected == house
+                    val tint = houseAccent(house)
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                            .background(tint.copy(alpha = if (chosen) 0.19f else 0.06f))
+                            .border(1.dp, tint.copy(alpha = if (chosen) 0.9f else 0.32f), RoundedCornerShape(10.dp))
+                            .selectable(chosen, role = Role.RadioButton, onClick = { onHouse(house) })
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        HouseShield(house)
+                        Text(house.name.lowercase().replaceFirstChar { it.uppercase() }, color = Ivory, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+        TextButton(onClick = { onHouse(WizardHouse.NONE) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("No House")
+        }
+    }
+}
+
+@Composable
+internal fun WizardPortrait(
+    name: String, house: WizardHouse, patronus: String, wand: String, level: Int,
+    points: Int, pointsInLevel: Int, levelSize: Int, badges: Int, onSettings: () -> Unit
+) {
+    val tint = houseAccent(house)
+    Box(Modifier.fillMaxWidth().heightIn(min = 450.dp).clip(RoundedCornerShape(15.dp))) {
+        val portrait = when (house) {
+            WizardHouse.GRYFFINDOR -> PaintedScene.GRYFFINDOR
+            WizardHouse.HUFFLEPUFF -> PaintedScene.HUFFLEPUFF
+            WizardHouse.RAVENCLAW -> PaintedScene.RAVENCLAW
+            WizardHouse.SLYTHERIN -> PaintedScene.SLYTHERIN
+            WizardHouse.NONE -> PaintedScene.WAND
+        }
+        PaintedBackdrop(portrait, Modifier.matchParentSize(), scale = ContentScale.FillHeight)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            0f to tint.copy(alpha = 0.24f), 0.48f to Color.Transparent, 1f to NightInk
+        )))
+        Column(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(15.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(name.ifBlank { "Wizard" }, style = MaterialTheme.typography.headlineLarge, color = Ivory, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Level $level", color = tint, style = MaterialTheme.typography.labelLarge)
+                LinearProgressIndicator(
+                    progress = { pointsInLevel.toFloat() / levelSize.coerceAtLeast(1) },
+                    modifier = Modifier.weight(1f), color = tint, trackColor = tint.copy(alpha = 0.22f)
+                )
+                Text("$pointsInLevel/$levelSize", color = Ivory, style = MaterialTheme.typography.labelMedium)
+            }
+            TextButton(onClick = onSettings) { Text("Settings") }
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(15.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(wand.ifBlank { "Your Wand" }, style = MaterialTheme.typography.headlineSmall, color = Ivory)
+            HouseShield(house, 36.dp)
+            Text(house.name.lowercase().replaceFirstChar { it.uppercase() } + " · " + patronus.ifBlank { "Unknown Patronus" },
+                color = Ivory, textAlign = TextAlign.Center)
+            Text("$points practice points · $badges badges", style = MaterialTheme.typography.labelMedium, color = LilacMist)
+        }
+    }
+}
+
+@Composable
+internal fun DeviceSummary(title: String, connected: Boolean, battery: Int?, status: String) {
+    val accent = if (connected) Color(0xFF94D9B9) else LilacMist
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = Color(0xFF21152D),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF433351))
+    ) {
+        Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.spacedBy(11.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(accent.copy(alpha = 0.10f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                ArcaneDockGlyph(DockMark.DEVICES, Modifier.size(20.dp), accent)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, color = Ivory)
+                Text(if (connected) "Connected" else "Not connected",
+                    style = MaterialTheme.typography.labelLarge, color = accent)
+                if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = LilacMist)
+            }
+            if (battery != null) Text("$battery%", color = accent, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+internal fun DuoScoreboard(one: Int, two: Int, completed: Int, maxRounds: Int) {
+    val teams = listOf(Triple("PLAYER 1", one, Color(0xFFF4BC93)), Triple("PLAYER 2", two, Color(0xFFB1BEFF)))
+    Column(Modifier.fillMaxWidth().background(Color(0xFF201628), RoundedCornerShape(12.dp)).padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("ROUNDS $completed / $maxRounds", color = LilacMist, style = MaterialTheme.typography.labelMedium)
+        Row(Modifier.fillMaxWidth()) {
+            teams.forEach { (label, score, tint) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label, color = tint, style = MaterialTheme.typography.labelMedium)
+                    Text(score.toString(), color = Ivory, style = MaterialTheme.typography.headlineMedium)
+                }
+            }
+        }
+    }
+}
