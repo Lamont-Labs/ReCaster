@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -46,11 +47,15 @@ private val ArtFade = Brush.verticalGradient(
 )
 
 @Composable
-internal fun SpellGalleryTile(name: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SpellGalleryTile(
+    name: String, onOpen: () -> Unit, modifier: Modifier = Modifier,
+    journey: com.lamontlabs.recaster.spell.SpellJourneyStatus? = null
+) {
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier.heightIn(min = 192.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(BookInk)
+            .clip(shape).background(BookInk)
+            .border(1.dp, BookGold.copy(alpha = if (journey?.mastered == true) .53f else .24f), shape)
             .clickable(role = Role.Button, onClickLabel = "Open spell study", onClick = onOpen)
     ) {
         SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
@@ -68,6 +73,14 @@ internal fun SpellGalleryTile(name: String, onOpen: () -> Unit, modifier: Modifi
                 textAlign = TextAlign.Center,
                 color = Parchment
             )
+            journey?.let {
+                Text(when {
+                    it.mastered -> "Mastered"
+                    !it.unlocked -> "Unlocks at level ${it.requiredLevel}"
+                    else -> "${it.masteryCasts}/${it.goal} casts"
+                }, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
+                    color = if (it.mastered) SignalMood.READY.tint else if (it.unlocked) BookGold else LilacMist)
+            }
         }
     }
 }
@@ -94,7 +107,7 @@ internal fun SpellDetailHero(name: String, pronunciation: String?) {
                 SpellGestureMark(name, Modifier.size(112.dp))
             }
             Text(
-                name, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif,
+                name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif,
                 textAlign = TextAlign.Center, color = Parchment
             )
             pronunciation?.let {

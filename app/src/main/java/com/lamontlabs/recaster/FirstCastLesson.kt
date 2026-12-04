@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,7 +39,9 @@ internal fun FirstCastLesson(
     result: LessonResult, onConnect: () -> Unit, onNext: () -> Unit,
     onBack: () -> Unit, onStudy: () -> Unit, onReplay: () -> Unit
 ) {
-    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val list = rememberLazyListState()
+    LaunchedEffect(stage) { list.scrollToItem(0) }
+    LazyColumn(modifier.fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PaintedTitle(PaintedScene.SHOP, "THE WAND CEREMONY", "Ollivanders", height = 200.dp)
             LinearProgressIndicator(
@@ -45,7 +49,7 @@ internal fun FirstCastLesson(
                 modifier = Modifier.fillMaxWidth(),
                 color = LessonGold
             )
-            Text("LESSON ${stage.ordinal + 1} OF 4", color = LessonGold)
+            SignalPill("Lesson ${stage.ordinal + 1} of 4", SignalMood.ACTION)
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -53,7 +57,7 @@ internal fun FirstCastLesson(
                     CeremonyStage.SHOP -> {
                         Text("Meet your wand", style = MaterialTheme.typography.headlineSmall)
                         Text("If you have the presentation box, open its lid to wake it. Pick up your wand, then connect it when you're ready.")
-                        Text(if (wandReady) "Wand connected" else "Wand not connected")
+                        SignalPill(if (wandReady) "Wand connected" else "Wand not connected", if (wandReady) SignalMood.READY else SignalMood.QUIET)
                         Text(if (boxReady) "Presentation box connected" else "Presentation box not connected (optional)")
                         OutlinedButton(onClick = onConnect) { Text("Open Devices") }
                     }

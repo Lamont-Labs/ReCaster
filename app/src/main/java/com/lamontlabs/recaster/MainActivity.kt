@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.lamontlabs.recaster.ble.*
 import com.lamontlabs.recaster.duel.WifiDuelController
 import com.lamontlabs.recaster.duel.WifiPhase
@@ -933,7 +935,7 @@ class MainActivity : ComponentActivity() {
     Surface(Modifier.fillMaxSize()) {
      Box(Modifier.fillMaxSize()){
      ArcaneBackdrop()
-     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+     Column(Modifier.align(Alignment.TopCenter).widthIn(max=620.dp).fillMaxWidth().fillMaxHeight().safeDrawingPadding().padding(horizontal=16.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
       val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
        var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
       var page by rememberSaveable { mutableStateOf("Spells") }
@@ -944,10 +946,13 @@ class MainActivity : ComponentActivity() {
         item{
           val stageScenes = listOf(PaintedScene.WELCOME, PaintedScene.SHOP, PaintedScene.SHOP_DETAIL, PaintedScene.DEVICES)
           val stageNames = listOf("ReCaster", "The Wand Shop", "Your Wand", "Bring It to Life")
-          androidx.compose.animation.Crossfade(targetState = onboarding, label = "wand shop chapter") { stage ->
+          val drawChapter: @Composable (Int) -> Unit = { stage ->
            if(stage==0) WelcomeCover()
            else PaintedTitle(stageScenes[stage], "CHAPTER ${stage+1}", stageNames[stage], height = 220.dp)
           }
+          if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+           androidx.compose.animation.Crossfade(targetState=onboarding,label="wand shop chapter",content=drawChapter)
+          } else drawChapter(onboarding)
           Row(Modifier.fillMaxWidth().padding(horizontal=24.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
            repeat(4){step->LinearProgressIndicator(progress={if(step<=onboarding)1f else 0f},modifier=Modifier.weight(1f).height(3.dp),color=if(step<=onboarding)ArcaneGold else Color(0xFF4A3B53),trackColor=Color.Transparent)}
           }
@@ -997,13 +1002,7 @@ class MainActivity : ComponentActivity() {
         }
        }
       }else{
-      if(page!="Spells") Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-       TextButton(onClick={page="Home"}){Text("Home")}
-       Spacer(Modifier.weight(1f))
-       Text("RECASTER",style=MaterialTheme.typography.labelLarge,color=EmberGold)
-       Spacer(Modifier.weight(1f))
-       TextButton(onClick={page="Profile"}){Text("Wizard")}
-      }
+      if(page!="Spells") BrassMasthead(wandReady,onHome={page="Home"},onProfile={page="Profile"})
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
       val duel=remember(difficulty){Duel(difficulty)}
       var duelState by remember(difficulty){mutableStateOf(duel.state)}
@@ -1039,7 +1038,9 @@ class MainActivity : ComponentActivity() {
       }
        var selectedSpell by rememberSaveable{mutableStateOf("")}
        val activeSpell = if (page == "Spells") SpellCatalog.find(selectedSpell) else null
-       BackHandler(enabled = activeSpell != null) { selectedSpell = "" }
+       val up=polishUpDestination(page)
+       BackHandler(enabled=activeSpell==null&&up!=null) { up?.let{page=it} }
+       BackHandler(enabled=activeSpell!=null) { selectedSpell="" }
        DisposableEffect(page) {
         lessonActive = page == "Tutorial"
         onDispose { lessonActive = false }
@@ -1055,7 +1056,7 @@ class MainActivity : ComponentActivity() {
            if(lastSpell=="None") "YOUR FIRST LESSON" else "RETURN TO YOUR MAGIC",
            featuredSpell,
            SpellCatalog.find(featuredSpell)?.description,
-           height = 346.dp
+           height = 295.dp
           )
           Button(onClick={if(lastSpell=="None"){ceremonyStage=CeremonyStage.SHOP;lessonResult=LessonResult.WAITING;page="Tutorial"}else{page="Spells";selectedSpell=featuredSpell}},modifier=Modifier.fillMaxWidth()){
            Text(if(lastSpell=="None")"Begin the lesson" else "Continue studying")
@@ -1085,9 +1086,7 @@ class MainActivity : ComponentActivity() {
          }
         }
          if(showMoreHome)items(listOf("Tutorial" to "Set up your profile and learn a first spell","Casting" to "Cast spells with your connected wand","Restore" to "Optional local templates, effects and media","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Practice Duel" to "ReCaster single-player duel mode","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
-         OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(20.dp)){Text(if(destination=="Restore")"Optional resources" else destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
-         }
+         RitualAction(if(destination=="Restore")"Optional resources" else destination,description,onClick={page=destination})
         }
         item {
           Text("Your House is your home. Your wand is ready when you are.",modifier=Modifier.fillMaxWidth().padding(vertical=12.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
@@ -1133,8 +1132,9 @@ class MainActivity : ComponentActivity() {
          val aura by animateFloatAsState(if(castingTouch)1f else 0.25f,label="casting aura")
          OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xD91C1428))){
           Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-           Text(if(!wandReady)"WAND OFFLINE" else if(castingTouch)"CASTING" else "WAND CONNECTED",style=MaterialTheme.typography.labelLarge,color=if(wandReady)Color(0xFF9DD8BE) else MaterialTheme.colorScheme.secondary)
-           Text(castingHint)
+           SignalPill(if(!wandReady)"Wand offline" else if(castingTouch)"Casting" else "Wand connected",
+            if(castingTouch)SignalMood.ACTION else if(wandReady)SignalMood.READY else SignalMood.QUIET,announce=true)
+           Text(castingHint,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
            Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
             repeat(4){i->Box(Modifier.size(16.dp).border(1.dp,ArcaneGold,CircleShape).background(if(touchMask and (1 shl i)!=0)ArcaneGold else Color.Transparent,CircleShape))}
            }
@@ -1279,7 +1279,7 @@ class MainActivity : ComponentActivity() {
          Text("Successful casts: ${totals.sumOf{it.successes.toLong()}} · Mastered: ${progression.masteryCount} / ${totals.size}")
           TextButton(onClick={showProgressDetails=true}){Text("How progress works")}
          Button(onClick={page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
-         Text("Customize your identity",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
+         RitualHeading("YOUR PROFILE","Customize your identity","Your name and choices are saved only on this phone.")
          OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
          Text("Choose your House",style=MaterialTheme.typography.titleMedium)
         }
@@ -1380,9 +1380,10 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          PaintedTitle(PaintedScene.SHOP,"RECASTER","Settings",height=155.dp)
-         TextButton(onClick={onboarding=0}){Text("Replay welcome journey")}
-         OutlinedButton(onClick={page="Restore"},modifier=Modifier.fillMaxWidth()){Text("Manage magic library")}
-         Text("Default wand color")
+         RitualHeading("PREFERENCES","Make it yours")
+         RitualAction("Replay welcome journey","Return to the four-chapter wand shop introduction.",onClick={onboarding=0})
+         RitualAction("Manage magic library","Open optional sounds, scenes, and gesture references.",onClick={page="Restore"})
+         RitualHeading("WAND APPEARANCE","Default wand color")
          wandColors.forEach{(name,rgb)->
           Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wandColor==rgb,onClick={settings.wandColor=rgb;changeWandColor(rgb)});Box(Modifier.size(24.dp).background(Color(0xFF000000.toInt() or rgb),CircleShape));Text(name,Modifier.padding(start=8.dp))}
          }
@@ -1700,7 +1701,9 @@ class MainActivity : ComponentActivity() {
          item(key = "gallery-heading") {
           Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
            SpellbookMasthead(onHome = { page = "Home" })
-           Text("Spellbook", style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif)
+           Text("Spellbook", Modifier.semantics { heading() },style=MaterialTheme.typography.headlineLarge)
+           Text("${progression.unlockedCount} of ${progression.spells.size} unlocked · ${progression.masteryCount} mastered",
+            style=MaterialTheme.typography.labelSmall,color=LilacMist)
            Row(horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { showSearch = !showSearch; if (!showSearch) spellSearch = "" }) {
              Text(if (showSearch) "Hide search" else "Search")
@@ -1729,19 +1732,16 @@ class MainActivity : ComponentActivity() {
          }
          if (practiceTarget != null) item(key = "active-practice") { Column { practiceControls() } }
          if (visibleSpells.isEmpty()) item(key = "no-results") {
-          Text("No spells match your search.", Modifier.padding(vertical = 12.dp))
+          Column(Modifier.padding(vertical=12.dp)){
+           RitualHeading("SPELLBOOK","No spells match","Try a shorter name or clear your search.")
+           OutlinedButton(onClick={spellSearch=""}){Text("Clear search")}
+          }
          }
          items(visibleSpells.chunked(columns), key = { "row:${it.first().name}" }) { row ->
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
            row.forEach { spell ->
             val journey = progression.status(spell.name)
-            Column(Modifier.weight(1f)) {
-             SpellGalleryTile(spell.name, modifier = Modifier.fillMaxWidth(), onOpen = { selectedSpell = spell.name })
-             if(journey!=null)Text(
-              if(!journey.unlocked)"Unlocks at level ${journey.requiredLevel}" else if(journey.mastered)"Mastered" else "${journey.masteryCasts}/${journey.goal} casts",
-              color=ArcaneGold,style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(horizontal=4.dp)
-             )
-            }
+            SpellGalleryTile(spell.name, modifier=Modifier.weight(1f), onOpen={selectedSpell=spell.name},journey=journey)
            }
            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
           }
@@ -2019,25 +2019,26 @@ class MainActivity : ComponentActivity() {
       PaintedTitle(PaintedScene.DEVICES,"WANDS & PRESENTATION BOX","Magic Devices",height=230.dp)
       DeviceSummary("Primary wand", wandReady, battery, discoveryStatus.ifBlank { status })
       DeviceSummary("Presentation box", boxStatus=="Live notifications enabled", boxBattery, boxStatus)
-      OutlinedButton(onClick={page="Tutorial"},modifier=Modifier.fillMaxWidth()){Text("Open the wand ceremony")}
-      OutlinedButton(onClick={openSpeakerSettings()},modifier=Modifier.fillMaxWidth()){Text("Connect Bluetooth speaker")}
-      Text("Pair in Android settings. Spell audio follows your active media output.",style=MaterialTheme.typography.bodySmall)
-      OutlinedButton(onClick={page="Lighting"},modifier=Modifier.fillMaxWidth()){Text("Connect room lights")}
-      OutlinedButton(onClick={page="LIFX"},modifier=Modifier.fillMaxWidth()){Text("Find LIFX color bulbs")}
-      OutlinedButton(onClick={page="TV"},modifier=Modifier.fillMaxWidth()){Text("Open TV companion")}
-      OutlinedButton(onClick={
+      RitualHeading("CONNECT","Ready your wand","Wake the wand and open the box before scanning.")
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+       Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) },modifier=Modifier.weight(1f)) { Text("Scan") }
+       OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()},modifier=Modifier.weight(1f)) { Text("Stop") }
+      }
+      RitualAction("Open the wand ceremony","Replay Ollivanders and cast your first Lumos.",onClick={page="Tutorial"})
+      RitualHeading("ROOM MAGIC","Sound, lights & TV")
+      RitualAction("Connect Bluetooth speaker","Use Android’s active media output for spell audio.",onClick={openSpeakerSettings()})
+      RitualAction("Connect room lights","Set up room scenes through Home Assistant.",onClick={page="Lighting"})
+      RitualAction("Find LIFX color bulbs","Discover compatible bulbs on your private Wi-Fi.",onClick={page="LIFX"})
+      RitualAction("Open TV companion","Send supported spell scenes to a TV browser.",onClick={page="TV"})
+      RitualAction("Open screen mirroring settings","Use your phone’s display controls and compatible screens.",onClick={
        runCatching{startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS))}
         .onFailure{status="Open your phone’s screen mirroring settings, if supported"}
-      },modifier=Modifier.fillMaxWidth()){Text("Open screen mirroring settings")}
-      Text("Mirroring can show phone effects on compatible displays. This is not the original TV companion.",style=MaterialTheme.typography.bodySmall)
+      })
+      RitualHeading("DEVICE CONTROLS","Wand, box & diagnostics")
       if(showDiagnostics){
        Text("Wand notifications: "+if(wandReady)"enabled" else "not enabled")
        Text("Box notifications: "+if(boxStatus=="Live notifications enabled")"enabled" else "not enabled")
        Text("Native spells observed from primary wand: "+observedFirmwareSpellNames.joinToString().ifEmpty{"none"})
-      }
-      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-       Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
-       OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()}) { Text("Stop") }
       }
       OutlinedButton(onClick={autoDiscoverPrimary=false;forgetConnection("primary");transport.disconnect();playerWands.remove(WandPlayer.ONE);applyWandColor(wandColor);wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
@@ -2070,7 +2071,8 @@ class MainActivity : ComponentActivity() {
       }
       }
       Text("Nearby Magic Caster devices",style=MaterialTheme.typography.titleMedium)
-      if(devices.isEmpty()) Text("No matching devices discovered.")
+      if(devices.isEmpty()) Text("No matching devices discovered. Wake your wand or box and scan again.",
+       style=MaterialTheme.typography.bodyMedium,color=LilacMist)
        }
        items(devices,key={it.address}) { device ->
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {

@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -48,21 +50,31 @@ private fun serif(size: Int, height: Int) = TextStyle(
 internal fun ReCasterVisualTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Color(0xFFB9ACFF), onPrimary = Color(0xFF261B4F),
+            primary = EmberGold, onPrimary = Color(0xFF281A0D),
+            primaryContainer = Color(0xFF362717), onPrimaryContainer = Color(0xFFFFE8BD),
             secondary = LilacMist, onSecondary = NightInk,
+            secondaryContainer = Color(0xFF382B4B), onSecondaryContainer = Ivory,
             tertiary = EmberGold, background = NightInk, onBackground = Ivory,
             surface = Color(0xFF190E22), onSurface = Ivory,
             surfaceVariant = Color(0xFF30243B), onSurfaceVariant = LilacMist,
-            outline = Color(0xFF8A7294)
+            outline = Color(0xFF8A7294), outlineVariant = Color(0xFF503D58),
+            error = Color(0xFFFFB8AD), onError = Color(0xFF480F0A)
         ),
         typography = Typography(
             displayLarge = serif(52, 57), displayMedium = serif(43, 48), displaySmall = serif(37, 42),
             headlineLarge = serif(33, 37), headlineMedium = serif(28, 33), headlineSmall = serif(24, 29),
-            titleLarge = serif(21, 26)
+            titleLarge = serif(21, 26),
+            titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+            bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+            bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
+            bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
+            labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.45.sp),
+            labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.55.sp),
+            labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
         ),
         shapes = Shapes(
             extraSmall = RoundedCornerShape(5.dp), small = RoundedCornerShape(8.dp),
-            medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(17.dp)
+            medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(26.dp)
         ),
         content = content
     )
@@ -101,15 +113,21 @@ internal fun PaintedTitle(
     caption: String? = null,
     height: Dp = 244.dp
 ) {
-    Box(Modifier.fillMaxWidth().heightIn(min = height).clip(RoundedCornerShape(12.dp))) {
+    val frame = RoundedCornerShape(19.dp)
+    Box(Modifier.fillMaxWidth().heightIn(min = height).clip(frame).border(1.dp, EmberGold.copy(alpha = .25f), frame)) {
         PaintedBackdrop(scene, Modifier.matchParentSize(), cinematic = true)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            .25f to Color.Transparent, .72f to NightInk.copy(alpha = .49f), 1f to NightInk
+        )))
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(eyebrow, style = MaterialTheme.typography.labelMedium, color = EmberGold, textAlign = TextAlign.Center)
-            Text(title, style = MaterialTheme.typography.displaySmall, color = Ivory, textAlign = TextAlign.Center)
+            Text(title, Modifier.semantics { heading() },
+                style = if (LocalDensity.current.fontScale >= 1.35f) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
+                color = Ivory, textAlign = TextAlign.Center)
             caption?.let { Text(it, color = LilacMist, textAlign = TextAlign.Center) }
         }
     }
@@ -117,7 +135,8 @@ internal fun PaintedTitle(
 
 @Composable
 internal fun WelcomeCover() {
-    Box(Modifier.fillMaxWidth().heightIn(min = 390.dp).clip(RoundedCornerShape(9.dp))) {
+    val frame = RoundedCornerShape(19.dp)
+    Box(Modifier.fillMaxWidth().heightIn(min = 370.dp).clip(frame).border(1.dp, EmberGold.copy(alpha = .27f), frame)) {
         PaintedBackdrop(PaintedScene.WELCOME, Modifier.matchParentSize(), cinematic = true)
         Column(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 28.dp, start = 12.dp, end = 12.dp),
@@ -129,7 +148,7 @@ internal fun WelcomeCover() {
             Text("ReCaster", color = EmberGold, style = MaterialTheme.typography.displayLarge,
                 textAlign = TextAlign.Center)
         }
-        Spacer(Modifier.height(390.dp))
+        Spacer(Modifier.height(370.dp))
     }
 }
 
@@ -142,13 +161,13 @@ internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
     val group = when (active) {
         "Casting", "Restore", "Tutorial" -> "Spells"
         "Challenge", "Quick Draw", "Practice Duel", "Wi-Fi Duel" -> "Local Duel"
-        "Lighting" -> "Devices"
+        "Lighting", "LIFX", "TV" -> "Devices"
         "Achievements", "Settings" -> "Profile"
         else -> active
     }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).clip(CircleShape)
-            .background(Color(0xEE1D1427)).border(1.dp, Color(0xFF47354F), CircleShape)
+            .background(Color(0xF0201629)).border(1.dp, EmberGold.copy(alpha = .26f), CircleShape)
             .selectableGroup().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
@@ -156,12 +175,14 @@ internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
             val selected = group == item.destination
             Box(
                 Modifier.weight(1f).height(48.dp).clip(CircleShape)
-                    .background(if (selected) Color(0xFF382B4B) else Color.Transparent)
+                    .background(if (selected) Color(0xFF3B2D37) else Color.Transparent)
                     .selectable(selected, role = Role.Tab, onClick = { onPage(item.destination) })
                     .semantics { contentDescription = item.label },
                 contentAlignment = Alignment.Center
             ) {
-                ArcaneDockGlyph(item, Modifier.size(22.dp), if (selected) Ivory else LilacMist)
+                ArcaneDockGlyph(item, Modifier.size(24.dp), if (selected) EmberGold else LilacMist)
+                if (selected) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                    .size(width = 12.dp, height = 2.dp).background(EmberGold, CircleShape))
             }
         }
     }
@@ -304,7 +325,7 @@ internal fun WizardPortrait(
             HouseShield(house, 36.dp)
             Text(house.name.lowercase().replaceFirstChar { it.uppercase() } + " · " + patronus.ifBlank { "Unknown Patronus" },
                 color = Ivory, textAlign = TextAlign.Center)
-            Text("$points practice points · $badges badges", style = MaterialTheme.typography.labelMedium, color = LilacMist)
+            Text("$points XP · $badges mastery badges", style = MaterialTheme.typography.labelMedium, color = LilacMist)
         }
     }
 }
@@ -326,11 +347,18 @@ internal fun DeviceSummary(title: String, connected: Boolean, battery: Int?, sta
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = Ivory)
-                Text(if (connected) "Connected" else "Not connected",
-                    style = MaterialTheme.typography.labelLarge, color = accent)
+                SignalPill(if (connected) "Connected" else "Not connected", if (connected) SignalMood.READY else SignalMood.QUIET)
                 if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = LilacMist)
             }
-            if (battery != null) Text("$battery%", color = accent, style = MaterialTheme.typography.labelLarge)
+            if (battery != null) {
+                val level = battery.coerceIn(0,100)
+                Column(Modifier.widthIn(min = 38.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("$level%", color = if (level <= 15) SignalMood.NOTICE.tint else accent,
+                        style = MaterialTheme.typography.labelLarge)
+                    LinearProgressIndicator(progress = { level / 100f }, modifier = Modifier.width(33.dp), color = accent)
+                }
+            }
         }
     }
 }

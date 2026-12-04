@@ -116,7 +116,8 @@ internal fun WifiDuelScreen(
         }
         if (state.phase == WifiPhase.IDLE) item {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("First to three wins · up to five rounds", style = MaterialTheme.typography.titleLarge)
+                RitualHeading("MATCH RULES","First to three wins · up to five rounds")
+                SignalPill(if (wandReady) "Wand ready" else "Wand needed", if (wandReady) SignalMood.READY else SignalMood.QUIET)
                 Text("Open ReCaster on both phones and connect to the same Wi-Fi. Each player pairs one wand and casts a familiar spell to teach their app.")
                 if (!wandReady) TextButton(onClick = onDevices) { Text("Pair your wand") }
                 if (state.status.isNotBlank()) Text(state.status, color = MaterialTheme.colorScheme.error)
@@ -175,7 +176,7 @@ internal fun WifiDuelScreen(
             Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     if (state.invite.isNotBlank()) {
-                        Text("Private lobby", style = MaterialTheme.typography.titleLarge)
+                        RitualHeading("INVITE ONLY","Private lobby")
                         Text("Share this private code with your friend, then return here to accept.")
                         if (state.phase == WifiPhase.WAITING && state.side == DuelSide.HOST)
                             OutlinedButton(onClick = { listing = !listing }) {
