@@ -309,6 +309,12 @@ def smoke(apk, update_apk, output, evidence):
         click_text('Home')
         require_screen('Begin the lesson')
         command(['exec-out', 'screencap', '-p'], save='home-chapters.png')
+        click_text('More tools', scroll=True)
+        click_text('Casting', scroll=True)
+        require_screen('Live casting')
+        require_screen('Wand offline')
+        command(['exec-out', 'screencap', '-p'], save='casting-chamber.png')
+        click_text('Home')
         open_settings_from_home(click_text)
         enable_playback_via_ui(
             lambda: ui()[0],
