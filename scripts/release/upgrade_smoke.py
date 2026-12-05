@@ -273,6 +273,15 @@ def smoke(apk, update_apk, output, evidence):
         click_text('Spells')
         require_screen('Spellbook')
         command(['exec-out', 'screencap', '-p'], save='spellbook.png')
+        shell('input', 'keyevent', 'KEYCODE_HOME')
+        shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN',
+              '-c', 'android.intent.category.LAUNCHER', '-f', '0x10200000',
+              '-n', APPLICATION_ID + '/.MainActivity', save='warm-launch.txt', timeout=240)
+        require_screen('ReCaster')
+        require_screen('Enter')
+        command(['exec-out', 'screencap', '-p'], save='warm-launch-opening.png')
+        click_text('Enter')
+        require_screen('Spellbook')
         click_text('Wizard')
         require_screen('Your Wand')
         command(['exec-out', 'screencap', '-p'], save='wizard-profile.png')
@@ -346,10 +355,11 @@ def smoke(apk, update_apk, output, evidence):
                 'The same-signer future update did not install in place')
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='future-update-launch.txt', timeout=240),
                 'The future-update APK did not launch')
-        upgraded_tree, _ = ui()
-        upgraded_labels = {node.attrib.get('text', '').strip() for node in upgraded_tree.iter('node')}
-        require('Spellbook' in upgraded_labels and not {'ReCaster', 'Enter'} <= upgraded_labels,
-                'Returning wizard did not go directly to the Spellbook after the update')
+        require_screen('ReCaster')
+        require_screen('Enter')
+        command(['exec-out', 'screencap', '-p'], save='upgrade-opening.png')
+        click_text('Enter')
+        require_screen('Spellbook')
         package = shell('dumpsys', 'package', APPLICATION_ID, save='upgraded-package.txt').decode()
         require(f"versionCode={update_version['version_code']}" in package, 'Installed future update has the wrong versionCode')
         preserved = {}
@@ -369,7 +379,7 @@ def smoke(apk, update_apk, output, evidence):
                       future_update_apk_sha256=update_checked['apk_sha256'],
                       release_certificate_sha256=release_checked['certificate_sha256'],
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
-                      future_update_passed=True,
+                      future_update_passed=True, opening_on_warm_launcher=True, opening_after_upgrade=True,
                       ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
