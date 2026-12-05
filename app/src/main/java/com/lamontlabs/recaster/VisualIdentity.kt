@@ -134,26 +134,6 @@ internal fun PaintedTitle(
     }
 }
 
-@Composable
-internal fun WelcomeCover() {
-    val frame = RoundedCornerShape(19.dp)
-    Box(Modifier.fillMaxWidth().heightIn(min = 370.dp).clip(frame).border(1.dp, EmberGold.copy(alpha = .27f), frame)) {
-        PaintedBackdrop(PaintedScene.WELCOME, Modifier.matchParentSize(), cinematic = true)
-        CopperCornerwork(EmberGold, Modifier.matchParentSize(), accent = .8f)
-        Column(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 28.dp, start = 12.dp, end = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text("THE MAGIC CASTER COMPANION", color = Ivory, style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center)
-            Text("ReCaster", color = EmberGold, style = MaterialTheme.typography.displayLarge,
-                textAlign = TextAlign.Center)
-        }
-        Spacer(Modifier.height(370.dp))
-    }
-}
-
 internal enum class DockMark(val destination: String, val label: String) {
     BOOK("Spells", "Spells"), DUEL("Local Duel", "Duel"), DEVICES("Devices", "Devices"), WIZARD("Profile", "Wizard")
 }

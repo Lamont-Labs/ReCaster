@@ -20,7 +20,7 @@ def preferences(data):
 
 def complete_first_run_if_present(labels, click_text):
     current_four_step = 'WELCOME • STEP 1 OF 4'
-    if current_four_step in labels:
+    if current_four_step in labels or {'ReCaster', 'Enter'} <= labels:
         for control in ('Enter', 'Continue', 'Choose later', 'Explore without a wand'):
             click_text(control, scroll=True)
         return True
@@ -331,6 +331,10 @@ def smoke(apk, update_apk, output, evidence):
         _, xml = ui()
         (evidence / 'release-practice-ui.xml').write_bytes(xml)
         require(b'Simulated practice: 1/1' in xml, 'Practice record was not created through the baseline UI')
+        shell('input', 'keyevent', '4')
+        click_text('Expelliarmus', scroll=True)
+        require_screen('Expelliarmus')
+        command(['exec-out', 'screencap', '-p'], save='expelliarmus-hd.png')
         shell('am', 'force-stop', APPLICATION_ID)
         before = {}
         for filename in ['spell_progress_v1.xml', 'recaster_settings_v1.xml']:
@@ -342,6 +346,10 @@ def smoke(apk, update_apk, output, evidence):
                 'The same-signer future update did not install in place')
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='future-update-launch.txt', timeout=240),
                 'The future-update APK did not launch')
+        upgraded_tree, _ = ui()
+        upgraded_labels = {node.attrib.get('text', '').strip() for node in upgraded_tree.iter('node')}
+        require('Spellbook' in upgraded_labels and not {'ReCaster', 'Enter'} <= upgraded_labels,
+                'Returning wizard did not go directly to the Spellbook after the update')
         package = shell('dumpsys', 'package', APPLICATION_ID, save='upgraded-package.txt').decode()
         require(f"versionCode={update_version['version_code']}" in package, 'Installed future update has the wrong versionCode')
         preserved = {}
@@ -362,7 +370,7 @@ def smoke(apk, update_apk, output, evidence):
                       release_certificate_sha256=release_checked['certificate_sha256'],
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True,
-                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'spell-detail.png', 'movement-study.png'],
+                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],
