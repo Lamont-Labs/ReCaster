@@ -37,9 +37,10 @@ fun SpellIllustration(
     name: String,
     modifier: Modifier = Modifier.fillMaxWidth().height(168.dp),
     animate: Boolean = true,
-    corner: androidx.compose.ui.unit.Dp = 18.dp
+    corner: androidx.compose.ui.unit.Dp = 18.dp,
+    highDefinition: Boolean = false
 ) {
-    val painted = PaintedSpellCatalog.assetFor(name)
+    val painted = PaintedSpellCatalog.assetFor(name, detail = highDefinition)
     if (painted != null) {
         Image(
             painter = painterResource(painted), contentDescription = null,

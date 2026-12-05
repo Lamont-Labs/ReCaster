@@ -68,7 +68,16 @@ internal object PaintedSpellCatalog {
         "Wingardium Leviosa" to R.drawable.art_wingardium_leviosa,
     ).mapKeys { SpellNames.key(it.key) }
 
-    fun assetFor(name: String): Int? = art[SpellNames.key(name)]
+    private val detailedArt = mapOf(
+        "Lumos" to R.drawable.art_hd_lumos,
+        "Expelliarmus" to R.drawable.art_hd_expelliarmus,
+    ).mapKeys { SpellNames.key(it.key) }
+
+    fun assetFor(name: String, detail: Boolean = false): Int? {
+        val key = SpellNames.key(name)
+        return (if (detail) detailedArt[key] else null) ?: art[key]
+    }
+    val remasteredKeys: Set<String> get() = detailedArt.keys
     val spellKeys: Set<String> get() = art.keys
 }
 

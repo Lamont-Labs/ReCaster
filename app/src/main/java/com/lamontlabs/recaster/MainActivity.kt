@@ -947,12 +947,13 @@ class MainActivity : ComponentActivity() {
   setContent {
    ReCasterVisualTheme {
     Surface(Modifier.fillMaxSize()) {
-     Box(Modifier.fillMaxSize()){
+     val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
+     var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
+     var page by rememberSaveable { mutableStateOf("Spells") }
+     if(onboarding==0) GrimoireOpening(onEnter={onboarding=1})
+     else Box(Modifier.fillMaxSize()){
      ArcaneBackdrop()
      Column(Modifier.align(Alignment.TopCenter).widthIn(max=620.dp).fillMaxWidth().fillMaxHeight().safeDrawingPadding().padding(horizontal=16.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-      val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
-       var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
-      var page by rememberSaveable { mutableStateOf("Spells") }
       if(onboarding>=0){
        val welcomeList = rememberLazyListState()
        LaunchedEffect(onboarding) { welcomeList.scrollToItem(0) }
@@ -961,8 +962,7 @@ class MainActivity : ComponentActivity() {
           val stageScenes = listOf(PaintedScene.WELCOME, PaintedScene.SHOP, PaintedScene.SHOP_DETAIL, PaintedScene.DEVICES)
           val stageNames = listOf("ReCaster", "The Wand Shop", "Your Wand", "Bring It to Life")
           val drawChapter: @Composable (Int) -> Unit = { stage ->
-           if(stage==0) WelcomeCover()
-           else PaintedTitle(stageScenes[stage], "CHAPTER ${stage+1}", stageNames[stage], height = 220.dp)
+           PaintedTitle(stageScenes[stage], "CHAPTER ${stage+1}", stageNames[stage], height = 220.dp)
           }
           if(android.animation.ValueAnimator.areAnimatorsEnabled()){
            androidx.compose.animation.Crossfade(targetState=onboarding,label="wand shop chapter",content=drawChapter)
@@ -1379,7 +1379,7 @@ class MainActivity : ComponentActivity() {
         item{
          PaintedTitle(PaintedScene.SHOP,"RECASTER","Settings",height=155.dp)
          RitualHeading("PREFERENCES","Make it yours")
-         RitualAction("Replay welcome journey","Return to the four-chapter wand shop introduction.",onClick={onboarding=0})
+         RitualAction("Replay welcome journey","Open the grimoire and replay the wand shop introduction.",onClick={onboarding=0})
          RitualAction("Manage magic library","Open optional sounds, scenes, and gesture references.",onClick={page="Restore"})
          RitualHeading("WAND APPEARANCE","Default wand color")
          wandColors.forEach{(name,rgb)->

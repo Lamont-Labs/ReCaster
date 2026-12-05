@@ -100,7 +100,7 @@ internal fun SpellDetailHero(name: String, pronunciation: String?, onBack: () ->
     BoxWithConstraints(Modifier.fillMaxWidth().background(BookInk)) {
         val illustrationHeight = (maxWidth * 1.10f).coerceIn(335.dp, 485.dp)
         Box(Modifier.fillMaxWidth().height(illustrationHeight).align(Alignment.TopCenter)) {
-            SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
+            SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp, highDefinition = true)
             Box(Modifier.matchParentSize().background(StudyFade))
         }
         Column(
