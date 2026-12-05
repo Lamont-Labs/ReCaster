@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +30,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.spell.MovementGuideCatalog
@@ -41,8 +42,15 @@ private val Parchment = Color(0xFFFFF3DC)
 private val BookGold = Color(0xFFE9C77B)
 private val ArtFade = Brush.verticalGradient(
     0f to Color.Transparent,
-    0.40f to Color.Transparent,
-    0.74f to Color(0x660C0812),
+    .28f to Color.Transparent,
+    .64f to Color(0x500C0812),
+    1f to Color(0xF8100B18)
+)
+private val StudyFade = Brush.verticalGradient(
+    0f to Color(0x66100B18),
+    .19f to Color.Transparent,
+    .53f to Color(0x300C0812),
+    .79f to Color(0xC0121021),
     1f to BookInk
 )
 
@@ -51,69 +59,82 @@ internal fun SpellGalleryTile(
     name: String, onOpen: () -> Unit, modifier: Modifier = Modifier,
     journey: com.lamontlabs.recaster.spell.SpellJourneyStatus? = null
 ) {
-    val shape = RoundedCornerShape(14.dp)
-    Box(
-        modifier.heightIn(min = 192.dp)
-            .clip(shape).background(BookInk)
-            .border(1.dp, BookGold.copy(alpha = if (journey?.mastered == true) .53f else .24f), shape)
-            .clickable(role = Role.Button, onClickLabel = "Open spell study", onClick = onOpen)
-    ) {
-        SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
-        Box(Modifier.matchParentSize().background(ArtFade))
-        CopperCornerwork(BookGold, Modifier.matchParentSize(), if (journey?.mastered == true) .70f else .38f)
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+    val shape = RoundedCornerShape(7.dp)
+    BoxWithConstraints(modifier) {
+        // Portrait panels follow the original boards, but can grow for longer labels.
+        val panelHeight = (maxWidth * 1.43f).coerceIn(174.dp, 265.dp)
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = panelHeight)
+                .clip(shape).background(BookInk)
+                .border(1.dp, if (journey?.mastered == true) BookGold.copy(alpha = .64f)
+                    else Parchment.copy(alpha = .14f), shape)
+                .clickable(role = Role.Button, onClickLabel = "Open spell study", onClick = onOpen)
         ) {
-            SpellGestureMark(name, Modifier.size(52.dp))
-            Text(
-                name,
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = FontFamily.Serif,
-                textAlign = TextAlign.Center,
-                color = Parchment
-            )
-            journey?.let {
-                Text(when {
-                    it.mastered -> "Mastered"
-                    !it.unlocked -> "Unlocks at level ${it.requiredLevel}"
-                    else -> "${it.masteryCasts}/${it.goal} casts"
-                }, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
-                    color = if (it.mastered) SignalMood.READY.tint else if (it.unlocked) BookGold else LilacMist)
+            SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
+            Box(Modifier.matchParentSize().background(ArtFade))
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 11.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                SpellGestureMark(name, Modifier.size(58.dp))
+                Text(
+                    name, style = MaterialTheme.typography.titleMedium,
+                    fontFamily = FontFamily.Serif, textAlign = TextAlign.Center, color = Parchment
+                )
+                journey?.let {
+                    Text(when {
+                        it.mastered -> "Mastered"
+                        !it.unlocked -> "Unlocks at level ${it.requiredLevel}"
+                        else -> "${it.masteryCasts}/${it.goal} casts"
+                    }, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
+                        color = if (it.mastered) BookGold else Parchment.copy(alpha = .82f))
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun SpellDetailHero(name: String, pronunciation: String?) {
-    val reveal = paintedReveal(name)
-    Box(
-        Modifier.fillMaxWidth().heightIn(min = 340.dp)
-            .clip(RoundedCornerShape(14.dp)).background(BookInk)
-    ) {
-        SpellIllustration(name, Modifier.matchParentSize().paintedCamera(reveal), corner = 0.dp)
-        SceneEmbers(Modifier.matchParentSize(), reveal, BookGold)
-        Box(Modifier.matchParentSize().background(ArtFade))
-        CopperCornerwork(BookGold, Modifier.matchParentSize(), .66f)
+internal fun SpellDetailHero(name: String, pronunciation: String?, onBack: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(BookInk)) {
+        val illustrationHeight = (maxWidth * 1.10f).coerceIn(335.dp, 485.dp)
+        Box(Modifier.fillMaxWidth().height(illustrationHeight).align(Alignment.TopCenter)) {
+            SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
+            Box(Modifier.matchParentSize().background(StudyFade))
+        }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 22.dp),
+            Modifier.fillMaxWidth().heightIn(min = illustrationHeight).padding(horizontal = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.Bottom
         ) {
-            Box(Modifier.size(122.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.matchParentSize().background(
-                    Brush.radialGradient(listOf(Color(0x9E0C0812), Color.Transparent))
-                ))
-                SpellGestureMark(name, Modifier.size(112.dp))
-            }
+            Spacer(Modifier.height(184.dp))
+            SpellGestureMark(name, Modifier.size(130.dp))
             Text(
-                name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif,
-                textAlign = TextAlign.Center, color = Parchment
+                name, Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+                fontFamily = FontFamily.Serif, textAlign = TextAlign.Center, color = Parchment
             )
             pronunciation?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = Parchment)
+                Text(it, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic,
+                    textAlign = TextAlign.Center, color = Parchment.copy(alpha = .88f))
+            }
+            Spacer(Modifier.height(13.dp))
+        }
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier.align(Alignment.TopStart).semantics {
+                contentDescription = "Back to Spellbook"
+            }
+        ) {
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(50)).background(Color(0xA0100B18)),
+                contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(19.dp)) {
+                    val left = Offset(size.width * .27f, center.y)
+                    drawLine(Parchment, Offset(size.width * .82f, center.y), left, 1.8.dp.toPx(), StrokeCap.Round)
+                    drawLine(Parchment, left, Offset(size.width * .52f, size.height * .25f), 1.8.dp.toPx(), StrokeCap.Round)
+                    drawLine(Parchment, left, Offset(size.width * .52f, size.height * .75f), 1.8.dp.toPx(), StrokeCap.Round)
+                }
             }
         }
     }
@@ -123,21 +144,33 @@ internal fun SpellDetailHero(name: String, pronunciation: String?) {
 internal fun SpellMastery(journey: com.lamontlabs.recaster.spell.SpellJourneyStatus, onStudyMovement: () -> Unit) {
     val count = journey.masteryCasts
     val goal = journey.goal
+    val shape = RoundedCornerShape(8.dp)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF23182D)).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Color(0xFF1C1727)).border(1.dp, Parchment.copy(alpha = .13f), shape)
+            .padding(horizontal = 15.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(if (journey.mastered) "Mastery badge earned" else "Spell mastery",
-            style = MaterialTheme.typography.titleMedium, color = BookGold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(18.dp)) {
+                val inset = 1.dp.toPx()
+                drawLine(BookGold, Offset(center.x, inset), Offset(center.x, size.height - inset), 1.15.dp.toPx(), StrokeCap.Round)
+                drawLine(BookGold, Offset(inset, center.y), Offset(size.width - inset, center.y), 1.15.dp.toPx(), StrokeCap.Round)
+                drawCircle(BookGold, 2.3.dp.toPx(), center)
+            }
+            Text(if (journey.mastered) "Mastery badge earned" else "Spell mastery",
+                style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif, color = Parchment)
+        }
         Text(if (journey.unlocked) "$count / $goal successful wand casts"
-            else "Locked in the journey · Reach estimated level ${journey.requiredLevel}", color = Parchment)
-        Text(journey.difficulty.name.lowercase().replaceFirstChar { it.uppercase() } + " · Reference tier", color = Parchment,
-            style = MaterialTheme.typography.bodySmall)
+            else "Locked in the journey · Reach estimated level ${journey.requiredLevel}",
+            style = MaterialTheme.typography.bodyMedium, color = Parchment.copy(alpha = .90f))
         if (journey.unlocked) LinearProgressIndicator(
             progress = { count.toFloat() / goal }, modifier = Modifier.fillMaxWidth(),
             color = BookGold, trackColor = Color(0xFF44314D), drawStopIndicator = {}
         )
+        Text(journey.difficulty.name.lowercase().replaceFirstChar { it.uppercase() } + " · Reference tier",
+            color = Parchment.copy(alpha = .78f), style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = onStudyMovement, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Study movement")
         }
@@ -145,27 +178,8 @@ internal fun SpellMastery(journey: com.lamontlabs.recaster.spell.SpellJourneySta
 }
 
 @Composable
-internal fun SpellbookCover(unlocked: Int, total: Int, mastered: Int) {
-    val shape = RoundedCornerShape(19.dp)
-    Box(Modifier.fillMaxWidth().heightIn(min = 145.dp).clip(shape)
-        .border(1.dp, BookGold.copy(alpha = .42f), shape)) {
-        PaintedBackdrop(PaintedScene.GRIMOIRE, Modifier.matchParentSize(), cinematic = true)
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-            0f to BookInk.copy(alpha = .98f), .51f to BookInk.copy(alpha = .70f), 1f to Color.Transparent
-        )))
-        CopperCornerwork(BookGold, Modifier.matchParentSize(), .68f)
-        Column(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("THE ILLUSTRATED COLLECTION",color=BookGold,style=MaterialTheme.typography.labelSmall)
-            Text("Spellbook",Modifier.semantics{heading()},color=Parchment,style=MaterialTheme.typography.headlineLarge)
-            Text("$unlocked of $total unlocked · $mastered mastered",color=Ivory,style=MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
 internal fun SpellbookMasthead(onHome: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(48.dp)) {
+    Box(Modifier.fillMaxWidth()) {
         IconButton(
             onClick = onHome, modifier = Modifier.align(Alignment.CenterStart).semantics {
                 contentDescription = "Home"
@@ -181,26 +195,13 @@ internal fun SpellbookMasthead(onHome: () -> Unit) {
                 line(0.8f,0.89f,0.8f,0.44f)
             }
         }
-        Text("MAGIC CASTER", modifier = Modifier.align(Alignment.Center),
-            style = MaterialTheme.typography.labelSmall, color = BookGold)
-    }
-}
-
-@Composable
-internal fun SpellStudyMasthead(onBack: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(48.dp)) {
-        IconButton(
-            onClick = onBack, modifier = Modifier.align(Alignment.CenterStart).semantics {
-                contentDescription = "Back to Spellbook"
-            }
-        ) {
-            Box(Modifier.size(32.dp).border(1.dp, BookGold.copy(alpha = 0.45f), CircleShape),
-                contentAlignment = Alignment.Center) {
-                Text("‹", color = BookGold, style = MaterialTheme.typography.titleLarge)
-            }
+        Column(Modifier.align(Alignment.Center).padding(horizontal = 49.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("MAGIC CASTER", style = MaterialTheme.typography.labelSmall, color = BookGold,
+                textAlign = TextAlign.Center, letterSpacing = 2.1.sp)
+            Text("Spellbook", Modifier.semantics { heading() }, fontFamily = FontFamily.Serif,
+                style = MaterialTheme.typography.headlineLarge, color = Parchment, textAlign = TextAlign.Center)
         }
-        Text("SPELL STUDY", modifier = Modifier.align(Alignment.Center),
-            style = MaterialTheme.typography.labelSmall, color = BookGold)
     }
 }
 

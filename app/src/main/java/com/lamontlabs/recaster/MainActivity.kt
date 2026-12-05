@@ -605,6 +605,13 @@ class MainActivity : ComponentActivity() {
  private var missingPackets by mutableStateOf(0L)
  private val lastSequence=MotionSequenceGate()
  private var lastSpell by mutableStateOf("None")
+ private var castVisualResult by mutableStateOf<CastVisualResult?>(null)
+ private var castVisualPending by mutableStateOf(false)
+ private var castVisualRevision = 0L
+ private fun showCastResult(outcome: CastVisualOutcome, name: String? = null) {
+  castVisualPending=false
+  castVisualResult=CastVisualResult(outcome, ++castVisualRevision, name)
+ }
  private var calibrationQuality by mutableStateOf(CalibrationQuality.WAITING)
  private var calibrationSamples by mutableStateOf(0)
  private var liveTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
@@ -628,7 +635,7 @@ class MainActivity : ComponentActivity() {
  private val handler=android.os.Handler(android.os.Looper.getMainLooper())
  private val castTimeout=Runnable{if(::gesture.isInitialized){stopMovement();gesture.timeout()}}
  private var primaryHeld=false
- private val flushCast=Runnable{gesture.flush()}
+ private val flushCast=Runnable{gesture.flush();castVisualPending=false}
  private lateinit var macroStore:LocalMacroStore
  private var macroFingerprint by mutableStateOf<String?>(null)
  private var macroStatus by mutableStateOf("")
@@ -719,6 +726,7 @@ class MainActivity : ComponentActivity() {
    recognitionDetail=if(match.firmware)"Firmware recognition" else "Motion similarity: "+(match.similarity*100).toInt()+" / 100 (not probability)"
    if(lessonActive && ceremonyStage == CeremonyStage.LUMOS) lessonResult=lessonResult.onCast(displaySpellName(match.name))
     lastSpell=displaySpellName(match.name)+" ("+(if(match.firmware)"firmware" else "motion")+")"
+   showCastResult(CastVisualOutcome.MATCHED, displaySpellName(match.name))
    stopMovement()
    playCue(match.name)
    previewLighting(match.name)
@@ -740,10 +748,11 @@ class MainActivity : ComponentActivity() {
   gesture.onRecognitionReport={recognitionReport=it}
   gesture.onLiveTrace={liveTrace=it}
   gesture.onTrace={points->if(traceArmed){traceArmed=false;traceStatus=runCatching{traceStore.save(PersonalTrace(traceLabel,points.toList()));traceCount=traceStore.files().size;"Recorded "+traceLabel}.getOrElse{"Recording failed or limit reached"}};capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
-  gesture.onInvalidCapture={if(traceArmed){traceArmed=false;traceStatus="Invalid capture; arm again"};recognitionDetail="Insufficient or interrupted motion; no penalty"}
+  gesture.onInvalidCapture={showCastResult(CastVisualOutcome.INCOMPLETE);if(traceArmed){traceArmed=false;traceStatus="Invalid capture; arm again"};recognitionDetail="Insufficient or interrupted motion; no penalty"}
   gesture.onUnrecognized={
    if(lessonActive && ceremonyStage == CeremonyStage.LUMOS) lessonResult=lessonResult.onCast(null)
    recognitionDetail="Valid motion; no matching spell"
+   showCastResult(CastVisualOutcome.UNMATCHED)
    if(wandReady)failedCastLight(transport)
    if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.ONE,null)
    if(quickPhysical)quickCast(null)
@@ -828,8 +837,10 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){handler.removeCallbacks(castTimeout);primaryHeld=false;recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){handler.removeCallbacks(castTimeout);primaryHeld=false;castVisualPending=false;castVisualResult=null;recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
+  val started=event is WandEvent.Touch && event.mask==15 && !primaryHeld
+  val released=event is WandEvent.Touch && event.mask!=15 && primaryHeld
   if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15&&!primaryHeld){primaryHeld=true;startMovement();handler.postDelayed(castTimeout,8000)}else if(event.mask!=15){primaryHeld=false;handler.removeCallbacks(castTimeout);stopMovement()}}
   if(event is WandEvent.Motion){
    val missing=lastSequence.accept(event.sequence)?:return
@@ -837,7 +848,9 @@ class MainActivity : ComponentActivity() {
    motionPackets++
    motionSamples+=event.samples.size.toLong()
   }
+  if(released && castVisualResult == null && liveTrace.isNotEmpty()) castVisualPending=true
   gesture.accept(event)
+  if(started){castVisualResult=null;castVisualPending=false}
   if(event is WandEvent.Touch){handler.removeCallbacks(flushCast);if(event.mask!=15)handler.postDelayed(flushCast,350)}
  }
  private val rememberedConnections by lazy { getSharedPreferences("remembered_connections",MODE_PRIVATE) }
@@ -1123,44 +1136,11 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          var castingTools by rememberSaveable{mutableStateOf(false)}
-         PaintedTitle(PaintedScene.WAND,"THE CASTING CHAMBER","Channel your magic",height=180.dp)
-         val castingHint=when{
-          !wandReady->"Connect your wand to begin"
-          !primaryMotion->"Wand connected • motion unavailable"
-          castingTouch->"Draw your spell, then release"
-          calibrationQuality==CalibrationQuality.READY->"Hold all four pads to cast"
-          else->"Hold your wand still, tilted away from vertical"
-         }
-         val aura by animateFloatAsState(if(castingTouch)1f else 0.25f,label="casting aura")
-         OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xD91C1428))){
-          Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-           SignalPill(if(!wandReady)"Wand offline" else if(castingTouch)"Casting" else "Wand connected",
-            if(castingTouch)SignalMood.ACTION else if(wandReady)SignalMood.READY else SignalMood.QUIET,announce=true)
-           Text(castingHint,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-           Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            repeat(4){i->Box(Modifier.size(16.dp).border(1.dp,ArcaneGold,CircleShape).background(if(touchMask and (1 shl i)!=0)ArcaneGold else Color.Transparent,CircleShape))}
-           }
-           Box(Modifier.fillMaxWidth().border(1.dp,ArcaneGold.copy(alpha=aura),RoundedCornerShape(20.dp))){
-         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(300.dp).background(Color(0xFF100D19),RoundedCornerShape(20.dp))){
-          val radius=size.minDimension*0.43f
-          drawCircle(Brush.radialGradient(listOf(Color(0x553F286F),Color.Transparent),center=center,radius=radius),radius=radius)
-          for(r in listOf(1f,0.83f,0.52f))drawCircle(ArcaneGold.copy(alpha=0.22f),radius=radius*r,style=Stroke(width=1.dp.toPx()))
-          for(i in 0 until 32){
-           val a=i*Math.PI/16
-           fun tick(f:Float)=Offset(center.x+(kotlin.math.cos(a)*radius*f).toFloat(),center.y+(kotlin.math.sin(a)*radius*f).toFloat())
-           drawLine(ArcaneGold.copy(alpha=0.35f),tick(0.94f),tick(1f),strokeWidth=1.dp.toPx())
-          }
-          val trace=liveTrace
-          val scale=minOf(size.width,size.height)/180f
-          fun point(p:ReferencePoint)=androidx.compose.ui.geometry.Offset(size.width/2+(p.x*scale).toFloat(),size.height/2+(p.y*scale).toFloat())
-          trace.zipWithNext().forEach{(a,b)->drawLine(Color(0x44E9C77B),point(a),point(b),strokeWidth=9.dp.toPx());drawLine(Color(0xFFE9C77B),point(a),point(b),strokeWidth=2.dp.toPx())}
-          trace.lastOrNull()?.let{drawCircle(Color(0x33E9C77B),18.dp.toPx(),point(it));drawCircle(Color(0x77E9C77B),9.dp.toPx(),point(it));drawCircle(Color(0xFFFDF1CF),4.dp.toPx(),point(it))}
-         }
-           }
-           Text("LAST SPELL",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
-           Text(lastSpell,style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
-          }
-         }
+         CastingStage(
+          liveTrace, wandReady, primaryMotion, touchMask==15 && castVisualResult==null,
+          calibrationQuality==CalibrationQuality.READY, touchMask, castVisualPending,
+          castVisualResult, lastSpell
+         )
          if(!wandReady)Button(onClick={page="Devices"},modifier=Modifier.fillMaxWidth()){Text("Connect my wand")}
          TextButton(onClick={castingTools=!castingTools}){Text(if(castingTools)"Hide casting diagnostics" else "Casting diagnostics")}
          if(castingTools||traceArmed){
@@ -1749,10 +1729,9 @@ class MainActivity : ComponentActivity() {
          item(key = "gallery-heading") {
           Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
            SpellbookMasthead(onHome = { page = "Home" })
-           SpellbookCover(progression.unlockedCount,progression.spells.size,progression.masteryCount)
            Row(horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { showSearch = !showSearch; if (!showSearch) spellSearch = "" }) {
-             Text(if (showSearch) "Hide search" else "Search")
+             Text(if (showSearch) "Hide search" else "Search & sort")
             }
             TextButton(onClick = { showProgress = !showProgress }) {
              Text(if (showProgress) "Hide progress" else "Progress")
@@ -1761,11 +1740,11 @@ class MainActivity : ComponentActivity() {
            if (showSearch) {
             OutlinedTextField(spellSearch, { spellSearch = it }, label = { Text("Find a spell") },
              singleLine = true, modifier = Modifier.fillMaxWidth())
-           }
            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("Level", "A–Z", "Z–A").forEach { order ->
              FilterChip(selected=spellOrder==order,onClick={spellOrder=order},label={Text(order)})
             }
+           }
            }
            if (showProgress) {
             EditionSurface {
@@ -1832,7 +1811,6 @@ class MainActivity : ComponentActivity() {
         val originalInfo = remember(entry.name, macroFingerprint) { macroStore.information(entry.name) }
         val journey = requireNotNull(progression.status(entry.name))
         val notes=remember(entry.name){SpellFieldNotes.find(entry.name)}
-        SpellStudyMasthead(onBack = { selectedSpell = "" })
         key(entry.name) {
          val detailList = rememberLazyListState()
          val scope = rememberCoroutineScope()
@@ -1842,7 +1820,8 @@ class MainActivity : ComponentActivity() {
           verticalArrangement = Arrangement.spacedBy(12.dp)
          ) {
           item(key = "spell-hero") {
-           SpellDetailHero(entry.name, originalInfo["pronunciation"]?.takeIf { it.isNotBlank() } ?: notes?.pronunciation)
+           SpellDetailHero(entry.name, originalInfo["pronunciation"]?.takeIf { it.isNotBlank() } ?: notes?.pronunciation,
+            onBack = { selectedSpell = "" })
           }
           item(key = "spell-mastery") {
            SpellMastery(journey, onStudyMovement = {
