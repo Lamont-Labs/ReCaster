@@ -1,18 +1,16 @@
-# Restoration compatibility audit
+# Optional local-resource restoration
 
-Source: https://github.com/Blues-Hailfire/OpenCaster/blob/main/media/spellbook.json
-Inspected 2026-11-30. No source assets copied into ReCaster.
+No resource import is required for wand-native spell events. ReCaster accepts spell notifications sent by wand firmware and records only the names the connected wand actually emits. Movement guides are included as visual practice references, and 60 community-created wand-light patterns are bundled from an MIT-licensed source.
 
-Manifest: 61 spells; 65 wand variants and 65 box variants. Existing JSON envelope and command fields match. Observed commands are buzz, changeled, delay, setloops, loop, clearleds and turnonsmartlights. Existing compiler skips buzz and smart-light commands deliberately. Observed colors are six-digit hex or $house_color. Independent structural expansion check across 130 variants found maximum 91 steps and 29.4 seconds summed duration, within existing 256-step and 120-second limits. This is a structural check, not execution of Android importer or hardware verification.
+## Optional local files
 
-Media: quota raised from 512 MiB to 768 MiB because the upstream documented 533 MB bundle may exceed the previous quota when unpacked. Actual unpacked size remains unverified. Archive limit remains 768 MiB expanded; individual limits remain 16 MiB audio and 64 MiB video. Large imports may require separate archives.
+- A user-selected SVG enables ReCaster's local motion matcher for that spell. It is separate from the visual movement guide and from firmware recognition.
+- A custom spellbook JSON can override a bundled light pattern.
+- Personal audio, video, Patronus and event media can be added for local playback.
+- A ZIP archive can restore files already authorized for the owner. Everything remains on the phone.
 
-## Private restoration procedure
-1. Obtain lawful local copies of spellbook.json, gesture SVGs and media files. Do not commit them.
-2. On Android, open Restore and import the JSON manifest and gesture SVGs. Import media through the existing file picker or ZIP restoration feature.
-3. Review accepted/rejected counts and storage usage. Keep the original local files as backup.
-4. Preview effects and media without enabling physical output.
-5. Verify actual wand and box effects only after gift opening.
+Only use files you own or are authorized to use. The OpenCaster repository is referenced for community research but has no verified license, so ReCaster does not copy, bundle or recommend distributing its code or media.
 
-Source documentation: https://github.com/Blues-Hailfire/OpenCaster/blob/main/docs/media.md
-Remaining gates: inspect all SVG path syntax, execute actual Android imports, confirm media codecs and unpacked sizes, deduplicate repeated imports, validate archive error recovery. No claim of complete original asset restoration.
+## Remaining verification
+
+The bundled light patterns are community-created, not official app effects. Their physical response has not been verified because the wand and box remain unopened until gift presentation. Haptic commands are not sent. Local media codecs, real-wand recognition, LEDs, box behavior, reconnect and two-wand play require later device testing.
