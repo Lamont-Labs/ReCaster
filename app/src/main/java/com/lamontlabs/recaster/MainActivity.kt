@@ -1,6 +1,7 @@
 package com.lamontlabs.recaster
 
 import android.os.Bundle
+import android.content.Intent
 import android.media.AudioTrack
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -83,6 +84,19 @@ private fun ArcaneBackdrop(){
 }
 
 class MainActivity : ComponentActivity() {
+ private var showLauncherOpening by mutableStateOf(true)
+
+ override fun onNewIntent(intent: Intent) {
+  super.onNewIntent(intent)
+  if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+   showLauncherOpening = true
+  }
+ }
+
+ override fun onSaveInstanceState(outState: Bundle) {
+  super.onSaveInstanceState(outState)
+  outState.putBoolean("launcher_opening_visible", showLauncherOpening)
+ }
  private lateinit var secureLighting:SecureLightingStore
  private var wandColor by mutableStateOf(0x003060)
  private lateinit var settings:LocalSettings
@@ -898,6 +912,7 @@ class MainActivity : ComponentActivity() {
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  showLauncherOpening = savedInstanceState?.getBoolean("launcher_opening_visible", true) ?: true
   calibrationSavePending=calibrationSaveRecovery.hasPending
   if(calibrationSavePending) retryCalibrationSave()
   if(!calibrationSavePending){
@@ -950,7 +965,11 @@ class MainActivity : ComponentActivity() {
      val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
      var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
      var page by rememberSaveable { mutableStateOf("Spells") }
-     if(onboarding==0) GrimoireOpening(onEnter={onboarding=1})
+     if(showLauncherOpening || onboarding==0) GrimoireOpening(onEnter={
+      if(showLauncherOpening && onboarding<0) page="Spells"
+      showLauncherOpening=false
+      if(onboarding==0) onboarding=1
+     })
      else Box(Modifier.fillMaxSize()){
      ArcaneBackdrop()
      Column(Modifier.align(Alignment.TopCenter).widthIn(max=620.dp).fillMaxWidth().fillMaxHeight().safeDrawingPadding().padding(horizontal=16.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
