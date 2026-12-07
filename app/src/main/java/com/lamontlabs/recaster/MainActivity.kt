@@ -1254,6 +1254,8 @@ class MainActivity : ComponentActivity() {
         }
        }
       }
+       var atlasDeviceTab by rememberSaveable { mutableStateOf(AtlasDeviceTab.WAND) }
+       var duelJoinFirst by rememberSaveable { mutableStateOf(false) }
        var selectedSpell by rememberSaveable{mutableStateOf("")}
        var showProgress by rememberSaveable { mutableStateOf(false) }
        var spellToResumeFromDevices by rememberSaveable { mutableStateOf("") }
@@ -1331,7 +1333,7 @@ class MainActivity : ComponentActivity() {
          gripReady=wandBadgeState==WandBadgeState.GRIP, trace=liveTrace, result=lessonResult,
          originSpell=lessonOriginSpell,
          onReturnToSpell={returnToLessonSpell()},
-         onConnect={devicesFromLesson=true;page="Devices"},
+         onConnect={devicesFromLesson=true;atlasDeviceTab=AtlasDeviceTab.WAND;page="Devices"},
          onNext={
           when(ceremonyStage){
            CeremonyStage.SHOP->ceremonyStage=CeremonyStage.WAVE
@@ -1467,6 +1469,14 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Profile") {
         var showProgressDetails by rememberSaveable{mutableStateOf(false)}
         var confirmProfileReset by rememberSaveable{mutableStateOf(false)}
+        var showHousePicker by rememberSaveable{mutableStateOf(false)}
+        var animalPickerOpen by rememberSaveable{mutableStateOf(false)}
+        var animalSearch by rememberSaveable{mutableStateOf("")}
+        var patronusCandidate by rememberSaveable{mutableStateOf("")}
+        fun setHouse(house:WizardHouse){
+         wizard=wizard.copy(house=house)
+         MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}
+        }
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          val totals=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
@@ -1476,7 +1486,8 @@ class MainActivity : ComponentActivity() {
           wand=wizard.wandName.ifBlank{wizard.wandDesign?.name?.lowercase()?.replaceFirstChar{it.uppercase()} ?: "Your Wand"},
           level=progression.level, points=progression.learningXp, pointsInLevel=progression.learningXp % SpellbookJourney.ESTIMATED_XP_PER_LEVEL,
           levelSize=SpellbookJourney.ESTIMATED_XP_PER_LEVEL, badges=progression.masteryCount,
-          onSettings={page="Settings"}, onHome={leaveLessonNavigation();page="Home"}
+          onSettings={page="Settings"}, onHome={leaveLessonNavigation();page="Home"},
+          onHouse={showHousePicker=true}, onPatronus={animalPickerOpen=true}
          )
          Text("Successful casts: ${totals.sumOf{it.successes.toLong()}} · Mastered: ${progression.masteryCount} / ${totals.size}")
           TextButton(onClick={showProgressDetails=true}){Text("How progress works")}
@@ -1489,10 +1500,7 @@ class MainActivity : ComponentActivity() {
          Text("Choose your House",style=MaterialTheme.typography.titleMedium)
         }
         item {
-         HouseChoices(wizard.house) { house ->
-          wizard=wizard.copy(house=house)
-          MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}
-         }
+         HouseChoices(wizard.house) { house -> setHouse(house) }
         }
         item{
          Text("Wand design",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
@@ -1512,12 +1520,10 @@ class MainActivity : ComponentActivity() {
         }
         item{
          PaintedTitle(PaintedScene.PATRONUS,"CHOOSE YOUR GUARDIAN","Your Patronus",height=214.dp)
-         var animalPickerOpen by rememberSaveable{mutableStateOf(false)}
-         var animalSearch by rememberSaveable{mutableStateOf("")}
          var previewSpirit by rememberSaveable{mutableStateOf(false)}
           var showSpiritDetails by rememberSaveable{mutableStateOf(false)}
          val selectedSpirit=SpiritFormCatalog.find(wizard.patronus)
-          TextButton(onClick={animalPickerOpen=true}){Text("Choose your spirit form")}
+          TextButton(onClick={animalPickerOpen=true}){Text("Choose your Patronus")}
          OutlinedTextField(value=wizard.patronus,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(patronus=v)},label={Text("Patronus preference")},singleLine=true)
           Text(if(mediaStore.patronusNames().isEmpty())"Choose an animal form, or add a personal video later." else "Choose an animal form or preview a personal video.")
          selectedSpirit?.let{form->
@@ -1532,24 +1538,6 @@ class MainActivity : ComponentActivity() {
            RadioButton(selected=PatronusMedia.key(wizard.patronus)==PatronusMedia.key(guardian),onClick={wizard=wizard.copy(patronus=guardian)})
            Text(guardian.replaceFirstChar{it.uppercase()},Modifier.weight(1f))
            TextButton(onClick={closePayoff();showPayoff(mediaStore.patronusVideo(guardian)?.absolutePath)}){Text("Preview")}
-          }
-         }
-         if(animalPickerOpen)androidx.compose.ui.window.Dialog(onDismissRequest={animalPickerOpen=false}){
-          Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF1C1428))){
-           Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text("ReCaster spirit forms",style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif)
-            Text("Original animal selection and abstract artwork; not a reproduction of the original library.",style=MaterialTheme.typography.bodySmall)
-            OutlinedTextField(value=animalSearch,onValueChange={animalSearch=it},label={Text("Find an animal")},singleLine=true,modifier=Modifier.fillMaxWidth())
-            LazyColumn(Modifier.heightIn(max=380.dp)){
-             items(SpiritFormCatalog.all.filter{it.name.contains(animalSearch,true)}){
-              TextButton(onClick={wizard=wizard.copy(patronus=it.name);animalPickerOpen=false},modifier=Modifier.fillMaxWidth()){
-               Text(it.name,Modifier.weight(1f))
-               Text(it.kind.name.lowercase().replace('_',' '))
-              }
-             }
-            }
-            TextButton(onClick={animalPickerOpen=false}){Text("Close")}
-           }
           }
          }
           if(showSpiritDetails)AlertDialog(
@@ -1575,6 +1563,27 @@ class MainActivity : ComponentActivity() {
          Text(wizardStatus)
         }
        }
+        if(showHousePicker)AlertDialog(
+         onDismissRequest={showHousePicker=false},
+         title={Text("Choose your Hogwarts House",fontFamily=FontFamily.Serif)},
+         text={HouseChoices(wizard.house){house->
+          setHouse(house);wizardStatus=if(wizardStore.save(wizard))"House saved" else "Could not save House"
+          showHousePicker=false
+         }},
+         confirmButton={TextButton(onClick={showHousePicker=false}){Text("Close")}}
+        )
+        if(animalPickerOpen){
+         AtlasPatronusPicker(
+          search=animalSearch,onQuery={animalSearch=it.take(60)},candidate=SpiritFormCatalog.find(patronusCandidate),
+          onPick={patronusCandidate=it.name},onBack={patronusCandidate=""},
+          onDismiss={animalPickerOpen=false;patronusCandidate=""},
+          onConfirm={form->
+           wizard=wizard.copy(patronus=form.name)
+           wizardStatus=if(wizardStore.save(wizard))"Patronus saved" else "Could not save Patronus"
+           animalPickerOpen=false;patronusCandidate=""
+          }
+         )
+        }
         if(confirmProfileReset) AlertDialog(
          onDismissRequest={confirmProfileReset=false},
          title={Text("Reset your wizard profile?")},
@@ -1664,29 +1673,39 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Hue") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         PaintedTitle(PaintedScene.DEVICES,"LIGHTS ON YOUR WI-FI","Philips Hue",height=172.dp)
-         Text("Set up your lights on a current Hue Bridge in the Philips Hue app. Bluetooth-only setup isn’t supported here.")
-         Text("Use the Bridge IP from the Hue app’s Bridge settings or your router. Put this phone on the same private network.")
+         AtlasHeading("Philips Hue","MUGGLE DEVICES / LIGHTS")
+         Text("Set up your lights on a Hue Bridge. Put the phone and Bridge on the same home network.",color=LilacMist)
+         Text("Find the Bridge IP in Hue settings or your router. Bluetooth-only setup isn’t supported.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
          OutlinedTextField(value=hueHost,onValueChange={value->
           if(value.length<=15&&value.all{it in '0'..'9'||it=='.'}){
            stopHue(true);hueHost=value;hueStatus=""
           }
          },enabled=!hueBusy,label={Text("Bridge IP address")},singleLine=true,modifier=Modifier.fillMaxWidth())
-         if(hueReadyToPair){
-          Button(enabled=!hueBusy,onClick={connectHue(pair=true)}){Text("Pair after pressing the Bridge button")}
-         } else {
-          Button(enabled=hueHost.isNotBlank()&&!hueBusy,onClick={connectHue()}){Text(if(hueHasPairing)"Reconnect to Hue Bridge" else "Verify Hue Bridge")}
+         if(!hueReadyToPair){
+          AtlasPrimary(if(hueHasPairing)"Reconnect to Hue Bridge" else "Verify Hue Bridge",
+           onClick={connectHue()},enabled=hueHost.isNotBlank()&&!hueBusy,modifier=Modifier.fillMaxWidth())
          }
+         if(hueReadyToPair)AlertDialog(
+          onDismissRequest={stopHue(true)},
+          title={Text("Connect Hue Devices",fontFamily=FontFamily.Serif)},
+          text={Column{
+           Text("Press the center button on your Hue Bridge, then choose Connect.")
+           AtlasBridgeGlyph()
+           if(hueStatus.isNotBlank())Text(hueStatus,color=LilacMist)
+          }},
+          confirmButton={AtlasPrimary("Connect",onClick={connectHue(pair=true)},enabled=!hueBusy)},
+          dismissButton={OutlinedButton(onClick={stopHue(true);hueStatus=""}){Text("Cancel")}}
+         )
          if(hueStatus.isNotEmpty())Text(hueStatus)
         }
         items(hueLights,key={it.id}){light->
          val checked=light.id in hueChosen
          Row(verticalAlignment=Alignment.CenterVertically){
-          Checkbox(checked=checked,enabled=!hueBusy&&(checked||hueChosen.size<6),onCheckedChange={
+          Text(light.name + if(light.color) "" else " · White only",Modifier.weight(1f))
+          Switch(checked=checked,enabled=!hueBusy&&(checked||hueChosen.size<6),onCheckedChange={
            stopHue()
            hueChosen=if(it)hueChosen+light.id else hueChosen-light.id
-          })
-          Text(light.name + if(light.color) "" else " · White only")
+          },modifier=Modifier.semantics{contentDescription="Use ${light.name} for spells"})
          }
         }
         item{
@@ -1706,7 +1725,7 @@ class MainActivity : ComponentActivity() {
       } else if(page=="LIFX") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         PaintedTitle(PaintedScene.DEVICES,"LIGHTS ON YOUR WI-FI","LIFX color bulbs",height=172.dp)
+         AtlasHeading("LIFX color bulbs","MUGGLE DEVICES / LIGHTS")
          Text("Use a private home network you trust. ReCaster only sends light effects to bulbs you select. Bulbs and selections are cleared when you leave the app.")
          Text("LIFX LAN does not require an account here. Supported color models only; this does not include LIFX switches or multi-zone fixtures.")
          Button(enabled=!lifxBusy,onClick={scanLifx()}){Text("Find LIFX bulbs")}
@@ -1715,11 +1734,12 @@ class MainActivity : ComponentActivity() {
         items(lifxBulbs,key={it.id}){bulb->
          val checked=bulb.id in lifxChosen
          Row(verticalAlignment=Alignment.CenterVertically){
-          Checkbox(checked=checked,enabled=!lifxBusy&&(checked||lifxChosen.size<6),onCheckedChange={
+          val label=bulb.label.ifBlank{"LIFX "+bulb.id.takeLast(4)}
+          Text(label,Modifier.weight(1f))
+          Switch(checked=checked,enabled=!lifxBusy&&(checked||lifxChosen.size<6),onCheckedChange={
            stopLifx()
            lifxChosen=if(it)lifxChosen+bulb.id else lifxChosen-bulb.id
-          })
-          Text(bulb.label.ifBlank{"LIFX "+bulb.id.takeLast(4)})
+          },modifier=Modifier.semantics{contentDescription="Use $label for spells"})
          }
         }
         item{
@@ -1820,23 +1840,31 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Wi-Fi Duel") {
        WifiDuelScreen(
         wifiDuel, wandReady, observedFirmwareSpellNames.toSet(),
-        onDevices={page="Devices"}, onBack={page="Local Duel"}, modifier=Modifier.weight(1f),
+        onDevices={atlasDeviceTab=AtlasDeviceTab.WAND;page="Devices"}, onBack={page="Local Duel"}, modifier=Modifier.weight(1f),
+        startJoining=duelJoinFirst,
         hostSpellbook=remember(progressRevision){spellJourney().spells.filter{it.unlocked}.map{it.name}.toSet()}
        )
       } else if(page=="Local Duel") {
+       var showOfflineDuel by rememberSaveable{mutableStateOf(false)}
+       var showDuelRules by rememberSaveable{mutableStateOf(false)}
        var now by remember{mutableStateOf(challengeNow())}
        LaunchedEffect(Unit){while(true){now=challengeNow();val before=localDuel;val after=before?.tick(now);if(before?.finished==false&&after?.finished==true)duelingClubMatch=duelingClubMatch.recordRound(after.winner);localDuel=after;delay(50)}}
        DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;duelingClubMatch=DuelingClubMatch()}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
          if(localDuel?.finished!=false) {
-          PaintedTitle(PaintedScene.DUEL,"THE CHALLENGE HALL","Duelling Club",height=198.dp)
-          Spacer(Modifier.height(10.dp))
-          EditionSurface {
-           RitualHeading("TWO PHONES","Challenge a friend","First to three wins, up to five rounds.")
-           Button(onClick={page="Wi-Fi Duel"},modifier=Modifier.fillMaxWidth()){Text("Duel with a friend on Wi-Fi")}
+          AtlasDuelHero()
+          Column(verticalArrangement=Arrangement.spacedBy(7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+           Text("Challenge a friend to a duel.",color=LilacMist,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+           AtlasPrimary("Host Duel",onClick={duelJoinFirst=false;page="Wi-Fi Duel"},modifier=Modifier.fillMaxWidth())
+           OutlinedButton(onClick={duelJoinFirst=true;page="Wi-Fi Duel"},modifier=Modifier.fillMaxWidth()){Text("Join Duel")}
+           TextButton(onClick={showDuelRules=true}){Text("How to play",color=AtlasBlue)}
+           TextButton(onClick={showOfflineDuel=!showOfflineDuel}){
+            Text(if(showOfflineDuel)"Hide local duel options" else "Play on this phone")
+           }
           }
          }
+         if(showOfflineDuel||localDuel?.finished==false){
          EditionDivider("PLAY ON THIS PHONE")
          Text("Win the most of three rounds to claim the trophy.",style=MaterialTheme.typography.bodyMedium,color=LilacMist)
          DuoScoreboard(duelingClubMatch.playerOneWins, duelingClubMatch.playerTwoWins,
@@ -1863,8 +1891,13 @@ class MainActivity : ComponentActivity() {
           }
           TextButton(onClick={localDuel=round.copy(finished=true);duelingClubMatch=duelingClubMatch.recordRound(null)}){Text("Skip spell / void round")}
          }
+         }
         }
        }
+       if(showDuelRules)AlertDialog(onDismissRequest={showDuelRules=false},
+        title={Text("How to play",fontFamily=FontFamily.Serif)},
+        text={Text("Connect both phones to the same home Wi-Fi, then pair a wand on each phone. One player hosts and the other joins. The first correct cast wins the round; three wins take the duel, with up to five rounds.")},
+        confirmButton={TextButton(onClick={showDuelRules=false}){Text("Got it")}})
       } else if(page=="Quick Draw") {
        var now by remember{mutableStateOf(challengeNow())}
        var difficulty by remember{mutableStateOf(4000L)}
@@ -1970,6 +2003,7 @@ class MainActivity : ComponentActivity() {
        var spellOrder by rememberSaveable { mutableStateOf("Level") }
        var advanced by rememberSaveable { mutableStateOf(false) }
        val galleryState = rememberLazyListState()
+       val sortScope = rememberCoroutineScope()
        val masteryListState = rememberLazyListState()
        val progression = remember(progressRevision) { spellJourney() }
        val practiceControls: @Composable () -> Unit = {
@@ -2012,11 +2046,6 @@ class MainActivity : ComponentActivity() {
            if (showSearch && !showProgress) {
             OutlinedTextField(spellSearch, { spellSearch = it }, label = { Text("Find a spell") },
              singleLine = true, modifier = Modifier.fillMaxWidth())
-           Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("Level", "A–Z", "Z–A").forEach { order ->
-             FilterChip(selected=spellOrder==order,onClick={spellOrder=order},label={Text(order)})
-            }
-           }
            }
            if (showProgress) {
             EditionSurface {
@@ -2098,6 +2127,18 @@ class MainActivity : ComponentActivity() {
          }
          }
         }
+        if(!showProgress) {
+         Row(Modifier.fillMaxWidth().padding(top=2.dp),horizontalArrangement=Arrangement.Center,
+          verticalAlignment=Alignment.CenterVertically) {
+          Text("Sort by",color=LilacMist,style=MaterialTheme.typography.labelSmall)
+          listOf("A–Z","Z–A","Level").forEach{order->
+           TextButton(onClick={spellOrder=order;sortScope.launch{galleryState.scrollToItem(0)}}) {
+            Text(order,color=if(order==spellOrder)AtlasBlue else LilacMist,
+             style=MaterialTheme.typography.labelSmall)
+           }
+          }
+         }
+        }
        } else {
         val entry = activeSpell
         val originalInfo = remember(entry.name, macroFingerprint) { macroStore.information(entry.name) }
@@ -2105,6 +2146,7 @@ class MainActivity : ComponentActivity() {
         val notes=remember(entry.name){SpellFieldNotes.find(entry.name)}
         key(entry.name) {
          val detailList = rememberLazyListState()
+         var seenCast by remember { mutableLongStateOf(castVisualRevision) }
          val scope = rememberCoroutineScope()
          val movementIndex = SpellStudyChapter.MOVEMENT.ordinal
          LaunchedEffect(entry.name, resumeAtMovement) {
@@ -2143,6 +2185,7 @@ class MainActivity : ComponentActivity() {
              onConnect = {
               leaveLessonNavigation()
               spellToResumeFromDevices = entry.name
+              atlasDeviceTab = AtlasDeviceTab.WAND
               page = "Devices"
              },
              onPractice = {
@@ -2374,11 +2417,31 @@ class MainActivity : ComponentActivity() {
            }
           }
          }
+         castVisualResult?.takeIf{
+          it.revision>seenCast&&it.outcome==CastVisualOutcome.MATCHED&&it.spell==entry.name&&
+           !wifiDuel.underway&&videoFile==null&&roomPayoff==null&&builtInPayoffEvent==null
+         }?.let{result->
+          AtlasCard {
+           Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){
+             Text("Excellent Cast!",fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=Ivory)
+             Text(entry.name,color=LilacMist,style=MaterialTheme.typography.labelMedium)
+            }
+            TextButton(onClick={seenCast=result.revision}){Text("Dismiss")}
+           }
+          }
+         }
         }
        }
       } else {
       var showDiagnostics by rememberSaveable { mutableStateOf(false) }
-      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+      val deviceScroll=rememberLazyListState()
+      LaunchedEffect(atlasDeviceTab){deviceScroll.scrollToItem(0)}
+      Column(Modifier.weight(1f)) {
+       AtlasHeading("Muggle Devices","ABOUT COMPATIBLE DEVICES & SPELLS")
+       AtlasDeviceTabs(atlasDeviceTab){atlasDeviceTab=it}
+       LazyColumn(Modifier.weight(1f),state=deviceScroll,verticalArrangement=Arrangement.spacedBy(10.dp),
+        contentPadding=PaddingValues(top=10.dp,bottom=4.dp)) {
        if(spellToResumeFromDevices.isNotBlank()) item(key="return-to-spell-movement") {
         OutlinedButton(onClick={returnToSpellMovement()},modifier=Modifier.fillMaxWidth()) {
          Text("Back to ${spellToResumeFromDevices} movement")
@@ -2387,11 +2450,43 @@ class MainActivity : ComponentActivity() {
        if(devicesFromLesson) item(key="return-to-wand-lesson") {
         OutlinedButton(onClick={returnFromLessonDevices()},modifier=Modifier.fillMaxWidth()) { Text("Back to wand tutorial") }
        }
-       item {
-      PaintedTitle(PaintedScene.DEVICES,"WANDS & PRESENTATION BOX","Magic Devices",height=175.dp)
-      Spacer(Modifier.height(10.dp))
-      EditionSurface {
-       RitualHeading("CONNECT","Ready your wand","Wake the wand and open the box before scanning.")
+       when(atlasDeviceTab) {
+        AtlasDeviceTab.LIGHTS -> item(key="lights") {
+         Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+          AtlasProvider("Connect Philips Hue",
+           if(hueHasPairing)"Bridge saved · choose or reconnect lights" else "Pair a Hue Bridge",
+           hueLights.size) { page="Hue" }
+          AtlasProvider("Find LIFX color bulbs","Discover and choose lights on your home Wi-Fi.",lifxBulbs.size) { page="LIFX" }
+          AtlasCard {
+           Text("Choose the lights that react to spells.",color=Ivory,style=MaterialTheme.typography.titleMedium)
+           Text("Hue and LIFX can both be set up. Only one lighting system is armed at a time.",color=LilacMist)
+          }
+          RitualAction("Connect room lights","Optional Home Assistant setup.",onClick={page="Lighting"})
+         }
+        }
+        AtlasDeviceTab.SPEAKERS -> item(key="speakers") {
+         AtlasCard {
+          Text("Bluetooth speakers",fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=Ivory)
+          Text("Use your phone’s selected Bluetooth speaker for wand and spell audio.",color=LilacMist)
+          AtlasPrimary("Connect Bluetooth speaker",onClick={openSpeakerSettings()},modifier=Modifier.fillMaxWidth())
+         }
+        }
+        AtlasDeviceTab.TV -> item(key="tv") {
+         AtlasCard {
+          Text("TV casting",fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=Ivory)
+          Text("Play Patronus, fire and storm scenes on a TV browser on the same home network.",color=LilacMist)
+          AtlasPrimary("Open TV companion",onClick={page="TV"},modifier=Modifier.fillMaxWidth())
+          TextButton(onClick={
+           runCatching{startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS))}
+            .onFailure{status="Open your phone’s screen mirroring settings, if supported"}
+          }){Text("Open screen mirroring settings")}
+         }
+        }
+        AtlasDeviceTab.WAND -> {
+       item(key="wand") {
+      AtlasCard {
+       RitualHeading("WAND & PRESENTATION BOX",if(wandReady)"Your wand is connected" else "Add a Wand",
+        if(wandReady)"Manage your wand and box below." else "Wake your wand and open the box before scanning.")
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Button(onClick={
          devices.clear()
@@ -2422,16 +2517,6 @@ class MainActivity : ComponentActivity() {
       }
       Spacer(Modifier.height(9.dp))
       RitualAction("Open the wand ceremony","Replay Ollivanders and cast your first Lumos.",onClick={page="Tutorial"})
-      RitualHeading("ROOM MAGIC","Sound, lights & TV")
-      RitualAction("Connect Bluetooth speaker","Use Android’s active media output for spell audio.",onClick={openSpeakerSettings()})
-      RitualAction("Connect room lights","Set up room scenes through Home Assistant.",onClick={page="Lighting"})
-      RitualAction("Connect Philips Hue","Pair a Hue Bridge to use selected lights for spells.",onClick={page="Hue"})
-      RitualAction("Find LIFX color bulbs","Discover compatible bulbs on your private Wi-Fi.",onClick={page="LIFX"})
-      RitualAction("Open TV companion","Send supported spell scenes to a TV browser.",onClick={page="TV"})
-      RitualAction("Open screen mirroring settings","Use your phone’s display controls and compatible screens.",onClick={
-       runCatching{startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS))}
-        .onFailure{status="Open your phone’s screen mirroring settings, if supported"}
-      })
       RitualHeading("DEVICE CONTROLS","Wand, box & diagnostics")
       if(showDiagnostics){
        Text("Wand notifications: "+if(wandReady)"enabled" else "not enabled")
@@ -2481,6 +2566,9 @@ class MainActivity : ComponentActivity() {
         } }
        }
        item { Text("No firmware changes.",style=MaterialTheme.typography.bodySmall) }
+        }
+       }
+      }
       }
       }
       if(activeSpell == null) ArcaneDock(page) { destination ->

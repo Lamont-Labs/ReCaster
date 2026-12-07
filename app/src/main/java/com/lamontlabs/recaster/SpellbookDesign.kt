@@ -364,7 +364,7 @@ internal fun SpellbookMasthead(
 }
 
 @Composable
-private fun SpellGestureMark(name: String, modifier: Modifier, highDefinition: Boolean = false) {
+internal fun SpellGestureMark(name: String, modifier: Modifier, highDefinition: Boolean = false) {
     val context = LocalContext.current
     val guide = remember(name) { MovementGuideCatalog.forSpell(name) } ?: return
     val asset = guide.imageAsset

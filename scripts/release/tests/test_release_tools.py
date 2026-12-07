@@ -98,11 +98,11 @@ class ReleasePolicyTests(unittest.TestCase):
 
     def test_release_smoke_captures_gallery_detail_and_movement_study(self):
         smoke = (tools.ROOT / 'scripts/release/upgrade_smoke.py').read_text()
-        for filename in ('welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'duel.png', 'wifi-duel.png', 'spell-detail.png', 'movement-study.png'):
+        for filename in ('welcome.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'devices.png', 'muggle-lights.png', 'duel.png', 'wifi-duel.png', 'spell-detail.png', 'movement-study.png'):
             self.assertIn(f"save='{filename}'", smoke)
         self.assertIn("open_spell_and_verify_back(click_text, 'Lumos')", smoke)
         self.assertIn("click_text('Follow the wand path', scroll=True)", smoke)
-        self.assertIn("ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png']", smoke)
+        self.assertIn("ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png']", smoke)
 
     def test_emulator_can_tap_the_new_edge_to_edge_dock(self):
         ui = ET.fromstring(

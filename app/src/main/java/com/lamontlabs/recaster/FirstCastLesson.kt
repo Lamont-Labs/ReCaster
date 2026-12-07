@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -52,8 +54,25 @@ internal fun FirstCastLesson(
     LaunchedEffect(stage) { list.scrollToItem(0) }
     LazyColumn(modifier.fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            PaintedTitle(PaintedScene.SHOP, "THE WAND CEREMONY", "Ollivanders", height = 176.dp)
-            Spacer(Modifier.height(10.dp))
+            val scene=when(stage){
+                CeremonyStage.SHOP -> PaintedScene.SHOP
+                CeremonyStage.WAVE -> PaintedScene.SHOP_DETAIL
+                CeremonyStage.WIGGLE -> PaintedScene.WAND
+                CeremonyStage.LUMOS -> PaintedScene.SHOP_DETAIL
+            }
+            val cue=when(stage){
+                CeremonyStage.SHOP -> "Welcome to the wand shop"
+                CeremonyStage.WAVE -> "Give it a gentle wave"
+                CeremonyStage.WIGGLE -> "Now hold it at the ready"
+                CeremonyStage.LUMOS -> "Let there be light"
+            }
+            Box(Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(10.dp))){
+                PaintedBackdrop(scene,Modifier.matchParentSize(),cinematic=true)
+                Text(cue,Modifier.align(Alignment.BottomCenter).padding(horizontal=15.dp,vertical=14.dp),
+                    color=Ivory,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.headlineMedium,
+                    textAlign=TextAlign.Center)
+            }
+            Spacer(Modifier.height(8.dp))
             LessonProgress(stage.ordinal + 1, stages)
         }
         item {
@@ -118,9 +137,10 @@ internal fun FirstCastLesson(
                             TextButton(onClick = onReplay) { Text("Replay ceremony") }
                         }
                     }
-                    if (stage != CeremonyStage.LUMOS) Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (stage == CeremonyStage.WIGGLE) "Learn Lumos" else "Continue")
-                    }
+                    if (stage != CeremonyStage.LUMOS) AtlasPrimary(
+                        if (stage == CeremonyStage.WIGGLE) "Learn Lumos" else "Continue",
+                        onClick=onNext,modifier=Modifier.fillMaxWidth()
+                    )
                     if (stage != CeremonyStage.SHOP || originSpell.isBlank()) {
                         TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
                             Text(if (stage == CeremonyStage.SHOP) "Home" else "Previous")

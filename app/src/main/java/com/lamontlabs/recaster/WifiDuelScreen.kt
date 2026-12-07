@@ -62,14 +62,15 @@ internal fun localWifi(context: Context): LocalWifi? {
 internal fun WifiDuelScreen(
     controller: WifiDuelController, wandReady: Boolean, observed: Collection<String>,
     onDevices: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier,
-    hostSpellbook: Collection<String>? = null
+    hostSpellbook: Collection<String>? = null, startJoining: Boolean = false
 ) {
     val context = LocalContext.current
     val state = controller.view
     val pageScroll = rememberLazyListState()
     var inviteInput by remember { mutableStateOf("") }
-    var joining by rememberSaveable { mutableStateOf(false) }
+    var joining by rememberSaveable { mutableStateOf(startJoining) }
     var localMessage by remember { mutableStateOf("") }
+    var confirmExit by rememberSaveable { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val directory = remember { NearbyDuelDirectory(context) }
     var nearby by remember { mutableStateOf(emptyList<String>()) }
@@ -121,9 +122,16 @@ internal fun WifiDuelScreen(
 
     LazyColumn(modifier.fillMaxWidth(), state = pageScroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            TextButton(onClick = onBack) { Text("Back to Duelling Club") }
-            if (state.phase != WifiPhase.ROUND) {
-                PaintedTitle(PaintedScene.DUEL, "TWO PHONES · ONE WI-FI", "Duel with a Friend", height = 170.dp)
+            TextButton(onClick = {
+                if(state.phase == WifiPhase.IDLE) onBack() else confirmExit = true
+            }) { Text("Back to Duelling Club") }
+            when (state.phase) {
+                WifiPhase.IDLE -> AtlasHeading("Duel with a Friend", "DUELLING CLUB",
+                    if(joining) "Find the duel your friend is hosting." else "Invite someone on your home Wi-Fi.")
+                WifiPhase.WAITING -> AtlasHeading("Waiting for a Challenger", "DUELLING CLUB")
+                WifiPhase.REQUEST -> AtlasHeading("Duel Challenge", "DUELLING CLUB")
+                WifiPhase.LOBBY -> AtlasHeading("Duel Accepted!", "DUELLING CLUB", "Get ready to show your casting skills.")
+                else -> Unit
             }
         }
         if (state.phase == WifiPhase.IDLE) item {
@@ -149,7 +157,7 @@ internal fun WifiDuelScreen(
                 OutlinedButton(enabled = wandReady, modifier = Modifier.fillMaxWidth(), onClick = { joining = !joining; localMessage = "" }) {
                     Text(if (joining) "Hide join form" else "Join a duel")
                 }
-                if (joining) {
+                if (joining && wandReady) {
                     HorizontalDivider(Modifier.padding(vertical = 3.dp), color = EmberGold.copy(alpha = .26f))
                     Text("Find a host", Modifier.semantics { heading() }, color = Ivory,
                         style = MaterialTheme.typography.titleMedium)
@@ -196,7 +204,7 @@ internal fun WifiDuelScreen(
                     }) { Text("Connect to host") }
                 }
             }
-        } else if (state.phase != WifiPhase.ROUND || state.status.isNotBlank()) item {
+        } else if (state.phase in setOf(WifiPhase.WAITING, WifiPhase.REQUEST, WifiPhase.LOBBY)) item {
             EditionSurface {
                 if (state.invite.isNotBlank()) {
                     RitualHeading("INVITE ONLY","Private lobby")
@@ -240,13 +248,26 @@ internal fun WifiDuelScreen(
             }
         }
 
-        if (state.phase in setOf(WifiPhase.ROUND, WifiPhase.BETWEEN, WifiPhase.FINISHED)) item {
-            DuoScoreboard(state.scores.host, state.scores.guest, state.scores.rounds, 5)
+        if (state.phase == WifiPhase.BETWEEN) item {
+            val heading = when (state.status) {
+                "You won the round." -> "You Won the Round!"
+                "Your friend won the round." -> "Your Friend Won the Round"
+                else -> "Round Complete"
+            }
+            AtlasHeading(heading, "DUELLING CLUB")
+            AtlasDuelScores(state.scores.host,state.scores.guest,"ROUND ${state.scores.rounds}")
+        }
+        if (state.phase == WifiPhase.FINISHED) item {
+            val winner=state.scores.winner
+            val won=winner!=null&&winner==state.side
+            AtlasHeading(if(won)"You Won!" else if(winner==null)"Match Drawn" else "Your Friend Won", "DUELLING CLUB")
+            AtlasDuelCup(won)
+            AtlasDuelScores(state.scores.host,state.scores.guest,"FINAL SCORE")
         }
 
         state.round?.let { round ->
             item {
-                val phaseText = when {
+                val gate = when {
                     now < round.opensAt -> "GET READY"
                     now < round.closesAt -> "CAST!"
                     else -> "ROUND ENDED"
@@ -254,41 +275,37 @@ internal fun WifiDuelScreen(
                 val seconds = if (now < round.opensAt) (round.opensAt - now + 999) / 1000
                 else (round.closesAt - now + 999).coerceAtLeast(0) / 1000
                 val spell = SpellCatalog.entries[round.spell].name
-                val phaseInk = if (phaseText == "ROUND ENDED") LilacMist else EmberGold
-                EditionSurface(tint = phaseInk) {
-                    Column(
-                        Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            phaseText, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            color = phaseInk, style = MaterialTheme.typography.titleLarge,
-                            textAlign = TextAlign.Center, letterSpacing = 1.4.sp
-                        )
-                        // Announce the phase, not every countdown tick.
-                        Text("Round ${round.number} · ${seconds}s", color = LilacMist,
-                            style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-                        Text(
-                            spell, Modifier.fillMaxWidth().semantics { heading() }, color = Ivory,
-                            fontFamily = FontFamily.Serif, style = MaterialTheme.typography.headlineLarge,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    SpellIllustration(
-                        spell, Modifier.fillMaxWidth().height(132.dp), animate = false, corner = 8.dp
-                    )
-                    Text("Cast with your paired wand. First correct cast wins the round.",
-                        color = LilacMist, style = MaterialTheme.typography.bodyMedium)
+                AtlasHeading("Round ${round.number}", "DUELLING CLUB")
+                Text(gate, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                    color=AtlasBlue, style=MaterialTheme.typography.titleMedium, textAlign=TextAlign.Center)
+                if (gate=="GET READY") {
+                    AtlasCountdown(seconds)
+                } else {
+                    SpellGestureMark(spell,Modifier.fillMaxWidth().height(154.dp), highDefinition=true)
+                    Text(spell, Modifier.fillMaxWidth().semantics { heading() }, color=Ivory,
+                        fontFamily=FontFamily.Serif,style=MaterialTheme.typography.headlineMedium,textAlign=TextAlign.Center)
+                    Text("Cast with your paired wand · ${seconds}s", Modifier.fillMaxWidth(),
+                        color=LilacMist,textAlign=TextAlign.Center)
                 }
+                Spacer(Modifier.height(13.dp))
+                AtlasDuelScores(state.scores.host,state.scores.guest,"ROUND ${round.number}")
             }
         }
         if (state.phase != WifiPhase.IDLE) item {
             if (state.phase == WifiPhase.FINISHED && state.side == DuelSide.HOST) {
-                Button(onClick = controller::rematch, modifier = Modifier.fillMaxWidth()) { Text("Rematch") }
+                AtlasPrimary("Rematch",onClick=controller::rematch,modifier=Modifier.fillMaxWidth())
             }
-            TextButton(onClick = { controller.close(); localMessage = "" }, modifier = Modifier.fillMaxWidth()) { Text("End Wi-Fi duel") }
+            TextButton(onClick={confirmExit=true},modifier=Modifier.fillMaxWidth()) {
+                Text(if(state.phase==WifiPhase.FINISHED)"Exit" else "End Wi-Fi duel")
+            }
         }
     }
+    if(confirmExit)AlertDialog(onDismissRequest={confirmExit=false},title={Text("Leave this duel?")},
+        text={Text("You’ll return to the Duelling Club. Any spell progress you earned stays on this phone.")},
+        confirmButton={TextButton(onClick={
+            confirmExit=false;controller.close();localMessage="";onBack()
+        }){Text("Leave duel")}},dismissButton={TextButton(onClick={confirmExit=false}){Text("Keep playing")}})
+
 }
 
 @Composable

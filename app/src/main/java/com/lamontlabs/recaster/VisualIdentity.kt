@@ -269,7 +269,7 @@ internal fun HouseChoices(selected: WizardHouse, onHouse: (WizardHouse) -> Unit)
 internal fun WizardPortrait(
     name: String, house: WizardHouse, patronus: String, wand: String, level: Int,
     points: Int, pointsInLevel: Int, levelSize: Int, badges: Int, onSettings: () -> Unit,
-    onHome: () -> Unit
+    onHome: () -> Unit, onHouse: () -> Unit, onPatronus: () -> Unit
 ) {
     val tint = houseAccent(house)
     val portrait = when (house) {
@@ -298,7 +298,7 @@ internal fun WizardPortrait(
                     TextButton(onClick = onHome) { Text("Home", color = Ivory) }
                     TextButton(onClick = onSettings) { Text("Settings", color = Ivory) }
                 }
-                Text(userName, Modifier.semantics { heading() },
+                Text(userName, Modifier.semantics { heading() },fontFamily=FontFamily.Serif,
                     style = MaterialTheme.typography.headlineLarge, color = Ivory, textAlign = TextAlign.Center)
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -322,12 +322,14 @@ internal fun WizardPortrait(
                     color = Ivory, textAlign = TextAlign.Center)
                 Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).selectable(false, role=Role.Button, onClick=onHouse)
+                        .semantics { contentDescription="Choose House" }.padding(vertical=4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         HouseShield(house, 37.dp)
                         Text("HOUSE", style = MaterialTheme.typography.labelSmall, color = tint)
                         Text(houseName, style = MaterialTheme.typography.titleMedium, color = Ivory, textAlign = TextAlign.Center)
                     }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).selectable(false, role=Role.Button, onClick=onPatronus)
+                        .semantics { contentDescription="Choose Patronus" }.padding(vertical=4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Canvas(Modifier.size(37.dp)) {
                             drawCircle(tint.copy(alpha = .18f), radius = size.minDimension * .43f)
                             val d = size.minDimension * .25f

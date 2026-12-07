@@ -28,16 +28,18 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun SpiritFormArtwork(form: SpiritForm, modifier: Modifier = Modifier.fillMaxWidth().height(160.dp)) {
+fun SpiritFormArtwork(form: SpiritForm, modifier: Modifier = Modifier.fillMaxWidth().height(160.dp), animate: Boolean = true) {
     val hue = ((form.name.hashCode() and Int.MAX_VALUE) % 360).toFloat()
     val spirit = Color.hsv(hue, 0.44f, 0.96f)
-    val transition = rememberInfiniteTransition(label = "spirit form")
-    val pulse by transition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(tween(1900), RepeatMode.Reverse),
-        label = "spirit glow"
-    )
+    val pulse = if(animate) {
+        val transition = rememberInfiniteTransition(label = "spirit form")
+        val value by transition.animateFloat(
+            initialValue = 0.96f, targetValue = 1.04f,
+            animationSpec = infiniteRepeatable(tween(1900), RepeatMode.Reverse),
+            label = "spirit glow"
+        )
+        value
+    } else 1f
 
     Canvas(modifier.clip(RoundedCornerShape(20.dp))) {
         val w = size.width

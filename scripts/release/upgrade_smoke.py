@@ -315,8 +315,21 @@ def smoke(apk, update_apk, output, evidence):
         click_text('Wizard')
         require_screen('Your Wand')
         command(['exec-out', 'screencap', '-p'], save='wizard-profile.png')
+        click_text('Choose House', scroll=True)
+        require_screen('Choose your Hogwarts House')
+        command(['exec-out', 'screencap', '-p'], save='house-chooser.png')
+        click_text('Close')
+        click_text('Choose Patronus', scroll=True)
+        require_screen('Choose your Patronus')
+        require_screen('Find an animal')
+        command(['exec-out', 'screencap', '-p'], save='patronus-chooser.png')
+        click_text('Close')
         click_text('Devices')
-        require_screen('Magic Devices')
+        require_screen('Muggle Devices')
+        require_screen('Wand')
+        require_screen('Lights')
+        require_screen('Speakers')
+        require_screen('TV')
         command(['exec-out', 'screencap', '-p'], save='devices.png')
         click_text('Open the wand ceremony', scroll=True)
         require_screen('Meet your wand')
@@ -329,11 +342,16 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('Study the movement now; connect your wand to finish.')
         command(['exec-out', 'screencap', '-p'], save='lumos-lesson.png')
         click_text('Devices')
+        click_text('TV')
         click_text('Open TV companion', scroll=True)
         require_screen('ReCaster TV')
         require_screen('Start TV session')
         command(['exec-out', 'screencap', '-p'], save='tv-companion.png')
         click_text('Devices')
+        click_text('Lights')
+        require_screen('Connect Philips Hue')
+        require_screen('Find LIFX color bulbs')
+        command(['exec-out', 'screencap', '-p'], save='muggle-lights.png')
         click_text('Find LIFX color bulbs', scroll=True)
         require_screen('LIFX color bulbs')
         require_screen('Find LIFX bulbs')
@@ -347,7 +365,12 @@ def smoke(apk, update_apk, output, evidence):
         click_text('Duel')
         require_screen('Duelling Club')
         command(['exec-out', 'screencap', '-p'], save='duel.png')
-        click_text('Duel with a friend on Wi-Fi', scroll=True)
+        require_screen('Host Duel')
+        require_screen('Join Duel')
+        click_text('How to play', scroll=True)
+        require_screen('How to play')
+        click_text('Got it')
+        click_text('Host Duel', scroll=True)
         require_screen('Duel with a Friend')
         require_screen('Pair your wand')
         command(['exec-out', 'screencap', '-p'], save='wifi-duel.png')
@@ -415,7 +438,7 @@ def smoke(apk, update_apk, output, evidence):
                       release_certificate_sha256=release_checked['certificate_sha256'],
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True, opening_on_warm_launcher=True, opening_after_upgrade=True,
-                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
+                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],

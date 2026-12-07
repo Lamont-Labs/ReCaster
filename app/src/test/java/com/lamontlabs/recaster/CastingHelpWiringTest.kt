@@ -40,7 +40,7 @@ class CastingHelpWiringTest {
     }
 
     @Test fun devicesRoundTripPreservesLessonStageAndOrigin() {
-        assertTrue(app.contains("onConnect={devicesFromLesson=true;page=\"Devices\"}") &&
+        assertTrue(app.contains("onConnect={devicesFromLesson=true;atlasDeviceTab=AtlasDeviceTab.WAND;page=\"Devices\"}") &&
             app.contains("BackHandler(enabled=page==\"Devices\" && devicesFromLesson) { returnFromLessonDevices() }") &&
             app.contains("fun returnFromLessonDevices() { devicesFromLesson=false; page=\"Tutorial\" }") &&
             app.contains("Text(\"Back to wand tutorial\")"))
