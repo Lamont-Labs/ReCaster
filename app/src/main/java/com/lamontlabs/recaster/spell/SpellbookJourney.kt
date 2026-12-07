@@ -46,6 +46,11 @@ data class SpellbookJourney(
     val masteryCount: Int get() = spells.count { it.mastered }
     val nextUnlocks: List<SpellJourneyStatus> get() = spells
         .filter { it.requiredLevel == level + 1 }
+    /** Offline presentation only. Locked and mastered spells never appear as practice tasks. */
+    val pendingMastery: List<SpellJourneyStatus> get() = spells
+        .filter { it.unlocked && !it.mastered }
+        .sortedWith(compareBy<SpellJourneyStatus>({ it.masteryCasts == 0 }, { it.goal - it.masteryCasts }, { it.name }))
+
     fun status(name: String): SpellJourneyStatus? {
         val key = SpellNames.key(name)
         return spells.firstOrNull { SpellNames.key(it.name) == key }

@@ -39,7 +39,7 @@ internal enum class LessonResult {
 internal fun FirstCastLesson(
     modifier: Modifier, stage: CeremonyStage, wandReady: Boolean, boxReady: Boolean,
     liveMotion: Boolean, gripReady: Boolean, trace: List<ReferencePoint>,
-    result: LessonResult, onConnect: () -> Unit, onNext: () -> Unit,
+    result: LessonResult, originSpell: String, onReturnToSpell: () -> Unit, onConnect: () -> Unit, onNext: () -> Unit,
     onBack: () -> Unit, onStudy: () -> Unit, onReplay: () -> Unit
 ) {
     val list = rememberLazyListState()
@@ -111,8 +111,15 @@ internal fun FirstCastLesson(
                     if (stage != CeremonyStage.LUMOS) Button(onClick = onNext, modifier = Modifier.fillMaxWidth()) {
                         Text(if (stage == CeremonyStage.WIGGLE) "Learn Lumos" else "Continue")
                     }
-                    TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (stage == CeremonyStage.SHOP) "Home" else "Previous")
+                    if (stage != CeremonyStage.SHOP || originSpell.isBlank()) {
+                        TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (stage == CeremonyStage.SHOP) "Home" else "Previous")
+                        }
+                    }
+                    if (originSpell.isNotBlank()) {
+                        OutlinedButton(onClick = onReturnToSpell, modifier = Modifier.fillMaxWidth()) {
+                            Text("Back to $originSpell")
+                        }
                     }
                 }
             }

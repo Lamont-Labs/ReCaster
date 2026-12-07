@@ -41,10 +41,10 @@ class TrainingTest {
  }
  @Test fun freeMasteryCelebratesOnlyOnce(){
   val match=SpellMatch("Lumos",1.0,true)
-  repeat(9){assertFalse(training.creditRecognized(match))}
+  repeat(4){assertFalse(training.creditRecognized(match))}
   assertTrue(training.creditRecognized(match))
   assertFalse(training.creditRecognized(match))
-  assertEquals(PracticeStats(11,11),Training(store).stats("Lumos",PracticeSource.PHYSICAL))
+  assertEquals(PracticeStats(6,6),Training(store).stats("Lumos",PracticeSource.PHYSICAL))
  }
  @Test fun physicalCreditDoesNotAlterSimulatedProgress(){
   training.record("Lumos",SpellMatch("Lumos",1.0,true),PracticeSource.SIMULATED)

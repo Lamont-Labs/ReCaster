@@ -10,6 +10,6 @@ class PhysicalPractice(private val training:Training){
   target=null
   val before=training.stats(name,PracticeSource.PHYSICAL)
   val after=training.record(name,match,PracticeSource.PHYSICAL)
-  return PhysicalPracticeResult(name,after,after.successes>before.successes,after.mastery>before.mastery)
+  return PhysicalPracticeResult(name,after,after.successes>before.successes,training.learningBadgeJustEarned(name,before,after))
  }
 }

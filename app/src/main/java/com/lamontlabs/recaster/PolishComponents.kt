@@ -71,16 +71,41 @@ internal fun RitualAction(title: String, detail: String, onClick: () -> Unit, mo
 }
 
 @Composable
-internal fun BrassMasthead(wandReady: Boolean, onHome: () -> Unit, onProfile: () -> Unit) {
+internal fun WandStatusBadge(state: WandBadgeState, modifier: Modifier = Modifier) {
+    val tint = when (state) {
+        WandBadgeState.GRIP -> Color(0xFFA2D8FF)
+        WandBadgeState.READY -> SignalMood.READY.tint
+        WandBadgeState.PREPARING -> SignalMood.ACTION.tint
+        WandBadgeState.OFFLINE -> SignalMood.QUIET.tint
+    }
+    Row(
+        modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(Modifier.size(19.dp)) {
+            val w = size.width
+            drawCircle(tint.copy(alpha = .17f))
+            drawCircle(tint.copy(alpha = .72f), radius = w * .45f,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+            val tip = Offset(w*.68f,w*.31f)
+            drawLine(tint, Offset(w*.31f,w*.72f), tip, 1.25.dp.toPx(), StrokeCap.Round)
+            drawLine(tint, Offset(w*.59f,w*.31f), Offset(w*.77f,w*.31f), .8.dp.toPx(), StrokeCap.Round)
+            drawLine(tint, Offset(w*.68f,w*.22f), Offset(w*.68f,w*.40f), .8.dp.toPx(), StrokeCap.Round)
+        }
+        Text(state.label, style = MaterialTheme.typography.labelSmall, color = tint)
+    }
+}
+
+@Composable
+internal fun BrassMasthead(wandState: WandBadgeState, onHome: () -> Unit, onProfile: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onHome) { Text("Home") }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("RECASTER", style = MaterialTheme.typography.labelMedium, color = EmberGold, textAlign = TextAlign.Center)
-                Text(if (wandReady) "Wand connected" else "Wand offline",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (wandReady) SignalMood.READY.tint else LilacMist, textAlign = TextAlign.Center)
+                WandStatusBadge(wandState)
             }
             TextButton(onClick = onProfile) { Text("Wizard") }
         }

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -85,6 +86,7 @@ private fun ArcaneBackdrop(){
 
 class MainActivity : ComponentActivity() {
  private var showLauncherOpening by mutableStateOf(true)
+ private var discoveryRecovery=DiscoveryRecovery()
 
  override fun onNewIntent(intent: Intent) {
   super.onNewIntent(intent)
@@ -96,6 +98,8 @@ class MainActivity : ComponentActivity() {
  override fun onSaveInstanceState(outState: Bundle) {
   super.onSaveInstanceState(outState)
   outState.putBoolean("launcher_opening_visible", showLauncherOpening)
+  outState.putBoolean("discovery_explicit_scan_required",discoveryRecovery.explicitScanRequired)
+  outState.putBoolean("discovery_bluetooth_waiting",discoveryBluetoothWaiting)
  }
  private lateinit var secureLighting:SecureLightingStore
  private var wandColor by mutableStateOf(0x003060)
@@ -428,7 +432,9 @@ class MainActivity : ComponentActivity() {
   if(match!=null||result!=null)progressRevision++
   if(result==null){if(newlyMastered)queueCelebration();return}
   practiceTarget=null
-  practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • ReCaster practice "+result.stats.successes.coerceAtMost(10)+"/10"
+  val mastery=spellJourney().status(result.target)
+  val progress=if(mastery?.unlocked==true) " • Learning mastery ${mastery.masteryCasts}/${mastery.goal}" else ""
+  practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+progress
   guidedCalibration?.let{session->
    if(session.record(result)){
     if(session.state==CalibrationSessionState.ACTIVE){
@@ -444,7 +450,7 @@ class MainActivity : ComponentActivity() {
     }
    }
   }
-  if(newlyMastered||result.masteryAdvanced&&result.stats.mastered)queueCelebration()
+  if(newlyMastered||result.masteryAdvanced)queueCelebration()
   else if(match==null)playEvent(MagicEvent.MISHAP)
  }
  private lateinit var wizardStore:LocalWizardStore
@@ -548,7 +554,7 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){movementPlayer?.release();movementPlayer=null;startMovementSynth()}
  }
  private fun wandStatus(value:String){
-  if(value.startsWith("Scan")||value=="Bluetooth permissions required"||value=="Bluetooth unavailable or disabled"){
+  if(DiscoveryPresentation.isDiscoveryEvent(value)){
    discoveryStatus=value
    return
   }
@@ -613,6 +619,9 @@ class MainActivity : ComponentActivity() {
  private val devices = mutableStateListOf<DiscoveredDevice>()
  private var status by mutableStateOf("Ready to scan")
  private var discoveryStatus by mutableStateOf("")
+ private var discoveryPermissionDenied by mutableStateOf(false)
+ private var discoveryBluetoothWaiting by mutableStateOf(false)
+ private var discoveryBluetoothReady by mutableStateOf(false)
  private var battery by mutableStateOf<Int?>(null)
  private var motionPackets by mutableStateOf(0L)
  private var motionSamples by mutableStateOf(0L)
@@ -624,12 +633,14 @@ class MainActivity : ComponentActivity() {
  private var castVisualRevision = 0L
  private fun showCastResult(outcome: CastVisualOutcome, name: String? = null) {
   castVisualPending=false
+  badgeGrip=badgeGrip.finish()
   castVisualResult=CastVisualResult(outcome, ++castVisualRevision, name)
  }
  private var calibrationQuality by mutableStateOf(CalibrationQuality.WAITING)
  private var calibrationSamples by mutableStateOf(0)
  private var liveTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
  private var touchMask by mutableStateOf(0)
+ private var badgeGrip by mutableStateOf(PrimaryGripBadge.IDLE)
  private lateinit var traceStore:LocalTraceStore
  private var traceLabel by mutableStateOf("Lumos")
  private var traceArmed by mutableStateOf(false)
@@ -647,7 +658,7 @@ class MainActivity : ComponentActivity() {
  private lateinit var references:LocalReferenceStore
  private lateinit var gesture:CastingSession
  private val handler=android.os.Handler(android.os.Looper.getMainLooper())
- private val castTimeout=Runnable{if(::gesture.isInitialized){stopMovement();gesture.timeout()}}
+ private val castTimeout=Runnable{if(::gesture.isInitialized){badgeGrip=badgeGrip.finish();stopMovement();gesture.timeout()}}
  private var primaryHeld=false
  private val flushCast=Runnable{gesture.flush();castVisualPending=false}
  private lateinit var macroStore:LocalMacroStore
@@ -716,6 +727,7 @@ class MainActivity : ComponentActivity() {
    return PhysicalSpellPool.shared(observedFirmwareSpellNames,observedSecondFirmwareSpellNames)
   }
  private fun reloadReferences(){
+  badgeGrip=badgeGrip.finish()
   handler.removeCallbacks(flushCast)
   if(::gesture.isInitialized)gesture.reset()
   resetSecond()
@@ -851,11 +863,11 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){handler.removeCallbacks(castTimeout);primaryHeld=false;castVisualPending=false;castVisualResult=null;recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){handler.removeCallbacks(castTimeout);primaryHeld=false;castVisualPending=false;castVisualResult=null;recognitionReport=null;traceArmed=false;touchMask=0;badgeGrip=PrimaryGripBadge.IDLE;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
   val started=event is WandEvent.Touch && event.mask==15 && !primaryHeld
   val released=event is WandEvent.Touch && event.mask!=15 && primaryHeld
-  if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15&&!primaryHeld){primaryHeld=true;startMovement();handler.postDelayed(castTimeout,8000)}else if(event.mask!=15){primaryHeld=false;handler.removeCallbacks(castTimeout);stopMovement()}}
+  if(event is WandEvent.Touch){touchMask=event.mask;badgeGrip=badgeGrip.onTouch(wandReady,event.mask);if(event.mask==15&&!primaryHeld){primaryHeld=true;startMovement();handler.postDelayed(castTimeout,8000)}else if(event.mask!=15){primaryHeld=false;handler.removeCallbacks(castTimeout);stopMovement()}}
   if(event is WandEvent.Motion){
    val missing=lastSequence.accept(event.sequence)?:return
    missingPackets+=missing.toLong()
@@ -881,7 +893,10 @@ class MainActivity : ComponentActivity() {
  private val discoveryTick=object:Runnable{
   override fun run(){
    if(!::transport.isInitialized||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))return
-   if(!transport.hasPermissions())return
+   val allowed=transport.hasPermissions()
+   val radio=allowed&&transport.discoveryRadioReady()
+   if(allowed&&!radio){markDiscoveryBluetoothBlocked();return}
+   if(!discoveryRecovery.canAutoDiscover(allowed,radio))return
    if((autoDiscoverPrimary&&playerWands.address(WandPlayer.ONE)==null)||(autoDiscoverBox&&rememberedConnections.getString("box_address",null)==null)){
     transport.startScan()
     handler.postDelayed(this,10000)
@@ -889,10 +904,8 @@ class MainActivity : ComponentActivity() {
   }
  }
  private fun resumeDiscovery(){handler.removeCallbacks(discoveryTick);handler.post(discoveryTick)}
- private var connectionsRestored=false
  private fun restoreConnections(){
-  if(connectionsRestored||!transport.hasPermissions())return
-  connectionsRestored=true
+  if(!discoveryRecovery.claimRestore(transport.hasPermissions(),transport.discoveryRadioReady()))return
   fun read(slot:String,kind:DeviceKind):DiscoveredDevice?{
    val address=rememberedConnections.getString(slot+"_address",null)
    val name=rememberedConnections.getString(slot+"_name",null)
@@ -907,12 +920,52 @@ class MainActivity : ComponentActivity() {
   read("secondary",DeviceKind.WAND)?.let{if(playerWands.assign(WandPlayer.TWO,it)){applyWandColor(wandColor);secondTransport.connect(it)}}
   read("box",DeviceKind.BOX)?.let{autoDiscoverBox=false;boxTransport.connect(it)}
  }
+ private fun markDiscoveryBluetoothBlocked(){
+  discoveryRecovery.requireExplicitScan()
+  discoveryBluetoothWaiting=true
+  discoveryBluetoothReady=false
+ }
+ private fun startUserDiscovery(){
+  val radio=transport.discoveryRadioReady()
+  if(!discoveryRecovery.beginExplicitScan(transport.hasPermissions(),radio)){
+   if(transport.hasPermissions()){discoveryPermissionDenied=false;markDiscoveryBluetoothBlocked()}
+   return
+  }
+  discoveryPermissionDenied=false
+  discoveryBluetoothWaiting=false
+  discoveryBluetoothReady=true
+  discoveryStatus=""
+  restoreConnections()
+  transport.startScan()
+  // The tick consults the existing Stop and per-slot filters before doing any work.
+  resumeDiscovery()
+ }
  private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-  if(transport.hasPermissions()){restoreConnections();transport.startScan();resumeDiscovery()} else status="Bluetooth permissions denied"
+  if(transport.hasPermissions()) startUserDiscovery()
+  else {
+   discoveryRecovery.requireExplicitScan()
+   discoveryPermissionDenied=true
+   discoveryStatus=""
+  }
+ }
+ private fun openDiscoveryPermissionSettings(){
+  val details=Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+   android.net.Uri.fromParts("package",packageName,null))
+  runCatching{startActivity(details)}.onFailure{
+   discoveryStatus="Open Android Settings, then Apps → ReCaster → Permissions."
+  }
+ }
+ private fun openDiscoveryBluetoothSettings(){
+  runCatching{startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))}.onFailure{
+   discoveryStatus="Use Android Settings or Quick Settings to turn on Bluetooth."
+  }
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   showLauncherOpening = savedInstanceState?.getBoolean("launcher_opening_visible", true) ?: true
+  discoveryRecovery=DiscoveryRecovery(savedInstanceState?.getBoolean("discovery_explicit_scan_required") ?: false)
+  discoveryBluetoothWaiting=savedInstanceState?.getBoolean("discovery_bluetooth_waiting") ?: false
+  discoveryPermissionDenied=discoveryRecovery.explicitScanRequired&&!discoveryBluetoothWaiting
   calibrationSavePending=calibrationSaveRecovery.hasPending
   if(calibrationSavePending) retryCalibrationSave()
   if(!calibrationSavePending){
@@ -965,12 +1018,15 @@ class MainActivity : ComponentActivity() {
      val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
      var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
      var page by rememberSaveable { mutableStateOf("Spells") }
+     // Keep saveable screen state while the opening temporarily replaces its composition.
+     // Remembered effects (e.g. exercise timers) still stop when the screen leaves.
+     val routeStates = rememberSaveableStateHolder()
      if(showLauncherOpening || onboarding==0) GrimoireOpening(onEnter={
-      if(showLauncherOpening && onboarding<0) page="Spells"
       showLauncherOpening=false
       if(onboarding==0) onboarding=1
      })
-     else Box(Modifier.fillMaxSize()){
+     else routeStates.SaveableStateProvider(if(onboarding>=0) "welcome" else "app") {
+     Box(Modifier.fillMaxSize()){
      ArcaneBackdrop()
      Column(Modifier.align(Alignment.TopCenter).widthIn(max=620.dp).fillMaxWidth().fillMaxHeight().safeDrawingPadding().padding(horizontal=16.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
       if(onboarding>=0){
@@ -1035,7 +1091,14 @@ class MainActivity : ComponentActivity() {
         }
        }
       }else{
-      if(page!="Spells") BrassMasthead(wandReady,onHome={page="Home"},onProfile={page="Profile"})
+      val wandBadgeState = WandBadgeState.from(wandReady, status, badgeGrip)
+      var lessonOriginSpell by rememberSaveable { mutableStateOf("") }
+      var devicesFromLesson by rememberSaveable { mutableStateOf(false) }
+      fun leaveLessonNavigation() { lessonOriginSpell=""; devicesFromLesson=false }
+      if(page!="Spells") BrassMasthead(wandBadgeState,onHome={leaveLessonNavigation();page="Home"},onProfile={leaveLessonNavigation();page="Profile"})
+      else Box(Modifier.fillMaxWidth().padding(top=3.dp, bottom=2.dp),contentAlignment=Alignment.CenterEnd) {
+       WandStatusBadge(wandBadgeState)
+      }
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
       val duel=remember(difficulty){Duel(difficulty)}
       var duelState by remember(difficulty){mutableStateOf(duel.state)}
@@ -1070,10 +1133,21 @@ class MainActivity : ComponentActivity() {
        }
       }
        var selectedSpell by rememberSaveable{mutableStateOf("")}
+       var showProgress by rememberSaveable { mutableStateOf(false) }
        val activeSpell = if (page == "Spells") SpellCatalog.find(selectedSpell) else null
+       fun returnToLessonSpell() {
+        val origin=lessonOriginSpell
+        leaveLessonNavigation()
+        selectedSpell=origin
+        page="Spells"
+       }
+       fun returnFromLessonDevices() { devicesFromLesson=false; page="Tutorial" }
        val up=polishUpDestination(page)
        BackHandler(enabled=activeSpell==null&&up!=null) { up?.let{page=it} }
        BackHandler(enabled=activeSpell!=null) { selectedSpell="" }
+       BackHandler(enabled=page=="Spells" && activeSpell==null && showProgress) { showProgress=false }
+       BackHandler(enabled=page=="Tutorial" && lessonOriginSpell.isNotBlank()) { returnToLessonSpell() }
+       BackHandler(enabled=page=="Devices" && devicesFromLesson) { returnFromLessonDevices() }
        DisposableEffect(page) {
         lessonActive = page == "Tutorial"
         onDispose { lessonActive = false }
@@ -1130,8 +1204,10 @@ class MainActivity : ComponentActivity() {
         FirstCastLesson(
          modifier=Modifier.weight(1f), stage=ceremonyStage, wandReady=wandReady,
          boxReady=boxStatus=="Live notifications enabled", liveMotion=wandReady&&primaryMotion,
-         gripReady=wandReady&&touchMask==15, trace=liveTrace, result=lessonResult,
-         onConnect={page="Devices"},
+         gripReady=wandBadgeState==WandBadgeState.GRIP, trace=liveTrace, result=lessonResult,
+         originSpell=lessonOriginSpell,
+         onReturnToSpell={returnToLessonSpell()},
+         onConnect={devicesFromLesson=true;page="Devices"},
          onNext={
           when(ceremonyStage){
            CeremonyStage.SHOP->ceremonyStage=CeremonyStage.WAVE
@@ -1142,13 +1218,13 @@ class MainActivity : ComponentActivity() {
          },
          onBack={
           when(ceremonyStage){
-           CeremonyStage.SHOP->page="Home"
+           CeremonyStage.SHOP->if(lessonOriginSpell.isNotBlank()) returnToLessonSpell() else page="Home"
            CeremonyStage.WAVE->ceremonyStage=CeremonyStage.SHOP
            CeremonyStage.WIGGLE->ceremonyStage=CeremonyStage.WAVE
            CeremonyStage.LUMOS->ceremonyStage=CeremonyStage.WIGGLE
           }
          },
-         onStudy={selectedSpell="Lumos";page="Spells"},
+         onStudy={leaveLessonNavigation();selectedSpell="Lumos";page="Spells"},
          onReplay={ceremonyStage=CeremonyStage.SHOP;lessonResult=LessonResult.WAITING}
         )
        } else if(page=="Casting") {
@@ -1156,7 +1232,7 @@ class MainActivity : ComponentActivity() {
         item{
          var castingTools by rememberSaveable{mutableStateOf(false)}
          CastingStage(
-          liveTrace, wandReady, primaryMotion, touchMask==15 && castVisualResult==null,
+          liveTrace, wandReady, primaryMotion, wandBadgeState==WandBadgeState.GRIP,
           calibrationQuality==CalibrationQuality.READY, touchMask, castVisualPending,
           castVisualResult, lastSpell
          )
@@ -1280,7 +1356,10 @@ class MainActivity : ComponentActivity() {
          )
          Text("Successful casts: ${totals.sumOf{it.successes.toLong()}} · Mastered: ${progression.masteryCount} / ${totals.size}")
           TextButton(onClick={showProgressDetails=true}){Text("How progress works")}
-         Button(onClick={page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
+         OutlinedButton(onClick={selectedSpell="";showProgress=true;page="Spells"},modifier=Modifier.fillMaxWidth()){
+          Text("Review spell mastery")
+         }
+         Button(onClick={selectedSpell="";showProgress=false;page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
          RitualHeading("YOUR PROFILE","Customize your identity","Your name and choices are saved only on this phone.")
          OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
          Text("Choose your House",style=MaterialTheme.typography.titleMedium)
@@ -1713,10 +1792,10 @@ class MainActivity : ComponentActivity() {
       } else if(page=="Spells") {
        var spellSearch by rememberSaveable { mutableStateOf("") }
        var showSearch by rememberSaveable { mutableStateOf(false) }
-       var showProgress by rememberSaveable { mutableStateOf(false) }
        var spellOrder by rememberSaveable { mutableStateOf("Level") }
        var advanced by rememberSaveable { mutableStateOf(false) }
        val galleryState = rememberLazyListState()
+       val masteryListState = rememberLazyListState()
        val progression = remember(progressRevision) { spellJourney() }
        val practiceControls: @Composable () -> Unit = {
         practiceTarget?.let { target ->
@@ -1742,21 +1821,21 @@ class MainActivity : ComponentActivity() {
         val columns = if (LocalDensity.current.fontScale >= 1.55f) 1 else 2
         LazyColumn(
          modifier = Modifier.weight(1f).fillMaxWidth(),
-         state = galleryState,
+         state = if (showProgress) masteryListState else galleryState,
          verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
          item(key = "gallery-heading") {
           Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
            SpellbookMasthead(onHome = { page = "Home" })
            Row(horizontalArrangement = Arrangement.Center) {
-            TextButton(onClick = { showSearch = !showSearch; if (!showSearch) spellSearch = "" }) {
+            if (!showProgress) TextButton(onClick = { showSearch = !showSearch; if (!showSearch) spellSearch = "" }) {
              Text(if (showSearch) "Hide search" else "Search & sort")
             }
             TextButton(onClick = { showProgress = !showProgress }) {
-             Text(if (showProgress) "Hide progress" else "Progress")
+             Text(if (showProgress) "Back to spells" else "Level ${progression.level} · Mastery")
             }
            }
-           if (showSearch) {
+           if (showSearch && !showProgress) {
             OutlinedTextField(spellSearch, { spellSearch = it }, label = { Text("Find a spell") },
              singleLine = true, modifier = Modifier.fillMaxWidth())
            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1774,13 +1853,32 @@ class MainActivity : ComponentActivity() {
              }
              Text("*Estimated level · ${progression.learningXp} XP",style=MaterialTheme.typography.bodySmall,color=LilacMist)
              progression.nextUnlocks.takeIf{it.isNotEmpty()}?.let {
-              Text("Next unlock: "+it.joinToString{entry->entry.name},style=MaterialTheme.typography.bodySmall,color=LilacMist)
+              Text("Next reference unlock: "+it.joinToString{entry->entry.name},style=MaterialTheme.typography.bodySmall,color=LilacMist)
              }
+             Text(progression.xpToNextLevel?.let { "$it XP to the next estimated level" }
+              ?: "Local level cap reached",style=MaterialTheme.typography.bodySmall,color=LilacMist)
             }
            }
           }
          }
          if (practiceTarget != null) item(key = "active-practice") { Column { practiceControls() } }
+         if (showProgress) {
+          item(key="mastery-heading") {
+           RitualHeading("SPELL MASTERY","Available to master","Counts use successful wand casts and the reference difficulty tiers.")
+          }
+          val pending = progression.pendingMastery
+          if(pending.isEmpty()) item(key="mastery-empty") { Text("No unfinished unlocked spells.") }
+          items(pending,key={"mastery:${it.name}"}) { task ->
+           OutlinedCard(onClick={selectedSpell=task.name},modifier=Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp),
+                horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+             Text(task.name,modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+             Text("${task.masteryCasts}/${task.goal}",style=MaterialTheme.typography.labelLarge,color=ArcaneGold,
+              modifier=Modifier.semantics { contentDescription="${task.masteryCasts} of ${task.goal} successful casts" })
+            }
+           }
+          }
+         } else {
          if (visibleSpells.isEmpty()) item(key = "no-results") {
           Column(Modifier.padding(vertical=12.dp)){
            RitualHeading("SPELLBOOK","No spells match","Try a shorter name or clear your search.")
@@ -1823,6 +1921,7 @@ class MainActivity : ComponentActivity() {
        if(calibrationExportStatus.isNotEmpty()) Text(calibrationExportStatus)
 
           }
+         }
          }
         }
        } else {
@@ -1869,6 +1968,22 @@ class MainActivity : ComponentActivity() {
             }
             if(SpellFieldNotes.isCommunityDuelTagged(entry.name))
              Text("Marked for duelling in the community reference",style=MaterialTheme.typography.bodySmall)
+           }
+          }
+          item(key = "spell-casting-help") {
+           EditionSurface {
+            RitualHeading("CASTING HELP", "Having trouble casting spells?",
+             "Replay the first-cast lesson and learn Lumos. You can study the motion without a wand.")
+            OutlinedButton(
+             modifier=Modifier.fillMaxWidth(),
+             onClick={
+              leaveLessonNavigation()
+              lessonOriginSpell=entry.name
+              ceremonyStage=CeremonyStage.SHOP
+              lessonResult=LessonResult.WAITING
+              page="Tutorial"
+             }
+            ) { Text("Replay wand tutorial") }
            }
           }
           if (journey.unlocked) item(key = "spell-practice") {
@@ -1994,7 +2109,7 @@ class MainActivity : ComponentActivity() {
            OutlinedButton(onClick={playCue(entry.name);preview++}) { Text("Preview spell cue") }
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
            val physical=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL)}
-           Text("Physical practice: ${physical.successes}/${physical.attempts} • ReCaster goal ${physical.successes.coerceAtMost(10)}/10")
+           Text("Wand practice: ${physical.successes} successes in ${physical.attempts} scored attempts")
            val calibration=remember(progressRevision,entry.name){PhysicalCalibrationSummary.read(training,entry.name)}
            val observedRate=calibration.observedSuccessRate
            Text(if(observedRate==null) "Physical success rate: no scored attempts" else "Physical success rate: ${kotlin.math.round(observedRate*100).toInt()}% • ${calibration.misses} misses")
@@ -2046,9 +2161,7 @@ class MainActivity : ComponentActivity() {
             if(entry.name in importedNames)OutlinedButton(enabled=!activeCheckpointBlocked&&!interruptedCalibration&&!calibrationSavePending&&wandReady&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Calibrate local motion matching")}
             else Text("Optional local motion calibration needs a template; wand-native casting and practice do not.")
            OutlinedButton(enabled=wandReady,onClick={cancelCalibrationPractice();capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
-           Text("Simulated practice: ${stats.successes}/${stats.attempts}")
-           Text("Simulated practice: ${stats.successes.coerceAtMost(10)}/10")
-           LinearProgressIndicator(progress={physical.successes.coerceAtMost(10)/10f},modifier=Modifier.fillMaxWidth())
+           Text("Simulator: ${stats.successes} successes in ${stats.attempts} attempts • no learning credit")
            Button(onClick={
             val simulator=VirtualWand({ event ->
              if(event is WandEvent.Spell) stats=training.record(entry.name,SpellMatch(event.name,1.0,true),PracticeSource.SIMULATED)
@@ -2065,19 +2178,40 @@ class MainActivity : ComponentActivity() {
       } else {
       var showDiagnostics by rememberSaveable { mutableStateOf(false) }
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+       if(devicesFromLesson) item(key="return-to-wand-lesson") {
+        OutlinedButton(onClick={returnFromLessonDevices()},modifier=Modifier.fillMaxWidth()) { Text("Back to wand tutorial") }
+       }
        item {
       PaintedTitle(PaintedScene.DEVICES,"WANDS & PRESENTATION BOX","Magic Devices",height=175.dp)
       Spacer(Modifier.height(10.dp))
       EditionSurface {
        RitualHeading("CONNECT","Ready your wand","Wake the wand and open the box before scanning.")
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) },modifier=Modifier.weight(1f)) { Text("Scan") }
+        Button(onClick={
+         devices.clear()
+         if(transport.hasPermissions()) startUserDiscovery()
+         else {
+          discoveryRecovery.requireExplicitScan()
+          permissionRequest.launch(transport.requiredPermissions())
+         }
+        },modifier=Modifier.weight(1f)) { Text("Scan") }
         OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()},modifier=Modifier.weight(1f)) { Text("Stop") }
        }
+       DiscoveryPresentation.permissionHelp(discoveryPermissionDenied,android.os.Build.VERSION.SDK_INT)?.let { help ->
+        Text(help)
+        TextButton(onClick={openDiscoveryPermissionSettings()}){Text("Open app permissions")}
+       }
+       if(discoveryBluetoothWaiting&&!discoveryPermissionDenied){
+        if(discoveryBluetoothReady) Text("Bluetooth is on. Tap Scan to find your wand and box.")
+        else{
+         Text("Bluetooth is off or unavailable. Turn it on, then tap Scan.")
+         TextButton(onClick={openDiscoveryBluetoothSettings()}){Text("Open Bluetooth settings")}
+        }
+       }else if(discoveryStatus.isNotBlank()) Text(discoveryStatus)
       }
       EditionDivider("YOUR EQUIPMENT")
       Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
-       DeviceSummary("Primary wand", wandReady, battery, discoveryStatus.ifBlank { status })
+       DeviceSummary("Primary wand", wandReady, battery, status)
        DeviceSummary("Presentation box", boxStatus=="Live notifications enabled", boxBattery, boxStatus)
       }
       Spacer(Modifier.height(9.dp))
@@ -2143,10 +2277,12 @@ class MainActivity : ComponentActivity() {
       }
       }
       if(activeSpell == null) ArcaneDock(page) { destination ->
+       leaveLessonNavigation()
        selectedSpell = ""
        page = destination
       }
       }
+     }
      }
      }
     }
@@ -2154,6 +2290,19 @@ class MainActivity : ComponentActivity() {
   }
  }
  override fun onStart(){super.onStart();handler.removeCallbacks(closeBackgroundDuel);resumeDiscovery()}
+ override fun onResume(){
+  super.onResume()
+  if(::transport.isInitialized && transport.hasPermissions()){
+   if(discoveryPermissionDenied){
+    discoveryPermissionDenied=false
+    discoveryStatus="Permission granted. Tap Scan to find your wand and box."
+   }
+   discoveryBluetoothReady=transport.discoveryRadioReady()
+   if(!discoveryBluetoothReady)markDiscoveryBluetoothBlocked()
+  }else if(discoveryBluetoothWaiting){
+   discoveryBluetoothReady=false
+  }
+ }
  override fun onStop(){
   stopTV("TV session closed when ReCaster left the foreground")
   stopLifx(true)
