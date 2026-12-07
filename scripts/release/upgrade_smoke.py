@@ -112,6 +112,37 @@ def visible_tap_point(tree, node):
     return (left + right) // 2, (top + bottom) // 2
 
 
+def vertical_scroll_gesture(tree, short=False, reverse=False):
+    """Start and end inside the current vertical scroll viewport, not over a fixed footer."""
+    root = next(tree.iter('node'), None)
+    frame = bounds(root) if root is not None else None
+    require(frame is not None, 'Release app viewport has no bounds')
+    left, top, right, bottom = frame
+    candidates = []
+    for node in tree.iter('node'):
+        if node.get('scrollable') != 'true' or node.get('enabled') == 'false':
+            continue
+        rect = bounds(node)
+        if rect is None:
+            continue
+        x0, y0, x1, y1 = (max(left, rect[0]), max(top, rect[1]),
+                          min(right, rect[2]), min(bottom, rect[3]))
+        width, height = x1 - x0, y1 - y0
+        # Compact chip strips can also report scrollable, but only horizontally.
+        if height >= 160 and width >= 120:
+            candidates.append((height, width, x0, y0, x1))
+    if candidates:
+        height, _, left, top, right = max(candidates)
+    else:
+        height = bottom - top
+    require(height >= 100 and right - left >= 100, 'Release app scroll viewport is too small')
+    x = (left + right) // 2
+    low = top + round(height * (.80 if short else .85))
+    high = top + round(height * (.55 if short else .26))
+    y0, y1 = (high, low) if reverse else (low, high)
+    return tuple(map(str, (x, y0, x, y1, 460 if short else 400)))
+
+
 PLAYBACK_SWITCH = 'Play spell scenes automatically'
 
 
@@ -258,6 +289,10 @@ def smoke(apk, update_apk, output, evidence):
             time.sleep(2)
         raise ReleaseError('Android System UI remained unresponsive')
 
+    def swipe_in_current_view(short=False, reverse=False):
+        tree, _ = ui()
+        shell('input', 'swipe', *vertical_scroll_gesture(tree, short=short, reverse=reverse))
+
     def click_text(text, scroll=False, short_scroll=False):
         for attempt in range(20 if short_scroll else (15 if scroll else 30)):
             tree, xml = ui()
@@ -269,7 +304,7 @@ def smoke(apk, update_apk, output, evidence):
                     shell('input', 'tap', str(point[0]), str(point[1]))
                     return xml
             if scroll:
-                shell('input', 'swipe', '360', '1000', '360', '750' if short_scroll else '500', '460' if short_scroll else '400')
+                shell('input', 'swipe', *vertical_scroll_gesture(tree, short=short_scroll))
             else:
                 time.sleep(1)
         raise ReleaseError(f'Release UI control is inaccessible: {text}')
@@ -442,7 +477,7 @@ def smoke(apk, update_apk, output, evidence):
         enable_playback_via_ui(
             lambda: ui()[0],
             lambda x, y: shell('input', 'tap', str(x), str(y)),
-            lambda: shell('input', 'swipe', '360', '1000', '360', '650', '400'),
+            lambda: swipe_in_current_view(short=True),
         )
         click_text('Spells')
         open_spell_and_verify_back(click_text, 'Lumos')
@@ -452,7 +487,7 @@ def smoke(apk, update_apk, output, evidence):
         command(['exec-out', 'screencap', '-p'], save='movement-study.png')
         click_text('Simulate successful cast', scroll=True)
         xml = wait_for_simulated_success(
-            ui, lambda: shell('input', 'swipe', '360', '475', '360', '650', '350'))
+            ui, lambda: swipe_in_current_view(short=True, reverse=True))
         (evidence / 'release-practice-ui.xml').write_bytes(xml)
         shell('input', 'keyevent', '4')
         open_expelliarmus_from_gallery_top(click_text, require_screen)

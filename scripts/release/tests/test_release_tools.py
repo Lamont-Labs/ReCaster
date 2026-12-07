@@ -132,6 +132,25 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertIsNone(smoke_tools.visible_tap_point(ui, nodes[1]))
         self.assertIsNone(smoke_tools.visible_tap_point(ui, nodes[2]))
 
+    def test_spellbook_swipes_begin_inside_the_grid_above_the_fixed_sort_bar(self):
+        ui = ET.fromstring('<hierarchy><node bounds="[0,0][720,1280]">'
+                           '<node scrollable="true" bounds="[32,140][688,1000]"/>'
+                           '<node scrollable="true" bounds="[60,1032][651,1120]"/>'
+                           '</node></hierarchy>')
+        x0, y0, x1, y1, duration = map(int, smoke_tools.vertical_scroll_gesture(ui))
+        self.assertEqual((x0, x1, duration), (360, 360, 400))
+        self.assertTrue(140 < y1 < y0 < 1000)
+        _, short0, _, short1, short_duration = map(
+            int, smoke_tools.vertical_scroll_gesture(ui, short=True, reverse=True))
+        self.assertTrue(140 < short0 < short1 < 1000)
+        self.assertEqual(short_duration, 460)
+
+    def test_scroll_gesture_clips_to_live_screen_bounds(self):
+        ui = ET.fromstring('<hierarchy><node bounds="[0,24][384,700]">'
+                           '<node scrollable="true" bounds="[16,80][368,900]"/>'
+                           '</node></hierarchy>')
+        self.assertEqual(smoke_tools.vertical_scroll_gesture(ui), ('192', '607', '192', '241', '400'))
+
     def test_smoke_targets_playback_switch_by_its_label(self):
         tree = ET.fromstring(
             '<hierarchy><node>'
