@@ -220,6 +220,7 @@ internal fun AtlasPatronusPicker(
         Surface(Modifier.fillMaxWidth(.94f).padding(vertical=14.dp),shape=RoundedCornerShape(14.dp),
             color=Color(0xFF131827)) {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(14.dp)) {
+                val focusManager=androidx.compose.ui.platform.LocalFocusManager.current
                 val columns=if(maxWidth<320.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>=1.35f)2 else 3
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(candidate==null) {
@@ -239,12 +240,14 @@ internal fun AtlasPatronusPicker(
                                     repeat(columns){ slot->
                                         val form=choices.getOrNull(row*columns+slot)
                                         if(form==null) Spacer(Modifier.weight(1f))
-                                        else Column(Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
-                                            .background(AtlasPanel).clickable(role=Role.Button){onPick(form)}
-                                            .padding(4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                                            SpiritFormArtwork(form,Modifier.fillMaxWidth().height(74.dp),animate=false)
+                                        else Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFF17233A)).clickable(role=Role.Button){
+                                                focusManager.clearFocus()
+                                                onPick(form)
+                                            }.padding(horizontal=4.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                                            SpiritFormArtwork(form,Modifier.fillMaxWidth().height(80.dp),animate=false)
                                             Text(form.name,style=MaterialTheme.typography.labelSmall,color=Ivory,
-                                                textAlign=TextAlign.Center,modifier=Modifier.padding(3.dp))
+                                                textAlign=TextAlign.Center,modifier=Modifier.padding(horizontal=4.dp,vertical=5.dp))
                                         }
                                     }
                                 }
