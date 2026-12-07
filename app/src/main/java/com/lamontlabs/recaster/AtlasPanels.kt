@@ -229,7 +229,10 @@ internal fun AtlasPatronusPicker(
                         val choices=com.lamontlabs.recaster.spell.SpiritFormCatalog.all
                             .filter{it.name.contains(search.trim(),ignoreCase=true)}
                         if(choices.isEmpty()) Text("No animals match this search.",color=LilacMist)
-                        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max=352.dp),
+                        // Measure the search and Close button first; only the grid may use
+                        // the remaining height on short displays or with the keyboard open.
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            Modifier.weight(1f,fill=false).fillMaxWidth().heightIn(max=352.dp),
                             verticalArrangement=Arrangement.spacedBy(8.dp)) {
                             items((choices.size+columns-1)/columns) { row->
                                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
