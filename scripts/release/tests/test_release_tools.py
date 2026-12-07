@@ -81,6 +81,21 @@ class ReleasePolicyTests(unittest.TestCase):
             lambda control, scroll=False: clicks.append((control, scroll)), 'Lumos')
         self.assertEqual(clicks, [('Lumos', True), ('Back to Spellbook', False), ('Lumos', True)])
 
+    def test_smoke_restarts_scrolled_gallery_before_verifying_expelliarmus(self):
+        events = []
+        smoke_tools.open_expelliarmus_from_gallery_top(
+            lambda control, **kwargs: events.append(('tap', control, kwargs)),
+            lambda screen: events.append(('screen', screen)),
+        )
+        self.assertEqual(events, [
+            ('tap', 'Duel', {}),
+            ('screen', 'Duelling Club'),
+            ('tap', 'Spells', {}),
+            ('screen', 'Spellbook'),
+            ('tap', 'Expelliarmus', {'scroll': True, 'short_scroll': True}),
+            ('screen', 'Expelliarmus'),
+        ])
+
     def test_release_smoke_captures_gallery_detail_and_movement_study(self):
         smoke = (tools.ROOT / 'scripts/release/upgrade_smoke.py').read_text()
         for filename in ('welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'duel.png', 'wifi-duel.png', 'spell-detail.png', 'movement-study.png'):

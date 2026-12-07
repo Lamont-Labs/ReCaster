@@ -63,6 +63,16 @@ def open_spell_and_verify_back(click_text, spell_name):
     click_text(spell_name, scroll=True)
 
 
+def open_expelliarmus_from_gallery_top(click_text, require_screen):
+    """Reset the remembered gallery scroll before looking for the next spell."""
+    click_text('Duel')
+    require_screen('Duelling Club')
+    click_text('Spells')
+    require_screen('Spellbook')
+    click_text('Expelliarmus', scroll=True, short_scroll=True)
+    require_screen('Expelliarmus')
+
+
 def bounds(node):
     values = re.findall(r'-?\d+', node.attrib.get('bounds', ''))
     return tuple(map(int, values)) if len(values) == 4 else None
@@ -228,8 +238,8 @@ def smoke(apk, update_apk, output, evidence):
             time.sleep(2)
         raise ReleaseError('Android System UI remained unresponsive')
 
-    def click_text(text, scroll=False):
-        for attempt in range(15 if scroll else 30):
+    def click_text(text, scroll=False, short_scroll=False):
+        for attempt in range(20 if short_scroll else (15 if scroll else 30)):
             tree, xml = ui()
             matches = [node for node in tree.iter('node')
                        if node.attrib.get('text', '').strip() == text or node.attrib.get('content-desc', '').strip() == text]
@@ -239,7 +249,7 @@ def smoke(apk, update_apk, output, evidence):
                     shell('input', 'tap', str(point[0]), str(point[1]))
                     return xml
             if scroll:
-                shell('input', 'swipe', '360', '1000', '360', '500', '400')
+                shell('input', 'swipe', '360', '1000', '360', '750' if short_scroll else '500', '460' if short_scroll else '400')
             else:
                 time.sleep(1)
         raise ReleaseError(f'Release UI control is inaccessible: {text}')
@@ -367,8 +377,7 @@ def smoke(apk, update_apk, output, evidence):
             ui, lambda: shell('input', 'swipe', '360', '475', '360', '650', '350'))
         (evidence / 'release-practice-ui.xml').write_bytes(xml)
         shell('input', 'keyevent', '4')
-        click_text('Expelliarmus', scroll=True)
-        require_screen('Expelliarmus')
+        open_expelliarmus_from_gallery_top(click_text, require_screen)
         command(['exec-out', 'screencap', '-p'], save='expelliarmus-hd.png')
         shell('am', 'force-stop', APPLICATION_ID)
         before = {}
