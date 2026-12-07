@@ -76,11 +76,11 @@ internal fun HomeChapterStrip(open: (String) -> Unit) {
                 )))
                 Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 5.dp, vertical = 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    ReCasterIcon(when(route) {
-                        "Spells" -> Insignia.GRIMOIRE
-                        "Devices" -> Insignia.DEVICES
-                        else -> Insignia.DUEL
-                    }, Ivory, Modifier.size(27.dp), accent = EmberGold)
+                    RelicIcon(when(route) {
+                        "Spells" -> RelicArtwork.GRIMOIRE
+                        "Devices" -> RelicArtwork.DEVICES
+                        else -> RelicArtwork.DUEL
+                    }, Modifier.size(36.dp))
                     Text(title, style = MaterialTheme.typography.titleLarge, color = Ivory, textAlign = TextAlign.Center)
                 }
             }

@@ -1,6 +1,6 @@
 <resources>
     <style name="Theme.ReCaster" parent="Theme.ReCaster.Base">
         <item name="android:windowSplashScreenBackground">@color/recaster_startup_ink</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/recaster_icon_sigil</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/recaster_launcher</item>
     </style>
 </resources>

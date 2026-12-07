@@ -36,9 +36,9 @@ import androidx.compose.ui.unit.sp
 internal val AtlasBlue = MoonlitBlue
 private val AtlasRule = Color(0xFF544565)
 
-internal enum class AtlasDeviceTab(val label: String, val glyph: Insignia) {
-    WAND("Wand", Insignia.WAND), LIGHTS("Lights", Insignia.LIGHT),
-    SPEAKERS("Speakers", Insignia.SPEAKER), TV("TV", Insignia.TV)
+internal enum class AtlasDeviceTab(val label: String, val artwork: RelicArtwork) {
+    WAND("Wand", RelicArtwork.WAND), LIGHTS("Lights", RelicArtwork.LIGHT),
+    SPEAKERS("Speakers", RelicArtwork.SPEAKER), TV("TV", RelicArtwork.TV)
 }
 
 @Composable
@@ -79,7 +79,7 @@ internal fun AtlasDeviceTabs(selected: AtlasDeviceTab, onSelect: (AtlasDeviceTab
                 .then(if (active) Modifier.background(Color(0xFF252631)) else Modifier)
                 .selectable(active, role = Role.Tab, onClick = { onSelect(tab) }).padding(top = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                ReCasterIcon(tab.glyph, ink, Modifier.size(27.dp), accent = if (active) Ivory else AtlasBlue)
+                RelicIcon(tab.artwork, Modifier.size(35.dp), subdued = !active)
                 Text(tab.label, color = ink, style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 5.dp))
                 Box(Modifier.fillMaxWidth().height(2.dp).background(if (active) AtlasBlue else AtlasRule.copy(alpha = .38f)))
@@ -95,8 +95,8 @@ internal fun AtlasProvider(title: String, hint: String, count: Int, onClick: () 
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)).background(AtlasBlue.copy(alpha = .12f)),
                 contentAlignment = Alignment.Center) {
-                ReCasterIcon(if (title.contains("Hue")) Insignia.BRIDGE else Insignia.LIGHT,
-                    AtlasBlue, Modifier.size(25.dp), accent = Ivory)
+                RelicIcon(if (title.contains("Hue")) RelicArtwork.BRIDGE else RelicArtwork.LIGHT,
+                    Modifier.size(31.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(title, color = Ivory, style = MaterialTheme.typography.titleMedium)
@@ -113,7 +113,7 @@ internal fun AtlasBridgeGlyph() {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF242A3A))
             .semantics { contentDescription = "Hue Bridge center link button" }, contentAlignment = Alignment.Center) {
-            ReCasterIcon(Insignia.BRIDGE, AtlasBlue, Modifier.size(69.dp), accent = Ivory)
+            RelicIcon(RelicArtwork.BRIDGE, Modifier.size(74.dp))
         }
     }
 }
@@ -155,7 +155,7 @@ internal fun AtlasDuelCup(won: Boolean) {
     Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment=Alignment.Center) {
         Box(Modifier.size(104.dp).clip(CircleShape).background(ink.copy(alpha=.10f))
             .border(1.dp,ink.copy(alpha=.55f),CircleShape),contentAlignment=Alignment.Center) {
-            ReCasterIcon(Insignia.TROPHY,ink,Modifier.size(66.dp),accent=Ivory)
+            RelicIcon(RelicArtwork.TROPHY, Modifier.size(75.dp), subdued = !won)
         }
     }
 }

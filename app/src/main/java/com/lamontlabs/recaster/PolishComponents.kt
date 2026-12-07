@@ -2,6 +2,7 @@ package com.lamontlabs.recaster
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,12 +75,16 @@ internal fun WandStatusBadge(state: WandBadgeState, modifier: Modifier = Modifie
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ReCasterIcon(when (state) {
-            WandBadgeState.GRIP -> Insignia.WAND_GRIP
-            WandBadgeState.READY -> Insignia.WAND_READY
-            WandBadgeState.PREPARING -> Insignia.WAND_WAIT
-            WandBadgeState.OFFLINE -> Insignia.WAND_OFF
-        }, tint, Modifier.size(21.dp), accent = tint)
+        Box(Modifier.size(24.dp).background(
+            Brush.verticalGradient(listOf(tint.copy(alpha = .22f), tint.copy(alpha = .07f))), CircleShape)
+            .border(BorderStroke(.8.dp, tint.copy(alpha = .58f)), CircleShape), contentAlignment = Alignment.Center) {
+            ReCasterIcon(when (state) {
+                WandBadgeState.GRIP -> Insignia.WAND_GRIP
+                WandBadgeState.READY -> Insignia.WAND_READY
+                WandBadgeState.PREPARING -> Insignia.WAND_WAIT
+                WandBadgeState.OFFLINE -> Insignia.WAND_OFF
+            }, tint, Modifier.size(17.dp), accent = Ivory)
+        }
         Text(state.label, style = MaterialTheme.typography.labelSmall, color = tint)
     }
 }

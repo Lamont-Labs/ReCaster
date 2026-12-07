@@ -27,9 +27,15 @@ class LauncherIdentityTest(unittest.TestCase):
             for layer in doc:
                 target = layer.get(ANDROID + "drawable")
                 self.assertTrue(target.startswith("@drawable/"))
-                vector = ET.parse(RES / "drawable" / (target.rsplit("/", 1)[-1] + ".xml")).getroot()
-                self.assertEqual(vector.get(ANDROID + "width"), "108dp")
-                self.assertEqual(vector.get(ANDROID + "height"), "108dp")
+                resource = ET.parse(RES / "drawable" / (target.rsplit("/", 1)[-1] + ".xml")).getroot()
+                if layer.tag == "foreground":
+                    self.assertEqual(resource.tag, "inset")
+                    self.assertEqual(resource.get(ANDROID + "inset"), "17dp")
+                    self.assertEqual(resource.get(ANDROID + "drawable"), "@drawable/relic_launcher")
+                else:
+                    self.assertEqual(resource.tag, "vector")
+                    self.assertEqual(resource.get(ANDROID + "width"), "108dp")
+                    self.assertEqual(resource.get(ANDROID + "height"), "108dp")
 
     def test_brand_theme_keeps_same_dark_startup_background(self):
         classic = ET.parse(RES / "values/recaster_identity.xml")
@@ -37,4 +43,4 @@ class LauncherIdentityTest(unittest.TestCase):
         self.assertEqual(classic.find(".//item[@name='android:windowBackground']").text,
                          modern.find(".//item[@name='android:windowSplashScreenBackground']").text)
         self.assertEqual(modern.find(".//item[@name='android:windowSplashScreenAnimatedIcon']").text,
-                         "@drawable/recaster_icon_sigil")
+                         "@mipmap/recaster_launcher")
