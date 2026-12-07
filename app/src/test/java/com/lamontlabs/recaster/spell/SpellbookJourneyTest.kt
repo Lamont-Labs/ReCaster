@@ -69,4 +69,19 @@ class SpellbookJourneyTest {
         assertEquals(SpellCatalog.entries.size, complete.unlockedCount)
         assertEquals(complete.unlockedCount, complete.masteryCount)
     }
+    @Test fun spellbookSealOnlyAppearsForLockedOrMasteredSpells() {
+        val fresh = journey()
+        assertNull(fresh.status("Lumos")!!.seal)
+        assertEquals(SpellSeal.LOCKED, fresh.status("Expecto Patronum")!!.seal)
+        assertNull(journey("Lumos" to 4).status("Lumos")!!.seal)
+        assertEquals(SpellSeal.MASTERED, journey("Lumos" to 5).status("Lumos")!!.seal)
+    }
+
+    @Test fun lockedHistoricalCastsDoNotPaintAnEarnedSeal() {
+        val savedButLocked = journey("Expecto Patronum" to 20).status("Expecto Patronum")!!
+        assertEquals(SpellSeal.LOCKED, savedButLocked.seal)
+        val unlocked = journey("Expecto Patronum" to 20, "Lumos" to 5, "Nox" to 5)
+        assertEquals(SpellSeal.MASTERED, unlocked.status("Expecto Patronum")!!.seal)
+    }
+
 }

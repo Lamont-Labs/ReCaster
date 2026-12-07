@@ -1939,7 +1939,7 @@ class MainActivity : ComponentActivity() {
          ) {
           item(key = "spell-hero") {
            SpellDetailHero(entry.name, originalInfo["pronunciation"]?.takeIf { it.isNotBlank() } ?: notes?.pronunciation,
-            onBack = { selectedSpell = "" })
+            journey = journey, onBack = { selectedSpell = "" })
           }
           item(key = "spell-mastery") {
            SpellMastery(journey, onStudyMovement = {

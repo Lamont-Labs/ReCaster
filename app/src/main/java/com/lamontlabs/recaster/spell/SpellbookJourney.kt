@@ -24,6 +24,8 @@ enum class ReferenceDifficulty(val successfulCasts: Int) {
     }
 }
 
+enum class SpellSeal { LOCKED, MASTERED }
+
 data class SpellJourneyStatus(
     val name: String,
     val requiredLevel: Int,
@@ -34,6 +36,11 @@ data class SpellJourneyStatus(
     val goal: Int get() = difficulty.successfulCasts
     val masteryCasts: Int get() = if (unlocked) successfulCasts.coerceIn(0, goal) else 0
     val mastered: Boolean get() = unlocked && masteryCasts == goal
+    val seal: SpellSeal? get() = when {
+        !unlocked -> SpellSeal.LOCKED
+        mastered -> SpellSeal.MASTERED
+        else -> null
+    }
 }
 
 data class SpellbookJourney(
