@@ -245,7 +245,7 @@ internal fun AtlasPatronusPicker(
                                                 focusManager.clearFocus()
                                                 onPick(form)
                                             }.padding(horizontal=4.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                                            SpiritFormArtwork(form,Modifier.fillMaxWidth().height(80.dp),animate=false)
+                                            SpiritFormArtwork(form,Modifier.fillMaxWidth().height(96.dp),animate=false)
                                             Text(form.name,style=MaterialTheme.typography.labelSmall,color=Ivory,
                                                 textAlign=TextAlign.Center,modifier=Modifier.padding(horizontal=4.dp,vertical=5.dp))
                                         }
@@ -256,7 +256,7 @@ internal fun AtlasPatronusPicker(
                         TextButton(onClick=onDismiss){Text("Close")}
                     } else {
                         AtlasHeading(candidate.name,"PATRONUS PREVIEW")
-                        SpiritFormArtwork(candidate,Modifier.fillMaxWidth().height(184.dp))
+                        SpiritFormArtwork(candidate,Modifier.fillMaxWidth().height(232.dp).weight(1f,fill=false))
                         AtlasPrimary("Choose this Patronus",onClick={onConfirm(candidate)},modifier=Modifier.fillMaxWidth())
                         TextButton(onClick=onBack){Text("Choose a different Patronus")}
                     }
