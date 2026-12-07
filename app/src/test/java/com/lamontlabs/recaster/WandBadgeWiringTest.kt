@@ -26,9 +26,16 @@ class WandBadgeWiringTest {
         val pattern=Regex("fun WandStatusBadge[\\s\\S]+?LiveRegionMode\\.Polite[\\s\\S]+?Text\\(state\\.label")
         assertTrue(pattern.containsMatchIn(component))
     }
-    @Test fun badgeHasReadinessTintsAndWandGlyph() {
+    @Test fun badgeHasReadinessTintsAndADistinctGlyphForEveryState() {
         val badge=component.substringAfter("internal fun WandStatusBadge").substringBefore("internal fun BrassMasthead")
         assertTrue(badge.contains("WandBadgeState.READY -> SignalMood.READY.tint") &&
-            badge.contains("WandBadgeState.PREPARING -> SignalMood.ACTION.tint") && badge.contains("drawLine(tint"))
+            badge.contains("WandBadgeState.PREPARING -> SignalMood.ACTION.tint"))
+        assertTrue(badge.contains("ReCasterIcon(when (state)"))
+        val icons = mapOf("READY" to "WAND_READY", "PREPARING" to "WAND_WAIT",
+            "OFFLINE" to "WAND_OFF", "GRIP" to "WAND_GRIP")
+        icons.forEach { (state, icon) ->
+            assertTrue("$state should present its own wand silhouette",
+                badge.contains("WandBadgeState.$state -> Insignia.$icon"))
+        }
     }
 }

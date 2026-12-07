@@ -67,15 +67,22 @@ internal fun HomeChapterStrip(open: (String) -> Unit) {
         Triple("Duel", "Local Duel", PaintedScene.DUEL)
     )
     @Composable fun tile(title: String, route: String, scene: PaintedScene, modifier: Modifier) {
-        Card(onClick = { open(route) }, modifier = modifier.heightIn(min = 78.dp),
+        Card(onClick = { open(route) }, modifier = modifier.heightIn(min = 94.dp),
             shape = RoundedCornerShape(10.dp), colors = CardDefaults.cardColors(containerColor = NightInk)) {
             Box(Modifier.fillMaxWidth().heightIn(min = 78.dp)) {
                 PaintedBackdrop(scene, Modifier.matchParentSize())
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                     0f to Color.Transparent, 1f to NightInk.copy(alpha = .95f)
                 )))
-                Text(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = 5.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.titleLarge, color = Ivory, textAlign = TextAlign.Center)
+                Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 5.dp, vertical = 9.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    ReCasterIcon(when(route) {
+                        "Spells" -> Insignia.GRIMOIRE
+                        "Devices" -> Insignia.DEVICES
+                        else -> Insignia.DUEL
+                    }, Ivory, Modifier.size(27.dp), accent = EmberGold)
+                    Text(title, style = MaterialTheme.typography.titleLarge, color = Ivory, textAlign = TextAlign.Center)
+                }
             }
         }
     }

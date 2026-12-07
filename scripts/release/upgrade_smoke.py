@@ -314,6 +314,11 @@ def smoke(apk, update_apk, output, evidence):
                     'The prior signing identity could not be removed from the clean test emulator')
         require(b'Success' in command(['install', '--no-streaming', str(apk)], save='release-fresh-install.txt', timeout=240),
                 'The release APK did not install fresh after the signing-identity reset')
+        require(b'Status: ok' in shell('am', 'start', '-W',
+                '-a', 'android.settings.APPLICATION_DETAILS_SETTINGS', '-d', 'package:' + APPLICATION_ID,
+                save='launcher-icon-app-info.txt', timeout=90), 'Android could not open the installed app information')
+        require_screen('ReCaster')
+        command(['exec-out', 'screencap', '-p'], save='installed-launcher-icon.png')
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='release-launch.txt', timeout=240),
                 'The fresh release APK did not launch')
         tree, _ = ui()
@@ -376,6 +381,11 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('Speakers')
         require_screen('TV')
         command(['exec-out', 'screencap', '-p'], save='devices.png')
+        click_text('Speakers')
+        require_screen('Connect Bluetooth speaker')
+        command(['exec-out', 'screencap', '-p'], save='device-speaker-icons.png')
+        click_text('Wand')
+        require_screen('Add a Wand')
         click_text('Open the wand ceremony', scroll=True)
         require_screen('Meet your wand')
         click_text('Continue', scroll=True)
@@ -499,7 +509,7 @@ def smoke(apk, update_apk, output, evidence):
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True, opening_on_warm_launcher=True, opening_after_upgrade=True,
                       opening_with_motion_and_reduced_motion=True,
-                      ui_screenshots=['welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
+                      ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],

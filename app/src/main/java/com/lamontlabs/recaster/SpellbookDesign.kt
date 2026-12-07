@@ -19,14 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -148,12 +145,7 @@ internal fun SpellDetailHero(
         ) {
             Box(Modifier.size(34.dp).clip(RoundedCornerShape(50)).background(Color(0xA0100B18)),
                 contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(19.dp)) {
-                    val left = Offset(size.width * .27f, center.y)
-                    drawLine(Parchment, Offset(size.width * .82f, center.y), left, 1.8.dp.toPx(), StrokeCap.Round)
-                    drawLine(Parchment, left, Offset(size.width * .52f, size.height * .25f), 1.8.dp.toPx(), StrokeCap.Round)
-                    drawLine(Parchment, left, Offset(size.width * .52f, size.height * .75f), 1.8.dp.toPx(), StrokeCap.Round)
-                }
+                ReCasterIcon(Insignia.BACK, Parchment, Modifier.size(23.dp))
             }
         }
     }
@@ -174,31 +166,8 @@ private fun SpellStateSeal(seal: SpellSeal, modifier: Modifier, large: Boolean =
             .background(fill).border(1.dp, edge.copy(alpha = .8f), shape),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.size(if (large) 24.dp else 20.dp)) {
-            val w = size.width
-            val h = size.height
-            val line = 1.25.dp.toPx()
-            if (mastered) {
-                val shield = Path().apply {
-                    moveTo(.22f * w, .20f * h)
-                    quadraticTo(.50f * w, .23f * h, .50f * w, .12f * h)
-                    quadraticTo(.60f * w, .23f * h, .78f * w, .20f * h)
-                    lineTo(.78f * w, .50f * h)
-                    quadraticTo(.77f * w, .76f * h, .50f * w, .91f * h)
-                    quadraticTo(.23f * w, .76f * h, .22f * w, .50f * h)
-                    close()
-                }
-                drawPath(shield, edge, style = Stroke(line))
-                drawLine(edge, Offset(.36f * w, .47f * h), Offset(.46f * w, .58f * h), line, StrokeCap.Round)
-                drawLine(edge, Offset(.46f * w, .58f * h), Offset(.64f * w, .39f * h), line, StrokeCap.Round)
-            } else {
-                drawArc(edge, 180f, 180f, false, Offset(.32f * w, .13f * h), Size(.36f * w, .45f * h),
-                    style = Stroke(line, cap = StrokeCap.Round))
-                drawRoundRect(edge, Offset(.22f * w, .44f * h), Size(.56f * w, .39f * h),
-                    CornerRadius(.08f * w), style = Stroke(line))
-                drawLine(edge, Offset(.50f * w, .59f * h), Offset(.50f * w, .68f * h), line, StrokeCap.Round)
-            }
-        }
+        ReCasterIcon(if (mastered) Insignia.MASTERY else Insignia.LOCK, edge,
+            Modifier.size(if (large) 27.dp else 23.dp), accent = Parchment)
     }
 }
 
@@ -261,12 +230,7 @@ internal fun SpellMastery(journey: com.lamontlabs.recaster.spell.SpellJourneySta
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(18.dp)) {
-                val inset = 1.dp.toPx()
-                drawLine(BookGold, Offset(center.x, inset), Offset(center.x, size.height - inset), 1.15.dp.toPx(), StrokeCap.Round)
-                drawLine(BookGold, Offset(inset, center.y), Offset(size.width - inset, center.y), 1.15.dp.toPx(), StrokeCap.Round)
-                drawCircle(BookGold, 2.3.dp.toPx(), center)
-            }
+            ReCasterIcon(Insignia.MASTERY, BookGold, Modifier.size(23.dp))
             Text(if (journey.mastered) "Mastery badge earned" else "Spell mastery",
                 style = MaterialTheme.typography.titleMedium, fontFamily = ArcaneDisplay, color = Parchment)
         }
@@ -300,14 +264,7 @@ internal fun SpellbookMasthead(
                 contentDescription = "Home"
             }
         ) {
-            Canvas(Modifier.size(18.dp)) {
-                val w = size.width
-                val stroke = 1.45.dp.toPx()
-                fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
-                    drawLine(Parchment, Offset(x1*w, y1*w), Offset(x2*w, y2*w), stroke, StrokeCap.Round)
-                line(.08f,.52f,.5f,.11f); line(.5f,.11f,.92f,.52f)
-                line(.2f,.44f,.2f,.89f); line(.2f,.89f,.8f,.89f); line(.8f,.89f,.8f,.44f)
-            }
+            ReCasterIcon(Insignia.HOME, Parchment, Modifier.size(24.dp))
         }
     }
     val heading: @Composable () -> Unit = {
@@ -323,13 +280,7 @@ internal fun SpellbookMasthead(
             if (!showProgress) IconButton(onClick = onSearch, modifier = Modifier.semantics {
                 contentDescription = if (showSearch) "Hide search" else "Search & sort"
             }) {
-                Canvas(Modifier.size(18.dp)) {
-                    val stroke = 1.4.dp.toPx()
-                    val c = Offset(size.width * .43f, size.height * .43f)
-                    drawCircle(Parchment, radius = size.width * .27f, center = c, style = Stroke(stroke))
-                    drawLine(Parchment, Offset(size.width * .64f, size.height * .64f),
-                        Offset(size.width * .91f, size.height * .91f), stroke, StrokeCap.Round)
-                }
+                ReCasterIcon(if (showSearch) Insignia.CLOSE else Insignia.SEARCH, Parchment, Modifier.size(24.dp))
             }
             IconButton(onClick = onProgress, modifier = Modifier.semantics {
                 contentDescription = if (showProgress) "Back to spells" else "Level $level · Mastery"
@@ -337,8 +288,8 @@ internal fun SpellbookMasthead(
                 Box(Modifier.size(28.dp).clip(RoundedCornerShape(50)).background(Color(0xFF251B31))
                     .border(1.dp, BookGold.copy(alpha = .65f), RoundedCornerShape(50)),
                     contentAlignment = Alignment.Center) {
-                    Text(if (showProgress) "‹" else level.toString(), color = Parchment,
-                        style = MaterialTheme.typography.labelMedium)
+                    if (showProgress) ReCasterIcon(Insignia.BACK, Parchment, Modifier.size(19.dp))
+                    else Text(level.toString(), color = Parchment, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

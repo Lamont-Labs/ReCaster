@@ -19,7 +19,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -28,7 +27,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -38,7 +36,10 @@ import androidx.compose.ui.unit.sp
 internal val AtlasBlue = MoonlitBlue
 private val AtlasRule = Color(0xFF544565)
 
-internal enum class AtlasDeviceTab(val label: String) { WAND("Wand"), LIGHTS("Lights"), SPEAKERS("Speakers"), TV("TV") }
+internal enum class AtlasDeviceTab(val label: String, val glyph: Insignia) {
+    WAND("Wand", Insignia.WAND), LIGHTS("Lights", Insignia.LIGHT),
+    SPEAKERS("Speakers", Insignia.SPEAKER), TV("TV", Insignia.TV)
+}
 
 @Composable
 internal fun AtlasHeading(title: String, eyebrow: String, detail: String? = null) {
@@ -78,42 +79,10 @@ internal fun AtlasDeviceTabs(selected: AtlasDeviceTab, onSelect: (AtlasDeviceTab
                 .then(if (active) Modifier.background(Color(0xFF252631)) else Modifier)
                 .selectable(active, role = Role.Tab, onClick = { onSelect(tab) }).padding(top = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                AtlasDeviceIcon(tab, ink, Modifier.size(19.dp))
+                ReCasterIcon(tab.glyph, ink, Modifier.size(27.dp), accent = if (active) Ivory else AtlasBlue)
                 Text(tab.label, color = ink, style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 5.dp))
                 Box(Modifier.fillMaxWidth().height(2.dp).background(if (active) AtlasBlue else AtlasRule.copy(alpha = .38f)))
-            }
-        }
-    }
-}
-
-@Composable
-private fun AtlasDeviceIcon(tab: AtlasDeviceTab, ink: Color, modifier: Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val s = 1.4.dp.toPx()
-        fun l(x: Float,y: Float,x2: Float,y2: Float) =
-            drawLine(ink, Offset(x*w,y*w),Offset(x2*w,y2*w),s,StrokeCap.Round)
-        when (tab) {
-            AtlasDeviceTab.WAND -> {
-                l(.18f,.84f,.76f,.27f); l(.25f,.9f,.82f,.34f)
-                l(.64f,.07f,.64f,.2f); l(.92f,.16f,.83f,.25f); l(.84f,.5f,.95f,.49f)
-                l(.32f,.34f,.39f,.42f); l(.35f,.18f,.35f,.26f)
-            }
-            AtlasDeviceTab.LIGHTS -> {
-                drawCircle(ink,.24f*w,Offset(.5f*w,.43f*w),style=Stroke(s))
-                l(.39f,.73f,.61f,.73f); l(.45f,.86f,.55f,.86f)
-                l(.5f,.05f,.5f,.12f); l(.1f,.4f,.17f,.4f); l(.83f,.4f,.9f,.4f)
-            }
-            AtlasDeviceTab.SPEAKERS -> {
-                drawRoundRect(ink,Offset(w*.23f,w*.1f),Size(w*.54f,w*.8f),style=Stroke(s))
-                drawCircle(ink,w*.13f,Offset(w*.5f,w*.63f),style=Stroke(s))
-                drawCircle(ink,w*.045f,Offset(w*.5f,w*.32f))
-            }
-            AtlasDeviceTab.TV -> {
-                drawRoundRect(ink,Offset(w*.1f,w*.18f),Size(w*.8f,w*.53f),style=Stroke(s))
-                l(.39f,.86f,.61f,.86f); l(.5f,.74f,.5f,.86f)
-                l(.44f,.32f,.60f,.45f); l(.60f,.45f,.44f,.55f); l(.44f,.55f,.44f,.32f)
             }
         }
     }
@@ -124,14 +93,17 @@ internal fun AtlasProvider(title: String, hint: String, count: Int, onClick: () 
     AtlasCard(Modifier.clickable(role = Role.Button, onClick = onClick)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(30.dp).clip(CircleShape).background(AtlasBlue.copy(alpha = .13f)),
-                contentAlignment = Alignment.Center) { AtlasDeviceIcon(AtlasDeviceTab.LIGHTS, AtlasBlue, Modifier.size(18.dp)) }
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(9.dp)).background(AtlasBlue.copy(alpha = .12f)),
+                contentAlignment = Alignment.Center) {
+                ReCasterIcon(if (title.contains("Hue")) Insignia.BRIDGE else Insignia.LIGHT,
+                    AtlasBlue, Modifier.size(25.dp), accent = Ivory)
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, color = Ivory, style = MaterialTheme.typography.titleMedium)
                 Text(hint, color = LilacMist, style = MaterialTheme.typography.bodySmall)
             }
             if (count > 0) Text(count.toString(), color = AtlasBlue, style = MaterialTheme.typography.labelLarge)
-            Text("›", color = AtlasBlue, style = MaterialTheme.typography.titleLarge)
+            ReCasterIcon(Insignia.NEXT, AtlasBlue, Modifier.size(19.dp))
         }
     }
 }
@@ -139,16 +111,9 @@ internal fun AtlasProvider(title: String, hint: String, count: Int, onClick: () 
 @Composable
 internal fun AtlasBridgeGlyph() {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(94.dp).semantics { contentDescription = "Hue Bridge center link button" }) {
-            val w = size.width
-            drawRoundRect(Color(0xFF18192D),Offset(w*.09f,w*.08f),Size(w*.82f,w*.84f),
-                cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.15f))
-            drawRoundRect(AtlasBlue.copy(alpha=.56f),Offset(w*.09f,w*.08f),Size(w*.82f,w*.84f),
-                cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.15f),style=Stroke(1.dp.toPx()))
-            val c=Offset(w*.5f,w*.46f)
-            drawCircle(AtlasBlue.copy(alpha=.10f),w*.25f,c)
-            drawCircle(AtlasBlue,w*.19f,c,style=Stroke(2.dp.toPx()))
-            for(i in -1..1) drawCircle(AtlasBlue.copy(alpha=.63f),w*.023f,Offset(w*(.5f+i*.13f),w*.76f))
+        Box(Modifier.size(88.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF242A3A))
+            .semantics { contentDescription = "Hue Bridge center link button" }, contentAlignment = Alignment.Center) {
+            ReCasterIcon(Insignia.BRIDGE, AtlasBlue, Modifier.size(69.dp), accent = Ivory)
         }
     }
 }
@@ -188,21 +153,9 @@ internal fun AtlasDuelScores(host: Int, guest: Int, label: String) {
 internal fun AtlasDuelCup(won: Boolean) {
     val ink=if(won) Color(0xFFECAE75) else AtlasBlue
     Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment=Alignment.Center) {
-        Canvas(Modifier.size(112.dp)) {
-            val w=size.width; val st=Stroke(2.dp.toPx(),cap=StrokeCap.Round)
-            drawCircle(ink.copy(alpha=.10f));drawCircle(ink.copy(alpha=.55f),radius=w*.45f,style=Stroke(1.dp.toPx()))
-            val cup=Path().apply {
-                moveTo(w*.33f,w*.3f); lineTo(w*.67f,w*.3f);lineTo(w*.64f,w*.48f)
-                quadraticTo(w*.63f,w*.62f,w*.5f,w*.63f)
-                quadraticTo(w*.37f,w*.62f,w*.36f,w*.48f);close()
-                moveTo(w*.33f,w*.35f);quadraticTo(w*.2f,w*.31f,w*.24f,w*.47f)
-                quadraticTo(w*.26f,w*.53f,w*.36f,w*.54f)
-                moveTo(w*.67f,w*.35f);quadraticTo(w*.8f,w*.31f,w*.76f,w*.47f)
-                quadraticTo(w*.74f,w*.53f,w*.64f,w*.54f)
-                moveTo(w*.50f,w*.63f);lineTo(w*.50f,w*.75f)
-                moveTo(w*.37f,w*.75f);lineTo(w*.63f,w*.75f)
-            }
-            drawPath(cup,ink,style=st)
+        Box(Modifier.size(104.dp).clip(CircleShape).background(ink.copy(alpha=.10f))
+            .border(1.dp,ink.copy(alpha=.55f),CircleShape),contentAlignment=Alignment.Center) {
+            ReCasterIcon(Insignia.TROPHY,ink,Modifier.size(66.dp),accent=Ivory)
         }
     }
 }
@@ -240,12 +193,7 @@ internal fun AtlasPatronusPicker(
                             trailingIcon=if(search.isEmpty()) null else ({
                                 IconButton(onClick={onQuery("")},
                                     modifier=Modifier.semantics {contentDescription="Clear search"}) {
-                                    Canvas(Modifier.size(17.dp)) {
-                                        val inset=3.dp.toPx()
-                                        val stroke=1.6.dp.toPx()
-                                        drawLine(LilacMist,Offset(inset,inset),Offset(size.width-inset,size.height-inset),stroke,StrokeCap.Round)
-                                        drawLine(LilacMist,Offset(size.width-inset,inset),Offset(inset,size.height-inset),stroke,StrokeCap.Round)
-                                    }
+                                    ReCasterIcon(Insignia.CLOSE, LilacMist, Modifier.size(22.dp))
                                 }
                             }))
                         val choices=com.lamontlabs.recaster.spell.SpiritFormCatalog.all
@@ -320,9 +268,8 @@ internal fun DuelLobbyAction(label: String, detail: String, expanded: Boolean? =
             Text(label,style=MaterialTheme.typography.titleMedium,color=Ivory)
             Text(detail,style=MaterialTheme.typography.bodySmall,color=LilacMist)
         }
-        Text(if(expanded==true) "−" else if(expanded==false) "+" else "›",
-            style=MaterialTheme.typography.titleLarge,color=EmberGold,
-            modifier=Modifier.clearAndSetSemantics {})
+        ReCasterIcon(when (expanded) { true -> Insignia.REMOVE; false -> Insignia.ADD; null -> Insignia.NEXT },
+            EmberGold, Modifier.size(21.dp))
     }
 }
 

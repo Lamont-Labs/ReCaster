@@ -1,6 +1,5 @@
 package com.lamontlabs.recaster
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,13 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -135,8 +129,11 @@ internal fun PaintedTitle(
     }
 }
 
-internal enum class DockMark(val destination: String, val label: String) {
-    BOOK("Spells", "Spells"), DUEL("Local Duel", "Duel"), DEVICES("Devices", "Devices"), WIZARD("Profile", "Wizard")
+internal enum class DockMark(val destination: String, val label: String, val glyph: Insignia, val enamel: Color) {
+    BOOK("Spells", "Spells", Insignia.GRIMOIRE, Color(0xFFF1D0A0)),
+    DUEL("Local Duel", "Duel", Insignia.DUEL, Color(0xFFFFB297)),
+    DEVICES("Devices", "Devices", Insignia.DEVICES, Color(0xFF9BDAD9)),
+    WIZARD("Profile", "Wizard", Insignia.WIZARD, Color(0xFFD1B8FF))
 }
 
 @Composable
@@ -158,63 +155,20 @@ internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
         DockMark.entries.forEach { item ->
             val selected = group == item.destination
             Box(
-                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(10.dp))
+                Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(10.dp))
                     .then(if (selected) Modifier.background(Brush.verticalGradient(
                         0f to Color(0xFF322D2E), 1f to Color(0xFF25252D))) else Modifier)
                     .selectable(selected, role = Role.Tab, onClick = { onPage(item.destination) })
                     .semantics { contentDescription = item.label },
                 contentAlignment = Alignment.Center
             ) {
-                ArcaneDockGlyph(item, Modifier.size(23.dp), if (selected) EmberGold else LilacMist)
+                ReCasterIcon(item.glyph, if (selected) EmberGold else Color(0xFFD8DDE7), Modifier.size(31.dp),
+                    accent = if (selected) Ivory else item.enamel)
                 if (selected) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     .size(width = 12.dp, height = 2.dp).background(EmberGold, CircleShape))
             }
         }
     }
-}
-
-@Composable
-private fun ArcaneDockGlyph(icon: DockMark, modifier: Modifier, tint: Color) {
-    Canvas(modifier) {
-        val w = size.width
-        fun p(x: Float, y: Float) = Offset(x * w, y * w)
-        val stroke = 1.45.dp.toPx()
-        fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(tint, p(x, y), p(x2, y2), stroke, StrokeCap.Round)
-        fun ring(x: Float, y: Float, r: Float) = drawCircle(tint, r * w, p(x, y), style = Stroke(stroke))
-        when (icon) {
-            DockMark.BOOK -> {
-                val book = Path().apply {
-                    moveTo(0.5f*w,0.32f*w); quadraticBezierTo(0.30f*w,0.10f*w,0.10f*w,0.24f*w)
-                    lineTo(0.10f*w,0.77f*w); quadraticBezierTo(0.32f*w,0.65f*w,0.5f*w,0.85f*w)
-                    quadraticBezierTo(0.69f*w,0.65f*w,0.90f*w,0.77f*w); lineTo(0.90f*w,0.24f*w)
-                    quadraticBezierTo(0.70f*w,0.10f*w,0.5f*w,0.32f*w)
-                }
-                drawPath(book, tint, style = Stroke(stroke)); line(0.50f,0.34f,0.50f,0.83f)
-                line(0.22f,0.43f,0.39f,0.44f); line(0.62f,0.44f,0.78f,0.43f)
-            }
-            DockMark.DUEL -> {
-                ring(0.30f,0.28f,0.13f); ring(0.71f,0.28f,0.13f)
-                drawArc(tint, 192f, 156f, false, p(0.08f,0.53f), Size(0.44f*w,0.57f*w), style = Stroke(stroke))
-                drawArc(tint, 192f, 156f, false, p(0.49f,0.53f), Size(0.44f*w,0.57f*w), style = Stroke(stroke))
-            }
-            DockMark.DEVICES -> {
-                ring(0.50f,0.42f,0.24f)
-                line(0.39f,0.64f,0.39f,0.78f); line(0.61f,0.64f,0.61f,0.78f); line(0.39f,0.78f,0.61f,0.78f)
-                line(0.43f,0.88f,0.57f,0.88f); line(0.50f,0.04f,0.50f,0.12f)
-                line(0.15f,0.18f,0.21f,0.24f); line(0.85f,0.18f,0.79f,0.24f)
-            }
-            DockMark.WIZARD -> {
-                drawPath(shield(w), tint, style = Stroke(stroke))
-                ring(0.50f,0.41f,0.10f); line(0.38f,0.62f,0.62f,0.62f)
-            }
-        }
-    }
-}
-
-private fun shield(w: Float) = Path().apply {
-    moveTo(0.5f*w,0.08f*w); lineTo(0.86f*w,0.23f*w); lineTo(0.79f*w,0.62f*w)
-    quadraticBezierTo(0.71f*w,0.80f*w,0.5f*w,0.93f*w)
-    quadraticBezierTo(0.29f*w,0.80f*w,0.21f*w,0.62f*w); lineTo(0.14f*w,0.23f*w); close()
 }
 
 internal fun houseAccent(house: WizardHouse): Color = when (house.name) {
@@ -228,13 +182,20 @@ internal fun houseAccent(house: WizardHouse): Color = when (house.name) {
 @Composable
 internal fun HouseShield(house: WizardHouse, size: Dp = 42.dp) {
     val tint = houseAccent(house)
+    val beast = when (house) {
+        WizardHouse.GRYFFINDOR -> Insignia.LION
+        WizardHouse.HUFFLEPUFF -> Insignia.BADGER
+        WizardHouse.RAVENCLAW -> Insignia.EAGLE
+        WizardHouse.SLYTHERIN -> Insignia.SERPENT
+        WizardHouse.NONE -> null
+    }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.matchParentSize()) {
-            drawPath(shield(this.size.width), tint.copy(alpha = 0.15f))
-            drawPath(shield(this.size.width), tint, style = Stroke(1.7.dp.toPx()))
+        if (beast == null) {
+            ReCasterIcon(Insignia.HOUSE, tint, Modifier.matchParentSize(), accent = tint)
+        } else {
+            ReCasterIcon(Insignia.HERALDRY, tint, Modifier.matchParentSize(), accent = tint.copy(alpha = .22f))
+            ReCasterIcon(beast, tint, Modifier.size(size * .60f))
         }
-        Text(if (house == WizardHouse.NONE) "·" else house.name.take(1), color = tint,
-            fontFamily = ArcaneDisplay, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -256,7 +217,7 @@ internal fun HouseChoices(selected: WizardHouse, onHouse: (WizardHouse) -> Unit)
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        HouseShield(house)
+                        HouseShield(house, 50.dp)
                         Text(house.name.lowercase().replaceFirstChar { it.uppercase() }, color = Ivory, textAlign = TextAlign.Center)
                     }
                 }
@@ -327,19 +288,14 @@ internal fun WizardPortrait(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(Modifier.weight(1f).selectable(false, role=Role.Button, onClick=onHouse)
                         .semantics { contentDescription="Choose House" }.padding(vertical=4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        HouseShield(house, 37.dp)
+                        HouseShield(house, 43.dp)
                         Text("HOUSE", style = MaterialTheme.typography.labelSmall, color = tint)
                         Text(houseName, style = MaterialTheme.typography.titleMedium, color = Ivory, textAlign = TextAlign.Center)
                     }
                     Column(Modifier.weight(1f).selectable(false, role=Role.Button, onClick=onPatronus)
                         .semantics { contentDescription="Choose Patronus" }.padding(vertical=4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Canvas(Modifier.size(37.dp)) {
-                            drawCircle(tint.copy(alpha = .18f), radius = size.minDimension * .43f)
-                            val d = size.minDimension * .25f
-                            drawLine(Ivory, center.copy(x = center.x - d), center.copy(x = center.x + d), 1.dp.toPx())
-                            drawLine(Ivory, center.copy(y = center.y - d), center.copy(y = center.y + d), 1.dp.toPx())
-                            drawCircle(Ivory, 2.dp.toPx())
-                        }
+                        ReCasterIcon(Insignia.PATRONUS, Color(0xFFB7CBF0), Modifier.size(43.dp),
+                            accent = if (patronus.isBlank()) AtlasBlue else Ivory)
                         Text("PATRONUS", style = MaterialTheme.typography.labelSmall, color = tint)
                         Text(patronus.ifBlank { "Not chosen" }, style = MaterialTheme.typography.titleMedium,
                             color = Ivory, textAlign = TextAlign.Center)
@@ -365,21 +321,8 @@ internal fun DeviceSummary(title: String, connected: Boolean, battery: Int?, sta
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(accent.copy(alpha = 0.10f), CircleShape),
                 contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(21.dp)) {
-                    val stroke = 1.45.dp.toPx()
-                    val w = size.width
-                    fun p(x: Float,y: Float) = Offset(x*w,y*w)
-                    fun ln(x: Float,y: Float,x2: Float,y2: Float) =
-                        drawLine(accent,p(x,y),p(x2,y2),stroke,StrokeCap.Round)
-                    if (title.contains("box",ignoreCase=true)) {
-                        drawRoundRect(accent,topLeft=p(.10f,.32f),size=Size(w*.8f,w*.48f),
-                            cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.08f),style=Stroke(stroke))
-                        ln(.12f,.51f,.88f,.51f);ln(.44f,.57f,.56f,.57f)
-                    } else {
-                        ln(.14f,.86f,.62f,.38f);ln(.66f,.12f,.66f,.35f);ln(.54f,.235f,.78f,.235f)
-                        ln(.81f,.36f,.88f,.43f)
-                    }
-                }
+                ReCasterIcon(if (title.contains("box", ignoreCase = true)) Insignia.BOX else Insignia.WAND,
+                    accent, Modifier.size(26.dp), accent = if (connected) Color(0xFFB9F9D9) else EmberGold)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = Ivory)

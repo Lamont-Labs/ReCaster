@@ -1,7 +1,6 @@
 package com.lamontlabs.recaster
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -10,10 +9,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -59,13 +56,7 @@ internal fun RitualAction(title: String, detail: String, onClick: () -> Unit, mo
                 Text(title, style = MaterialTheme.typography.titleMedium, color = Ivory)
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = LilacMist)
             }
-            Canvas(Modifier.size(18.dp)) {
-                val start = size.width * .30f
-                val end = size.width * .69f
-                val h = size.height * .5f
-                drawLine(EmberGold, Offset(start, h*.60f), Offset(end,h), 1.5.dp.toPx(), StrokeCap.Round)
-                drawLine(EmberGold, Offset(end,h), Offset(start, h*1.40f), 1.5.dp.toPx(), StrokeCap.Round)
-            }
+            ReCasterIcon(Insignia.NEXT, EmberGold, Modifier.size(21.dp))
         }
     }
 }
@@ -83,16 +74,12 @@ internal fun WandStatusBadge(state: WandBadgeState, modifier: Modifier = Modifie
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Canvas(Modifier.size(19.dp)) {
-            val w = size.width
-            drawCircle(tint.copy(alpha = .17f))
-            drawCircle(tint.copy(alpha = .72f), radius = w * .45f,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-            val tip = Offset(w*.68f,w*.31f)
-            drawLine(tint, Offset(w*.31f,w*.72f), tip, 1.25.dp.toPx(), StrokeCap.Round)
-            drawLine(tint, Offset(w*.59f,w*.31f), Offset(w*.77f,w*.31f), .8.dp.toPx(), StrokeCap.Round)
-            drawLine(tint, Offset(w*.68f,w*.22f), Offset(w*.68f,w*.40f), .8.dp.toPx(), StrokeCap.Round)
-        }
+        ReCasterIcon(when (state) {
+            WandBadgeState.GRIP -> Insignia.WAND_GRIP
+            WandBadgeState.READY -> Insignia.WAND_READY
+            WandBadgeState.PREPARING -> Insignia.WAND_WAIT
+            WandBadgeState.OFFLINE -> Insignia.WAND_OFF
+        }, tint, Modifier.size(21.dp), accent = tint)
         Text(state.label, style = MaterialTheme.typography.labelSmall, color = tint)
     }
 }

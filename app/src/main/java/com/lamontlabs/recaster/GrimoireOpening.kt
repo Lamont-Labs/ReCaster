@@ -87,7 +87,7 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (short) 0.dp else 6.dp)
             ) {
-                if (!short) ObservatorySeal(Modifier.size(if (compact) 29.dp else 40.dp))
+                if (!short) ReCasterIcon(Insignia.APERTURE, OpeningBrass, Modifier.size(if (compact) 29.dp else 40.dp), accent = Ivory)
                 Text(
                     "ReCaster", Modifier.semantics { heading() },
                     fontFamily = ArcaneDisplay, fontSize = headingSize.sp,
@@ -132,26 +132,6 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ObservatorySeal(modifier: Modifier) {
-    Canvas(modifier) {
-        val u = size.minDimension
-        val ink = OpeningBrass.copy(alpha = .92f)
-        drawCircle(ink, u * .435f, style = Stroke(.7.dp.toPx()))
-        drawCircle(ink.copy(alpha = .5f), u * .36f, style = Stroke(.55.dp.toPx()))
-        val lens = Path().apply {
-            moveTo(center.x, u * .17f)
-            quadraticTo(u * .57f, u * .41f, u * .77f, center.y)
-            quadraticTo(u * .57f, u * .59f, center.x, u * .83f)
-            quadraticTo(u * .43f, u * .59f, u * .23f, center.y)
-            quadraticTo(u * .43f, u * .41f, center.x, u * .17f)
-            close()
-        }
-        drawPath(lens, ink, style = Stroke(.9.dp.toPx()))
-        drawCircle(Ivory, u * .048f)
     }
 }
 
