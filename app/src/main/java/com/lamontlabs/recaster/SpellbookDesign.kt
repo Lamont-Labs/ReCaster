@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -266,6 +269,52 @@ private fun SpellStateSeal(seal: SpellSeal, modifier: Modifier, large: Boolean =
                 drawLine(edge, Offset(.50f * w, .59f * h), Offset(.50f * w, .68f * h), line, StrokeCap.Round)
             }
         }
+    }
+}
+
+/** Lazily rendered study begins with these three fixed chapters, in this order. */
+internal enum class SpellStudyChapter { ARTWORK, MASTERY, MOVEMENT }
+
+@Composable
+internal fun SpellStudyCasting(
+    unlocked: Boolean,
+    connected: Boolean,
+    gripReady: Boolean,
+    awaitingResult: Boolean,
+    armed: Boolean,
+    onConnect: () -> Unit,
+    onPractice: () -> Unit
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val status = when {
+        !unlocked -> "This spell is locked. You can still study its movement."
+        !connected -> "Study the path now, or connect your wand to practice here."
+        awaitingResult -> "Reading the cast…"
+        gripReady -> "Grip ready. Follow the path, then release."
+        armed -> "Practice armed. Hold the wand until its status turns blue."
+        else -> "When the wand status turns blue, draw the path in the air."
+    }
+    val tone = when {
+        !unlocked || !connected -> Parchment.copy(alpha = .86f)
+        gripReady && !awaitingResult -> Color(0xFFB8DAFF)
+        else -> Parchment
+    }
+    Column(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF282031), Color(0xFF17121F))))
+            .border(1.dp, BookGold.copy(alpha = .32f), shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text("AT THE WAND", style = MaterialTheme.typography.labelSmall, color = BookGold,
+            letterSpacing = 1.7.sp)
+        Text(status, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = tone, style = MaterialTheme.typography.bodyMedium)
+        if (unlocked) OutlinedButton(
+            onClick = if (connected) onPractice else onConnect,
+            enabled = !connected || (!armed && !gripReady && !awaitingResult),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (connected) "Practice with wand" else "Connect your wand") }
     }
 }
 

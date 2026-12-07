@@ -16,3 +16,15 @@ Reference: [original product and artwork case study](https://www.storyarcinc.com
 All painted backgrounds are original generated art prepared for ReCaster; no publisher artwork, audio, logos, or screenshots are embedded in the APK. Keep artwork and runtime data offline. The visual layer does not change the permanent signing key, package identifier, data stores, BLE transport, scoring, or how optional imports are handled.
 
 The signed-release emulator gate captures Welcome, Spellbook, Profile, Devices, Duel, the Lumos detail and movement study, then records simulated practice and confirms same-signer update retention. Animation scales are disabled for deterministic static captures; that test does not establish motion fidelity or physical hardware behavior.
+
+## Professional folio candidate
+
+The cover, first-cast ritual, illustrated spell cards, movement plate, live trace, and spell effects use the same ink, parchment, and antique-gold treatment. The Spellbook still opens the selected illustrated spell. Its movement section now has the original practice action beside the diagram instead of at the bottom of advanced tools. An offline user may read the guide, visit Devices, and return directly to the same spell's movement section. Practice appears only for unlocked spells. No import is needed to study a bundled guide; suggested paths remain distinct from licensed diagrams and are not recognition templates.
+
+Use this review checklist on an Android handset or emulator:
+1. Open from the launcher twice, including once with the app already in the background. Enter returns to the expected page.
+2. Spellbook → Lumos → Study movement. Open Devices from the study page with no wand, return, and confirm the guide is still for Lumos. Repeat with a locked spell and verify that it has no practice action.
+3. Verify the gesture diagram, live status, simulator label, Profile and Devices with larger Android font settings and animations disabled. Verify the cast action never becomes a simulator credit.
+4. Check a real matched cast, a miss, and an interrupted cast when the owner has the wand available. Check allowed effects and dismissal, and confirm practice progress and preferences survive a supported signed update. Simulator or emulator evidence does not substitute for these hardware checks.
+
+All release gates and signing material remain unchanged by this candidate.

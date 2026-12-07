@@ -1,9 +1,11 @@
 package com.lamontlabs.recaster
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -77,11 +80,19 @@ internal fun CastingStage(
     }
     val pulse = remember { Animatable(1f) }
     LaunchedEffect(feedback?.revision) {
-        pulse.snapTo(if (feedback?.outcome == CastVisualOutcome.MATCHED) 0f else 1f)
-        if (pulse.value != 1f) pulse.animateTo(1f, tween(durationMillis = 650))
+        val animate = feedback?.outcome == CastVisualOutcome.MATCHED && ValueAnimator.areAnimatorsEnabled()
+        pulse.snapTo(if (animate) 0f else 1f)
+        if (animate) pulse.animateTo(1f, tween(durationMillis = 650))
     }
 
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF100B18))) {
+    val frame = RoundedCornerShape(12.dp)
+    val statusColor = when {
+        !connected -> LilacMist
+        casting -> Color(0xFFC2D4FF)
+        else -> Color(0xFFACE8D1)
+    }
+    Box(Modifier.fillMaxWidth().clip(frame).background(Color(0xFF100B18))
+        .border(1.dp, EmberGold.copy(alpha = .32f), frame)) {
         PaintedBackdrop(PaintedScene.WAND, Modifier.matchParentSize(), cinematic = false)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             0f to Color(0xA0130D21), .30f to Color(0xE3100B19),
@@ -97,16 +108,43 @@ internal fun CastingStage(
             Text("Live casting", Modifier.semantics { heading() }, color = Ivory,
                 style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif,
                 textAlign = TextAlign.Center)
-            Text(if (!connected) "Wand offline" else if (casting) "Grip engaged" else "Wand connected",
-                color = if (connected) Color(0xFFACE8D1) else LilacMist,
-                style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+            Row(
+                Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF261D2D))
+                    .border(1.dp, statusColor.copy(alpha = .40f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Canvas(Modifier.size(8.dp)) {
+                    val mark = Path().apply {
+                        moveTo(center.x, 0f); lineTo(size.width, center.y)
+                        lineTo(center.x, size.height); lineTo(0f, center.y); close()
+                    }
+                    if (connected) drawPath(mark, statusColor)
+                    else drawPath(mark, statusColor, style = Stroke(1.dp.toPx()))
+                }
+                Text(if (!connected) "Wand offline" else if (casting) "Grip engaged" else "Wand connected",
+                    color = statusColor, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+            }
 
-            Canvas(Modifier.fillMaxWidth().height(222.dp).semantics {
-                contentDescription = if (trace.isEmpty()) "Wand trail, no motion shown"
-                    else "Projected wand movement trail"
-            }) {
+            val plate = RoundedCornerShape(8.dp)
+            Canvas(Modifier.fillMaxWidth().height(222.dp)
+                .clip(plate).background(Color(0xB90C0811))
+                .border(1.dp, EmberGold.copy(alpha = .24f), plate)
+                .semantics {
+                    contentDescription = if (!connected || trace.isEmpty()) "Wand trail, no motion shown"
+                        else "Projected wand movement trail"
+                }) {
                 val radius = size.minDimension * .44f
-                val motif = accent.copy(alpha = if (casting && motion) .39f else .23f)
+                val motif = EmberGold.copy(alpha = if (casting && motion) .44f else .26f)
+                val inset = 7.dp.toPx()
+                val cornerArm = 12.dp.toPx()
+                for (x in listOf(inset, size.width - inset)) for (y in listOf(inset, size.height - inset)) {
+                    val dx = if (x == inset) cornerArm else -cornerArm
+                    val dy = if (y == inset) cornerArm else -cornerArm
+                    drawLine(motif, Offset(x, y), Offset(x + dx, y), .9.dp.toPx())
+                    drawLine(motif, Offset(x, y), Offset(x, y + dy), .9.dp.toPx())
+                }
                 drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = .12f), Color.Transparent),
                     center = center, radius = radius * 1.1f), radius = radius * 1.1f)
                 drawCircle(motif, radius, style = Stroke(.8.dp.toPx()))
@@ -117,7 +155,7 @@ internal fun CastingStage(
                     drawLine(motif, center + unit * radius * if (index % 6 == 0) 1.06f else 1.02f,
                         center + unit * radius * 1.10f, .9.dp.toPx(), StrokeCap.Round)
                 }
-                if (trace.isEmpty()) {
+                if (!connected || trace.isEmpty()) {
                     val arm = 5.dp.toPx()
                     drawLine(motif, center - Offset(arm, 0f), center + Offset(arm, 0f), 1.dp.toPx())
                     drawLine(motif, center - Offset(0f, arm), center + Offset(0f, arm), 1.dp.toPx())
@@ -126,7 +164,7 @@ internal fun CastingStage(
                         drawCircle(accent.copy(alpha = (1f - phase) * .47f), radius * (.12f + phase * .64f),
                             center, style = Stroke(1.4.dp.toPx()))
                     }
-                } else if (connected) {
+                } else {
                     val range = castingTraceRange(trace)
                     fun point(p: ReferencePoint) = center + Offset(
                         (p.x / range).toFloat() * radius * .78f, (p.y / range).toFloat() * radius * .78f
@@ -163,8 +201,16 @@ internal fun CastingStage(
                     }
                 }
             }
-            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val receipt = RoundedCornerShape(8.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(receipt)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF281E2E), Color(0xFF191320))))
+                    .border(1.dp, accent.copy(alpha = .28f), receipt)
+                    .padding(horizontal = 13.dp, vertical = 10.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif,
                     textAlign = TextAlign.Center, color = accent)
                 Text(hint, style = MaterialTheme.typography.bodyMedium, color = Ivory, textAlign = TextAlign.Center)

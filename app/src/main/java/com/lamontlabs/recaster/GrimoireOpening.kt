@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -76,16 +77,28 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
             .69f to Color.Transparent, 1f to Color(0xD9100A10)
         )))
         val narrowOrShort = maxWidth < 350.dp || maxHeight < 510.dp
-        val fontCap = (maxWidth.value * .225f) / LocalDensity.current.fontScale
+        val coverTooling = maxHeight >= 310.dp
+        val fontScale = LocalDensity.current.fontScale
+        val buttonTooling = maxWidth >= 310.dp && fontScale <= 1.55f
+        val fontCap = (maxWidth.value * .225f) / fontScale
         val headingSize = minOf(if (narrowOrShort) 54f else 65f, fontCap)
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 22.dp)) {
-            Text(
-                "ReCaster", Modifier.align(Alignment.TopCenter)
-                    .padding(top = if (narrowOrShort) 26.dp else 46.dp).semantics { heading() },
-                fontFamily = FontFamily.Serif, fontSize = headingSize.sp, lineHeight = (headingSize * 1.16f).sp,
-                textAlign = TextAlign.Center, color = Ivory
-            )
-            val shape = RoundedCornerShape(12.dp)
+            if (coverTooling) {
+                RitualFolioCorners(Modifier.matchParentSize().padding(vertical = 12.dp), brass, strength = .34f)
+            }
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(top = if (narrowOrShort) 26.dp else 46.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    "ReCaster", Modifier.semantics { heading() },
+                    fontFamily = FontFamily.Serif, fontSize = headingSize.sp,
+                    lineHeight = (headingSize * 1.16f).sp, textAlign = TextAlign.Center, color = Ivory
+                )
+                if (coverTooling) RitualFolioRule(brass, Modifier.size(88.dp, 8.dp))
+            }
+            val shape = RoundedCornerShape(9.dp)
             Button(
                 onClick = {
                     if (!entering) {
@@ -100,15 +113,57 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .padding(bottom = if (narrowOrShort) 24.dp else 39.dp)
                     .widthIn(max = 315.dp).fillMaxWidth(.87f).heightIn(min = 57.dp)
-                    .border(1.5.dp, brass, shape),
+                    .border(1.dp, brass.copy(alpha = .76f), shape),
                 enabled = !entering, shape = shape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = leather.copy(alpha = .96f), contentColor = Ivory,
                     disabledContainerColor = leather.copy(alpha = .94f), disabledContentColor = Ivory
                 )
             ) {
-                Text("Enter", fontFamily = FontFamily.Serif, fontSize = 24.sp, lineHeight = 30.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (buttonTooling) RitualFolioRule(brass, Modifier.size(23.dp, 7.dp))
+                    Text("Enter", fontFamily = FontFamily.Serif, fontSize = 24.sp, lineHeight = 30.sp)
+                    if (buttonTooling) RitualFolioRule(brass, Modifier.size(23.dp, 7.dp))
+                }
             }
         }
+    }
+}
+
+/** Decorative folio tooling shared by the cover and the first-cast pages. */
+@Composable
+internal fun RitualFolioCorners(modifier: Modifier, tint: Color, strength: Float = .45f) {
+    Canvas(modifier) {
+        val inset = 5.dp.toPx()
+        val arm = minOf(19.dp.toPx(), size.minDimension * .18f)
+        if (size.minDimension <= inset * 2) return@Canvas
+        val stroke = .65.dp.toPx()
+        val ink = tint.copy(alpha = strength)
+        for ((x, dx) in listOf(inset to 1f, size.width - inset to -1f)) {
+            for ((y, dy) in listOf(inset to 1f, size.height - inset to -1f)) {
+                drawLine(ink, Offset(x, y + arm * dy), Offset(x, y), stroke, StrokeCap.Round)
+                drawLine(ink, Offset(x, y), Offset(x + arm * dx, y), stroke, StrokeCap.Round)
+                drawCircle(ink, 1.dp.toPx(), Offset(x + 4.dp.toPx() * dx, y + 4.dp.toPx() * dy))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RitualFolioRule(tint: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val ink = tint.copy(alpha = .64f)
+        val edge = minOf(2.4.dp.toPx(), size.minDimension / 3f)
+        val line = .65.dp.toPx()
+        drawLine(ink, Offset(0f, center.y), Offset(center.x - edge * 2, center.y), line)
+        drawLine(ink, Offset(center.x + edge * 2, center.y), Offset(size.width, center.y), line)
+        val lozenge = Path().apply {
+            moveTo(center.x, center.y - edge)
+            lineTo(center.x + edge, center.y)
+            lineTo(center.x, center.y + edge)
+            lineTo(center.x - edge, center.y)
+            close()
+        }
+        drawPath(lozenge, ink, style = Stroke(line))
     }
 }

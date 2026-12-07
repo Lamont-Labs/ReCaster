@@ -2,6 +2,7 @@ package com.lamontlabs.recaster
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,11 +10,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -49,16 +54,16 @@ internal fun FirstCastLesson(
         item {
             PaintedTitle(PaintedScene.SHOP, "THE WAND CEREMONY", "Ollivanders", height = 176.dp)
             Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(
-                progress = { (stage.ordinal + 1) / stages.toFloat() },
-                modifier = Modifier.fillMaxWidth(),
-                color = LessonGold
-            )
-            Spacer(Modifier.height(8.dp))
-            SignalPill("Lesson ${stage.ordinal + 1} of $stages", SignalMood.ACTION)
+            LessonProgress(stage.ordinal + 1, stages)
         }
         item {
-            Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(18.dp)) {
+            val folio = RoundedCornerShape(13.dp)
+            Box(
+                Modifier.fillMaxWidth().clip(folio)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF2A2035), Color(0xFF181322))))
+                    .border(1.dp, LessonGold.copy(alpha = .24f), folio)
+            ) {
+                RitualFolioCorners(Modifier.matchParentSize(), LessonGold, strength = .35f)
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     when (stage) {
                         CeremonyStage.SHOP -> {
@@ -89,15 +94,20 @@ internal fun FirstCastLesson(
                                 result == LessonResult.NO_MATCH -> "No match. Hold steady, then try again."
                                 else -> "Waiting for your grip"
                             }
+                            val feedbackInk = when {
+                                result == LessonResult.LUMOS -> Color(0xFFA6DFC2)
+                                gripReady -> Color(0xFFA2D8FF)
+                                else -> LessonGold
+                            }
                             Text(
                                 feedback,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                color = when {
-                                    result == LessonResult.LUMOS -> Color(0xFFA6DFC2)
-                                    gripReady -> Color(0xFFA2D8FF)
-                                    else -> LessonGold
-                                },
-                                style = MaterialTheme.typography.titleSmall
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(feedbackInk.copy(alpha = .09f))
+                                    .border(1.dp, feedbackInk.copy(alpha = .3f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                                color = feedbackInk, style = MaterialTheme.typography.titleSmall
                             )
                             if (!wandReady) OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text("Connect wand") }
                             if (result == LessonResult.LUMOS) Button(onClick = onStudy, modifier = Modifier.fillMaxWidth()) {
@@ -128,8 +138,29 @@ internal fun FirstCastLesson(
 }
 
 @Composable
+private fun LessonProgress(step: Int, count: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val tooling = maxWidth >= 230.dp && LocalDensity.current.fontScale <= 1.55f
+            if (tooling) RitualFolioRule(LessonGold, Modifier.size(42.dp, 7.dp).align(Alignment.CenterStart))
+            Text(
+                "Lesson $step of $count",
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = if (tooling) 46.dp else 4.dp),
+                style = MaterialTheme.typography.labelLarge, color = LessonGold
+            )
+            if (tooling) RitualFolioRule(LessonGold, Modifier.size(42.dp, 7.dp).align(Alignment.CenterEnd))
+        }
+        LinearProgressIndicator(
+            progress = { step / count.toFloat() },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), color = LessonGold,
+            trackColor = LessonGold.copy(alpha = .13f), drawStopIndicator = {}
+        )
+    }
+}
+
+@Composable
 internal fun LiveLessonTrace(trace: List<ReferencePoint>, liveMotion: Boolean) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(12.dp)
     Text(
         when {
             !liveMotion -> "Live trace unavailable until the wand supplies motion."
@@ -139,15 +170,27 @@ internal fun LiveLessonTrace(trace: List<ReferencePoint>, liveMotion: Boolean) {
         style = MaterialTheme.typography.bodySmall
     )
     if (liveMotion) Canvas(
-        Modifier.fillMaxWidth().heightIn(min = 154.dp, max = 190.dp).height(165.dp).clip(shape).background(Color(0xFF130F1E))
-            .semantics { contentDescription = "Live wand movement trace" }
+        Modifier.fillMaxWidth().heightIn(min = 154.dp, max = 190.dp).height(165.dp).clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF1E182C), Color(0xFF100D19))))
+            .border(1.dp, LessonGold.copy(alpha = .2f), shape).semantics { contentDescription = "Live wand movement trace" }
     ) {
-        drawCircle(LessonGold.copy(alpha = 0.22f), size.minDimension * 0.36f, style = Stroke(1.dp.toPx()))
+        val orbit = size.minDimension * .36f
+        val line = .7.dp.toPx()
+        val guide = LessonGold.copy(alpha = .22f)
+        drawCircle(guide, orbit, style = Stroke(line))
+        drawCircle(guide.copy(alpha = .12f), orbit + 5.dp.toPx(), style = Stroke(line))
+        for (axis in listOf(Offset(1f, 0f), Offset(0f, 1f))) {
+            for (direction in listOf(-1f, 1f)) {
+                val vector = axis * direction
+                drawLine(guide, center + vector * (orbit - 4.dp.toPx()),
+                    center + vector * (orbit + 8.dp.toPx()), line)
+            }
+        }
         val scale = size.minDimension / 180f
         fun position(p: ReferencePoint) = Offset(center.x + p.x.toFloat() * scale, center.y + p.y.toFloat() * scale)
         trace.zipWithNext().forEach { (a, b) ->
-            drawLine(LessonGold.copy(alpha = 0.30f), position(a), position(b), strokeWidth = 7.dp.toPx())
-            drawLine(LessonGold, position(a), position(b), strokeWidth = 2.dp.toPx())
+            drawLine(LessonGold.copy(alpha = 0.30f), position(a), position(b), strokeWidth = 7.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(LessonGold, position(a), position(b), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         }
         trace.lastOrNull()?.let { drawCircle(Color(0xFFFDF1CF), 4.dp.toPx(), position(it)) }
     }

@@ -1134,6 +1134,17 @@ class MainActivity : ComponentActivity() {
       }
        var selectedSpell by rememberSaveable{mutableStateOf("")}
        var showProgress by rememberSaveable { mutableStateOf(false) }
+       var spellToResumeFromDevices by rememberSaveable { mutableStateOf("") }
+       var resumeAtMovement by rememberSaveable { mutableStateOf(false) }
+       fun returnToSpellMovement() {
+        val origin = spellToResumeFromDevices
+        spellToResumeFromDevices = ""
+        if (SpellCatalog.find(origin) != null) {
+         selectedSpell = origin
+         resumeAtMovement = true
+         page = "Spells"
+        }
+       }
        val activeSpell = if (page == "Spells") SpellCatalog.find(selectedSpell) else null
        fun returnToLessonSpell() {
         val origin=lessonOriginSpell
@@ -1148,6 +1159,7 @@ class MainActivity : ComponentActivity() {
        BackHandler(enabled=page=="Spells" && activeSpell==null && showProgress) { showProgress=false }
        BackHandler(enabled=page=="Tutorial" && lessonOriginSpell.isNotBlank()) { returnToLessonSpell() }
        BackHandler(enabled=page=="Devices" && devicesFromLesson) { returnFromLessonDevices() }
+       BackHandler(enabled=page=="Devices" && spellToResumeFromDevices.isNotBlank()) { returnToSpellMovement() }
        DisposableEffect(page) {
         lessonActive = page == "Tutorial"
         onDispose { lessonActive = false }
@@ -1932,6 +1944,13 @@ class MainActivity : ComponentActivity() {
         key(entry.name) {
          val detailList = rememberLazyListState()
          val scope = rememberCoroutineScope()
+         val movementIndex = SpellStudyChapter.MOVEMENT.ordinal
+         LaunchedEffect(entry.name, resumeAtMovement) {
+          if (resumeAtMovement) {
+           detailList.scrollToItem(movementIndex)
+           resumeAtMovement = false
+          }
+         }
          LazyColumn(
           modifier = Modifier.weight(1f).fillMaxWidth(),
           state = detailList,
@@ -1944,17 +1963,38 @@ class MainActivity : ComponentActivity() {
           item(key = "spell-mastery") {
            SpellMastery(journey, onStudyMovement = {
             scope.launch {
-             if (android.animation.ValueAnimator.areAnimatorsEnabled()) detailList.animateScrollToItem(2)
-             else detailList.scrollToItem(2)
+             if (android.animation.ValueAnimator.areAnimatorsEnabled()) detailList.animateScrollToItem(movementIndex)
+             else detailList.scrollToItem(movementIndex)
             }
            })
           }
           item(key = "spell-guide") {
            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            practiceControls()
-            if (practiceTarget == null && practiceStatus.isNotBlank()) Text(practiceStatus)
             Text("Movement study", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif, color = ArcaneGold)
             MovementGuidePanel(entry.name)
+            SpellStudyCasting(
+             unlocked = journey.unlocked,
+             connected = wandReady,
+             gripReady = badgeGrip == PrimaryGripBadge.HELD,
+             awaitingResult = castVisualPending,
+             armed = practiceTarget == entry.name,
+             onConnect = {
+              leaveLessonNavigation()
+              spellToResumeFromDevices = entry.name
+              page = "Devices"
+             },
+             onPractice = {
+              cancelCalibrationPractice()
+              capturedTrace = emptyList()
+              capturedTarget = null
+              recognitionDetail = "Awaiting cast"
+              physicalPractice.arm(entry.name)
+              practiceTarget = entry.name
+              practiceStatus = "Cast the selected spell with your wand"
+             }
+            )
+            practiceControls()
+            if (practiceTarget == null && practiceStatus.isNotBlank()) Text(practiceStatus)
             if(wandReady) LiveLessonTrace(liveTrace, primaryMotion)
             Text("Overview", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif, color = ArcaneGold)
             Text(originalInfo["description"] ?: notes?.overview ?: entry.description)
@@ -2160,7 +2200,6 @@ class MainActivity : ComponentActivity() {
            }
             if(entry.name in importedNames)OutlinedButton(enabled=!activeCheckpointBlocked&&!interruptedCalibration&&!calibrationSavePending&&wandReady&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Calibrate local motion matching")}
             else Text("Optional local motion calibration needs a template; wand-native casting and practice do not.")
-           OutlinedButton(enabled=wandReady,onClick={cancelCalibrationPractice();capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
            Text("Simulator: ${stats.successes} successes in ${stats.attempts} attempts • no learning credit")
            Button(onClick={
             val simulator=VirtualWand({ event ->
@@ -2178,6 +2217,11 @@ class MainActivity : ComponentActivity() {
       } else {
       var showDiagnostics by rememberSaveable { mutableStateOf(false) }
       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+       if(spellToResumeFromDevices.isNotBlank()) item(key="return-to-spell-movement") {
+        OutlinedButton(onClick={returnToSpellMovement()},modifier=Modifier.fillMaxWidth()) {
+         Text("Back to ${spellToResumeFromDevices} movement")
+        }
+       }
        if(devicesFromLesson) item(key="return-to-wand-lesson") {
         OutlinedButton(onClick={returnFromLessonDevices()},modifier=Modifier.fillMaxWidth()) { Text("Back to wand tutorial") }
        }
@@ -2278,6 +2322,8 @@ class MainActivity : ComponentActivity() {
       }
       if(activeSpell == null) ArcaneDock(page) { destination ->
        leaveLessonNavigation()
+       spellToResumeFromDevices = ""
+       resumeAtMovement = false
        selectedSpell = ""
        page = destination
       }
