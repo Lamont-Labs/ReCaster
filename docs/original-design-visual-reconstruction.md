@@ -41,3 +41,13 @@ Archived Android listing artwork links back to the publisher's Google Play image
 | Onboarding, duel, devices | The studio and official help describe intended paths. Publisher listing comps show selected onboarding/profile and duel moments, not all runtime states. | Keep the documented ReCaster behavior and report unverified layouts. |
 
 References: [studio case study](https://www.storyarcinc.com/harrypotter), [Android listing archive index](https://chrome-stats.com/d/com.wb.goog.magiccasterwand), [official setup sequence](https://checkout.harrypottermagiccasterwand.com/pages/set-up-your-magic-caster-wand), [official Android casting help](https://checkout.harrypottermagiccasterwand.com/pages/cast-spells-with-the-magic-caster-wand). No archive images are included in source or APK. Exact fonts, art, timing, undocumented menus and hardware state are not claimed to match.
+
+## Extending the known design to undocumented screens
+
+Use the original retail and studio images as a design grammar, not as a claim that an unseen screen looked a particular way. The Spellbook shows tall illustration, a short serif title, and a clear foreground action. The Wizard screen shows small labels, minimal lines, a prominent wand, and an unobtrusive status. Apply those patterns before adding decoration.
+
+- **Home (inferred):** one featured painting and one primary study or lesson action. Its caption follows the real spell you last cast. Chapter shortcuts are illustrated in the Spellbook's visual treatment without losing Devices, Duelling Club, or More tools.
+- **Settings (inferred):** the original Wizard screen's quieter heading and hairline rules, without an extra cover image. Order real controls by use: spell effects first, then wand colors, setup and media tools, and finally reset/about. Nothing changes the default, saved value, or activation policy for a setting.
+- **Other undocumented variants:** keep error, permission, offline, and progress text legible and distinguish state with words rather than color alone. Use the same typography and restrained controls, but do not remove recovery actions to mimic a marketing screenshot.
+
+Status: compositions and hierarchy inferred from public references. No original publisher images, logos, fonts, or clips are bundled by this change.

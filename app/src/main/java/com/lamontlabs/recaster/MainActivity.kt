@@ -1170,34 +1170,24 @@ class MainActivity : ComponentActivity() {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
           val featuredSpell=SpellCatalog.find(lastSpell.substringBefore(" ("))?.name?: "Lumos"
-          PaintedTitle(
-           PaintedScene.WELCOME,
-           if(lastSpell=="None") "YOUR FIRST LESSON" else "RETURN TO YOUR MAGIC",
-           featuredSpell,
-           SpellCatalog.find(featuredSpell)?.description,
-           height = 295.dp
+          HomeStudySpread(
+           spell = featuredSpell,
+           firstLesson = lastSpell == "None",
+           ready = wandReady,
+           profileLabel = wizard.name.ifBlank { "Wizard profile" } + " · Level ${homeProgression.level}",
+           onStudy = {
+            if(lastSpell=="None"){ceremonyStage=CeremonyStage.SHOP;lessonResult=LessonResult.WAITING;page="Tutorial"}
+            else{page="Spells";selectedSpell=featuredSpell}
+           },
+           onWand = { page = if(wandReady) "Casting" else "Devices" },
+           onProfile = { page = "Profile" }
           )
-          Button(onClick={if(lastSpell=="None"){ceremonyStage=CeremonyStage.SHOP;lessonResult=LessonResult.WAITING;page="Tutorial"}else{page="Spells";selectedSpell=featuredSpell}},modifier=Modifier.fillMaxWidth()){
-           Text(if(lastSpell=="None")"Begin the lesson" else "Continue studying")
-          }
-          TextButton(onClick={page=if(wandReady)"Casting" else "Devices"},modifier=Modifier.fillMaxWidth()){
-           Text(if(wandReady)"Cast with your connected wand" else "Connect your wand")
-          }
-          TextButton(onClick={page="Profile"},modifier=Modifier.fillMaxWidth()){
-           Text(wizard.name.ifBlank{"Wizard profile"}+" · Level ${homeProgression.level}")
-          }
         }
-         item{
-          EditionDivider("CHOOSE YOUR CHAPTER")
-          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
-           listOf("Spellbook" to "Spells","Devices" to "Devices","Duel" to "Local Duel").forEach{(title,destination)->
-            OutlinedCard(onClick={page=destination},modifier=Modifier.weight(1f),shape=RoundedCornerShape(18.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xB51C1625))){
-             Column(Modifier.fillMaxWidth().padding(vertical=16.dp,horizontal=10.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
-              Text(when(destination){"Spells"->"✦";"Devices"->"◇";else->"⚔"},style=MaterialTheme.typography.headlineSmall,color=ArcaneGold)
-              Text(title,style=MaterialTheme.typography.labelLarge,color=Color(0xFFF1E8D8),maxLines=1)
-             }
-            }
-           }
+        item {
+         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+          Text("Choose your chapter", Modifier.semantics { heading() },
+           style = MaterialTheme.typography.titleLarge, color = Ivory)
+          HomeChapterStrip { destination -> page = destination }
          }
         }
         item{
@@ -1485,13 +1475,29 @@ class MainActivity : ComponentActivity() {
        val appVersion=remember {
         runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull()
        }
-       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        item{
-         PaintedTitle(PaintedScene.SHOP,"RECASTER","Settings",height=155.dp)
-         RitualHeading("PREFERENCES","Make it yours")
-         RitualAction("Replay welcome journey","Open the grimoire and replay the wand shop introduction.",onClick={onboarding=0})
-         RitualAction("Manage magic library","Open optional sounds, scenes, and gesture references.",onClick={page="Restore"})
-         RitualHeading("WAND APPEARANCE","Default wand color")
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(15.dp)){
+        item(key="preferences-title") {
+         Text("Settings", Modifier.semantics { heading() },
+          color=Ivory,style=MaterialTheme.typography.headlineLarge)
+        }
+        item(key="preferences-effects") {
+         ReferencePreferencesGroup("Spell effects", "Choose what happens after you cast.") {
+         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+          Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+           Text("Automatic payoff videos",style=MaterialTheme.typography.titleMedium)
+           Text("Play a built-in or imported scene after a matching spell.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+          }
+          Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it},modifier=Modifier.semantics{
+           contentDescription="Play spell scenes automatically"
+          })
+         }
+         Text("Wand and room effects need to be enabled each session.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+         RitualAction("Manage lighting configuration","Manage encrypted Home Assistant credentials or test a room scene.",onClick={page="Lighting"})
+         Text(savedLightingStatus,style=MaterialTheme.typography.bodySmall,color=LilacMist)
+         }
+        }
+        item(key="preferences-wand") {
+         ReferencePreferencesGroup("Wand appearance", "Default wand color") {
          wandColors.forEach{(name,rgb)->
           Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wandColor==rgb,onClick={settings.wandColor=rgb;changeWandColor(rgb)});Box(Modifier.size(24.dp).background(Color(0xFF000000.toInt() or rgb),CircleShape));Text(name,Modifier.padding(start=8.dp))}
          }
@@ -1506,26 +1512,19 @@ class MainActivity : ComponentActivity() {
            }
           }
          }
-        }
-        item {
-         RitualHeading("PLAYBACK & DEVICES","Spell effects","Choose what happens after you cast.")
-         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-          Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-           Text("Automatic payoff videos",style=MaterialTheme.typography.titleMedium)
-           Text("Play a built-in or imported scene after a matching spell.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
-          }
-          Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it},modifier=Modifier.semantics{
-           contentDescription="Play spell scenes automatically"
-          })
          }
-         Text("Wand and room effects need to be enabled each session.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
-         RitualAction("Manage lighting configuration","Manage encrypted Home Assistant credentials or test a room scene.",onClick={page="Lighting"})
-         Text(savedLightingStatus,style=MaterialTheme.typography.bodySmall,color=LilacMist)
         }
-        item {
-         RitualHeading("ABOUT","ReCaster",appVersion?.let{"Version "+it})
+        item(key="preferences-library") {
+         ReferencePreferencesGroup("Journey & magic library") {
+          RitualAction("Replay welcome journey","Open the grimoire and replay the wand shop introduction.",onClick={onboarding=0})
+          RitualAction("Manage magic library","Open optional sounds, scenes, and gesture references.",onClick={page="Restore"})
+         }
+        }
+        item(key="preferences-about") {
+         ReferencePreferencesGroup("About ReCaster",appVersion?.let { "Version " + it }) {
          Text("An unofficial companion for the Magic Caster Wand. Wizard profiles and spell progress stay on this phone.",style=MaterialTheme.typography.bodyMedium,color=LilacMist)
          OutlinedButton(enabled=!gatewayBusy,onClick={confirmPreferencesReset=true}){Text("Reset preferences and gateway")}
+         }
         }
        }
        if(confirmPreferencesReset)AlertDialog(
