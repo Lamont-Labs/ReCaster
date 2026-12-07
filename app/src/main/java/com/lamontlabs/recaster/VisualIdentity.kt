@@ -36,10 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lamontlabs.recaster.spell.WizardHouse
 
-internal val NightInk = Color(0xFF100815)
+internal val NightInk = Color(0xFF0E121A)
 internal val EmberGold = Color(0xFFE7C892)
 internal val Ivory = Color(0xFFF9F0E9)
-internal val LilacMist = Color(0xFFC8B7D1)
+internal val LilacMist = Color(0xFFCCC6CE)
 
 private fun serif(size: Int, height: Int) = TextStyle(
     fontFamily = ArcaneDisplay, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = height.sp, letterSpacing = .16.sp
@@ -55,9 +55,9 @@ internal fun ReCasterVisualTheme(content: @Composable () -> Unit) {
             secondaryContainer = Color(0xFF382B4B), onSecondaryContainer = Ivory,
             tertiary = EmberGold, background = NightInk, onBackground = Ivory,
             surface = MoonlitInk, onSurface = Ivory,
-            surfaceVariant = Color(0xFF302439), onSurfaceVariant = LilacMist,
-            surfaceContainer = Color(0xFF20182B), surfaceContainerHigh = Color(0xFF251E32),
-            outline = Color(0xFFA28AB0), outlineVariant = Color(0xFF503D58),
+            surfaceVariant = Color(0xFF272831), onSurfaceVariant = LilacMist,
+            surfaceContainer = Color(0xFF1B1F2A), surfaceContainerHigh = Color(0xFF252833),
+            outline = Color(0xFFA09AA7), outlineVariant = Color(0xFF45434D),
             error = Color(0xFFFFB8AD), onError = Color(0xFF480F0A)
         ),
         typography = Typography(
@@ -149,17 +149,18 @@ internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
         else -> active
     }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).clip(CircleShape)
-            .arcaneGlass(28.dp, EmberGold)
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(13.dp)).background(Color(0xFF141923))
+            .border(1.dp, Color(0xFF393944), RoundedCornerShape(13.dp))
             .selectableGroup().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         DockMark.entries.forEach { item ->
             val selected = group == item.destination
             Box(
-                Modifier.weight(1f).height(48.dp).clip(CircleShape)
-                    .then(if (selected) Modifier.background(Brush.verticalGradient(listOf(Color(0xFF49374D), Color(0xFF2B2238))))
-                        .arcaneGlass(28.dp, EmberGold, filled = false, emphasis = .72f) else Modifier)
+                Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(10.dp))
+                    .then(if (selected) Modifier.background(Brush.verticalGradient(
+                        0f to Color(0xFF322D2E), 1f to Color(0xFF25252D))) else Modifier)
                     .selectable(selected, role = Role.Tab, onClick = { onPage(item.destination) })
                     .semantics { contentDescription = item.label },
                 contentAlignment = Alignment.Center
@@ -356,11 +357,11 @@ internal fun DeviceSummary(title: String, connected: Boolean, battery: Int?, sta
     val accent = if (connected) Color(0xFF94D9B9) else LilacMist
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = Color(0xFF21152D),
-        shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF433351))
+        color = Color.Transparent,
+        shape = RoundedCornerShape(0.dp),
+        border = null
     ) {
-        Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.spacedBy(11.dp),
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(13.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(accent.copy(alpha = 0.10f), CircleShape),
                 contentAlignment = Alignment.Center) {
@@ -382,7 +383,11 @@ internal fun DeviceSummary(title: String, connected: Boolean, battery: Int?, sta
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = Ivory)
-                SignalPill(if (connected) "Connected" else "Not connected", if (connected) SignalMood.READY else SignalMood.QUIET)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(5.dp).background(accent, CircleShape))
+                    Text(if (connected) "Connected" else "Not connected", color = accent,
+                        style = MaterialTheme.typography.labelMedium)
+                }
                 if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall, color = LilacMist)
             }
             if (battery != null) {

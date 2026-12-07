@@ -75,7 +75,9 @@ def open_expelliarmus_from_gallery_top(click_text, require_screen):
 
 def verify_large_type(click_text, require_screen, snapshot):
     """Exercise the same navigation and modal actions with the larger Android type setting."""
+    require_screen('ReCaster')
     require_screen('Enter')
+    snapshot('opening-large-type.png')
     click_text('Enter')
     click_text('Wizard')
     click_text('Choose Patronus', scroll=True)
@@ -322,14 +324,22 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('Spellbook')
         command(['exec-out', 'screencap', '-p'], save='spellbook.png')
         shell('input', 'keyevent', 'KEYCODE_HOME')
-        shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN',
-              '-c', 'android.intent.category.LAUNCHER', '-f', '0x10200000',
-              '-n', APPLICATION_ID + '/.MainActivity', save='warm-launch.txt', timeout=240)
-        require_screen('ReCaster')
-        require_screen('Enter')
-        command(['exec-out', 'screencap', '-p'], save='warm-launch-opening.png')
-        click_text('Enter')
-        require_screen('Spellbook')
+        # Fresh and enlarged-text launches exercise reduced motion. This same
+        # install also has to navigate with the visual reveal enabled.
+        shell('settings', 'put', 'global', 'animator_duration_scale', '1')
+        try:
+            require(shell('settings', 'get', 'global', 'animator_duration_scale').strip() in (b'1', b'1.0'),
+                    'Could not enable Android motion for the warm launch')
+            shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN',
+                  '-c', 'android.intent.category.LAUNCHER', '-f', '0x10200000',
+                  '-n', APPLICATION_ID + '/.MainActivity', save='warm-launch.txt', timeout=240)
+            require_screen('ReCaster')
+            require_screen('Enter')
+            command(['exec-out', 'screencap', '-p'], save='warm-launch-opening.png')
+            click_text('Enter')
+            require_screen('Spellbook')
+        finally:
+            shell('settings', 'put', 'global', 'animator_duration_scale', '0')
         click_text('Wizard')
         require_screen('Your Wand')
         command(['exec-out', 'screencap', '-p'], save='wizard-profile.png')
@@ -488,7 +498,8 @@ def smoke(apk, update_apk, output, evidence):
                       release_certificate_sha256=release_checked['certificate_sha256'],
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True, opening_on_warm_launcher=True, opening_after_upgrade=True,
-                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
+                      opening_with_motion_and_reduced_motion=True,
+                      ui_screenshots=['welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],

@@ -44,9 +44,9 @@ internal val ArcaneReading = FontFamily(
     Font(R.font.recaster_reading_bold, FontWeight.Bold)
 )
 
-internal val MoonlitInk = Color(0xFF100E1C)
-internal val MoonlitPanel = Color(0xFF211B31)
-internal val MoonlitBlue = Color(0xFFAEBEFF)
+internal val MoonlitInk = Color(0xFF10141D)
+internal val MoonlitPanel = Color(0xFF222632)
+internal val MoonlitBlue = Color(0xFFB7CBF0)
 
 internal fun Modifier.arcaneGlass(
     radius: Dp,
@@ -56,20 +56,20 @@ internal fun Modifier.arcaneGlass(
 ): Modifier = this.drawWithCache {
     val rounding = CornerRadius(radius.toPx())
     val inset = 1.3.dp.toPx()
-    val glass = Brush.verticalGradient(listOf(MoonlitPanel, Color(0xFF171326), MoonlitInk))
+    val glass = Brush.verticalGradient(listOf(Color(0xFF1B202A), Color(0xFF151923)))
     val reflection = Brush.radialGradient(
-        listOf(tint.copy(alpha = .115f * emphasis), Color.Transparent),
+        listOf(tint.copy(alpha = .037f * emphasis), Color.Transparent),
         center = Offset(size.width * .33f, -size.height * .12f),
         radius = maxOf(size.width * .74f, size.height * .78f, 1f)
     )
     val edge = Brush.linearGradient(
-        0f to tint.copy(alpha = .58f * emphasis),
+        0f to tint.copy(alpha = .38f * emphasis),
         .4f to tint.copy(alpha = .22f * emphasis),
-        .72f to Color(0xFF483D61).copy(alpha = .42f * emphasis),
+        .72f to Color(0xFF454854).copy(alpha = .42f * emphasis),
         1f to tint.copy(alpha = .14f * emphasis),
         start = Offset.Zero, end = Offset(size.width, size.height)
     )
-    val hairline = Brush.horizontalGradient(listOf(Color.Transparent, tint.copy(alpha = .58f * emphasis), Color.Transparent))
+    val hairline = Brush.horizontalGradient(listOf(Color.Transparent, tint.copy(alpha = .38f * emphasis), Color.Transparent))
     onDrawWithContent {
         if (filled) {
             drawRoundRect(glass, cornerRadius = rounding)
@@ -91,15 +91,15 @@ internal fun ArcaneCommandButton(label: String, onClick: () -> Unit, enabled: Bo
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val glow = animateFloatAsState(if (pressed && enabled) 1f else 0f, tween(160), label = "command glow")
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(8.dp)
     Button(
         onClick = onClick, enabled = enabled, interactionSource = interactions,
         modifier = modifier.heightIn(min = 48.dp).clip(shape).drawWithCache {
             val lacquer = Brush.linearGradient(
-                listOf(Color(0xFF42478F), Color(0xFF2F326C), Color(0xFF21244C)),
+                listOf(Color(0xFFEFD4A5), Color(0xFFDDB980)),
                 start = Offset.Zero, end = Offset(size.width * .88f, size.height)
             )
-            val light = Brush.radialGradient(listOf(Color(0xFFADB7FF), Color.Transparent),
+            val light = Brush.radialGradient(listOf(Color(0xFFFBEBD1), Color.Transparent),
                 center = Offset(size.width * .48f, 0f), radius = maxOf(size.width * .52f, 1f))
             onDrawWithContent {
                 if (enabled) {
@@ -108,10 +108,10 @@ internal fun ArcaneCommandButton(label: String, onClick: () -> Unit, enabled: Bo
                 }
                 drawContent()
             }
-        }.arcaneGlass(12.dp, if (enabled) MoonlitBlue else LilacMist, filled = false,
+        }.arcaneGlass(8.dp, if (enabled) Ivory else LilacMist, filled = false,
             emphasis = if (enabled) 1f else .48f),
         shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFFFAF4FF),
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFF20170F),
             disabledContainerColor = Color(0xFF221C30), disabledContentColor = Color(0xFFB5A8BF))
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)

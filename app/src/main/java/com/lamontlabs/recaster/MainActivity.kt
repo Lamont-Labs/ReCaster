@@ -73,15 +73,10 @@ private fun ArcaneSigil(modifier:Modifier=Modifier){
 @Composable
 private fun ArcaneBackdrop(){
  Canvas(Modifier.fillMaxSize()){
-  drawRect(Brush.verticalGradient(listOf(Color(0xFF221A34),MoonlitInk,Color(0xFF08090F))))
-  drawCircle(Brush.radialGradient(listOf(Color(0x443F286F),Color.Transparent),center=Offset(size.width*0.5f,size.height*0.24f),radius=size.width),radius=size.width,center=Offset(size.width*0.5f,size.height*0.24f))
-  for(i in 0 until 68){
-   val x=((i*137+19)%997)/997f*size.width
-   val y=((i*263+71)%991)/991f*size.height
-   val tint=if(i%4==0) MoonlitBlue else ArcaneGold
-   if(i%9==0) drawCircle(tint.copy(alpha=.06f),radius=3.2.dp.toPx(),center=Offset(x,y))
-   drawCircle(tint.copy(alpha=0.09f+(i%5)*0.028f),radius=(0.45f+i%3*0.26f).dp.toPx(),center=Offset(x,y))
-  }
+  drawRect(Brush.verticalGradient(0f to Color(0xFF171B25), .50f to NightInk, 1f to Color(0xFF080B11)))
+  val light=Offset(size.width*.18f,size.height*.14f)
+  drawCircle(Brush.radialGradient(listOf(Color(0x204B688A),Color.Transparent),
+   center=light,radius=size.width.coerceAtLeast(1f)),radius=size.width,center=light)
  }
 }
 
@@ -1490,15 +1485,27 @@ class MainActivity : ComponentActivity() {
           onSettings={page="Settings"}, onHome={leaveLessonNavigation();page="Home"},
           onHouse={showHousePicker=true}, onPatronus={animalPickerOpen=true}
          )
-         Text("Successful casts: ${totals.sumOf{it.successes.toLong()}} · Mastered: ${progression.masteryCount} / ${totals.size}")
-          TextButton(onClick={showProgressDetails=true}){Text("How progress works")}
+         Column(Modifier.padding(top=12.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+         Text("CASTING RECORD",color=EmberGold,style=MaterialTheme.typography.labelMedium)
+         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(15.dp)){
+          JournalMetric("Successful casts",totals.sumOf{it.successes.toLong()}.toString(),Modifier.weight(1f))
+          JournalMetric("Mastered","${progression.masteryCount} / ${totals.size}",Modifier.weight(1f))
+         }
+         TextButton(onClick={showProgressDetails=true}){Text("How progress works")}
          OutlinedButton(onClick={selectedSpell="";showProgress=true;page="Spells"},modifier=Modifier.fillMaxWidth()){
           Text("Review spell mastery")
          }
-         Button(onClick={selectedSpell="";showProgress=false;page="Spells"},modifier=Modifier.fillMaxWidth()){Text("Explore my spellbook")}
-         RitualHeading("YOUR PROFILE","Customize your identity","Your name and choices are saved only on this phone.")
-         OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
-         Text("Choose your House",style=MaterialTheme.typography.titleMedium)
+         AtlasPrimary("Explore my spellbook",onClick={selectedSpell="";showProgress=false;page="Spells"},modifier=Modifier.fillMaxWidth())
+         }
+        }
+        item {
+         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+          HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+          RitualHeading("YOUR PROFILE","Customize your identity","Your name and choices are saved only on this phone.")
+          OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},
+           label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+          Text("Choose your House",style=MaterialTheme.typography.titleMedium)
+         }
         }
         item {
          HouseChoices(wizard.house) { house -> setHouse(house) }
@@ -1855,14 +1862,19 @@ class MainActivity : ComponentActivity() {
         item{
          if(localDuel?.finished!=false) {
           AtlasDuelHero()
-          Column(verticalArrangement=Arrangement.spacedBy(7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-           Text("Challenge a friend to a duel.",color=LilacMist,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-           AtlasPrimary("Host Duel",onClick={duelJoinFirst=false;page="Wi-Fi Duel"},modifier=Modifier.fillMaxWidth())
-           OutlinedButton(onClick={duelJoinFirst=true;page="Wi-Fi Duel"},modifier=Modifier.fillMaxWidth()){Text("Join Duel")}
-           TextButton(onClick={showDuelRules=true}){Text("How to play",color=AtlasBlue)}
-           TextButton(onClick={showOfflineDuel=!showOfflineDuel}){
-            Text(if(showOfflineDuel)"Hide local duel options" else "Play on this phone")
+          Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=17.dp),
+           verticalArrangement=Arrangement.spacedBy(10.dp)) {
+           Text("TWO PHONES  /  SAME WI-FI",color=EmberGold,style=MaterialTheme.typography.labelMedium)
+           Text("Challenge a friend to a duel.",color=Ivory,style=MaterialTheme.typography.bodyLarge)
+           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            AtlasPrimary("Host Duel",onClick={duelJoinFirst=false;page="Wi-Fi Duel"},modifier=Modifier.weight(1f))
+            OutlinedButton(onClick={duelJoinFirst=true;page="Wi-Fi Duel"},modifier=Modifier.weight(1f).heightIn(min=48.dp),
+             shape=RoundedCornerShape(8.dp)){Text("Join Duel",textAlign=androidx.compose.ui.text.style.TextAlign.Center)}
            }
+           HorizontalDivider(Modifier.padding(top=7.dp),color=MaterialTheme.colorScheme.outlineVariant)
+           DuelLobbyAction("Play on this phone","Local duel",showOfflineDuel){showOfflineDuel=!showOfflineDuel}
+           DuelLobbyAction("How to play","Rules and controls"){showDuelRules=true}
           }
          }
          if(showOfflineDuel||localDuel?.finished==false){
@@ -2485,19 +2497,20 @@ class MainActivity : ComponentActivity() {
         }
         AtlasDeviceTab.WAND -> {
        item(key="wand") {
-      AtlasCard {
+      WandSetupPanel {
        RitualHeading("WAND & PRESENTATION BOX",if(wandReady)"Your wand is connected" else "Add a Wand",
         if(wandReady)"Manage your wand and box below." else "Wake your wand and open the box before scanning.")
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        Button(onClick={
+        AtlasPrimary("Scan",onClick={
          devices.clear()
          if(transport.hasPermissions()) startUserDiscovery()
          else {
           discoveryRecovery.requireExplicitScan()
           permissionRequest.launch(transport.requiredPermissions())
          }
-        },modifier=Modifier.weight(1f)) { Text("Scan") }
-        OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()},modifier=Modifier.weight(1f)) { Text("Stop") }
+        },modifier=Modifier.weight(1f))
+        OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()},
+         modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(8.dp)) { Text("Stop") }
        }
        DiscoveryPresentation.permissionHelp(discoveryPermissionDenied,android.os.Build.VERSION.SDK_INT)?.let { help ->
         Text(help)

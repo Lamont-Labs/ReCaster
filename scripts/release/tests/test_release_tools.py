@@ -102,7 +102,7 @@ class ReleasePolicyTests(unittest.TestCase):
             self.assertIn(f"save='{filename}'", smoke)
         self.assertIn("open_spell_and_verify_back(click_text, 'Lumos')", smoke)
         self.assertIn("click_text('Follow the wand path', scroll=True)", smoke)
-        self.assertIn("ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png']", smoke)
+        self.assertIn("ui_screenshots=['welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png']", smoke)
 
     def test_large_type_walks_the_picker_and_uses_both_exit_actions(self):
         events = []
@@ -112,6 +112,7 @@ class ReleasePolicyTests(unittest.TestCase):
             lambda name: events.append(('image', name)),
         )
         self.assertIn(('tap', 'Choose Patronus', {'scroll': True}), events)
+        self.assertIn(('image', 'opening-large-type.png'), events)
         self.assertIn(('image', 'patronus-large-type.png'), events)
         self.assertIn(('screen', 'Choose this Patronus'), events)
         self.assertIn(('image', 'patronus-preview-large-type.png'), events)

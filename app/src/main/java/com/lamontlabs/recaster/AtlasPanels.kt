@@ -1,6 +1,7 @@
 package com.lamontlabs.recaster
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,8 +22,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -36,16 +42,14 @@ internal enum class AtlasDeviceTab(val label: String) { WAND("Wand"), LIGHTS("Li
 
 @Composable
 internal fun AtlasHeading(title: String, eyebrow: String, detail: String? = null) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 7.dp),
+    Column(Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(title, Modifier.semantics { heading() }, fontFamily = ArcaneDisplay,
             style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center, color = Ivory)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RitualFolioRule(AtlasBlue, Modifier.size(20.dp, 6.dp))
-            Text(eyebrow, color = AtlasBlue, style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.15.sp, textAlign = TextAlign.Center)
-            RitualFolioRule(AtlasBlue, Modifier.size(20.dp, 6.dp))
+            Text(eyebrow, color = AtlasBlue, style = MaterialTheme.typography.labelMedium,
+                letterSpacing = 1.sp, textAlign = TextAlign.Center)
         }
         detail?.let { Text(it, color = LilacMist, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
     }
@@ -69,9 +73,9 @@ internal fun AtlasDeviceTabs(selected: AtlasDeviceTab, onSelect: (AtlasDeviceTab
         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
         AtlasDeviceTab.entries.forEach { tab ->
             val active = tab == selected
-            val ink = if (active) AtlasBlue else LilacMist
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                .then(if (active) Modifier.arcaneGlass(8.dp, MoonlitBlue, emphasis = .66f) else Modifier)
+            val ink = if (active) EmberGold else LilacMist
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                .then(if (active) Modifier.background(Color(0xFF252631)) else Modifier)
                 .selectable(active, role = Role.Tab, onClick = { onSelect(tab) }).padding(top = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 AtlasDeviceIcon(tab, ink, Modifier.size(19.dp))
@@ -287,13 +291,62 @@ internal fun AtlasPatronusPicker(
 
 @Composable
 internal fun AtlasDuelHero() {
-    Box(Modifier.fillMaxWidth().heightIn(min=216.dp).clip(RoundedCornerShape(9.dp))) {
-        PaintedBackdrop(PaintedScene.DUEL,Modifier.matchParentSize(),cinematic=true)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            .25f to Color.Transparent,.82f to Color(0xC8110B1D),1f to Color(0xFF110B1D)
-        )))
-        Text("Duelling Club",Modifier.align(Alignment.BottomCenter).padding(horizontal=9.dp,vertical=13.dp)
-            .semantics {heading()},color=Ivory,fontFamily=ArcaneDisplay,
-            style=MaterialTheme.typography.headlineLarge,textAlign=TextAlign.Center)
+    val frame = RoundedCornerShape(10.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(frame)
+        .border(1.dp, Color(0xFF57504D), frame)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = (maxWidth * .69f).coerceIn(200.dp, 330.dp))) {
+            Image(painterResource(R.drawable.recaster_duel_hall), null, Modifier.matchParentSize(), contentScale=ContentScale.Crop)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                .37f to Color.Transparent, .74f to Color(0x770A1217), 1f to Color(0xF7091016)
+            )))
+            Column(Modifier.align(Alignment.BottomStart).padding(horizontal=19.dp, vertical=17.dp),
+                verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                RitualFolioRule(EmberGold, Modifier.size(47.dp, 7.dp))
+                Text("Duelling Club",Modifier.semantics {heading()},color=Ivory,fontFamily=ArcaneDisplay,
+                    style=MaterialTheme.typography.displaySmall)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DuelLobbyAction(label: String, detail: String, expanded: Boolean? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(6.dp))
+        .then(if(expanded==null) Modifier else Modifier.semantics {
+            stateDescription=if(expanded) "Expanded" else "Collapsed"
+        }).clickable(role=Role.Button,onClick=onClick).padding(horizontal=4.dp,vertical=7.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+            Text(label,style=MaterialTheme.typography.titleMedium,color=Ivory)
+            Text(detail,style=MaterialTheme.typography.bodySmall,color=LilacMist)
+        }
+        Text(if(expanded==true) "−" else if(expanded==false) "+" else "›",
+            style=MaterialTheme.typography.titleLarge,color=EmberGold,
+            modifier=Modifier.clearAndSetSemantics {})
+    }
+}
+
+@Composable
+internal fun JournalMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier.padding(vertical=5.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+        Text(value,fontFamily=ArcaneDisplay,style=MaterialTheme.typography.headlineLarge,
+            fontWeight=FontWeight.SemiBold,color=Ivory)
+        Text(label,style=MaterialTheme.typography.labelMedium,color=LilacMist)
+    }
+}
+
+@Composable
+internal fun WandSetupPanel(content: @Composable ColumnScope.() -> Unit) {
+    val frame = RoundedCornerShape(10.dp)
+    Column(Modifier.fillMaxWidth().clip(frame).background(Color(0xFF1A202A))
+        .border(1.dp,Color(0xFF41434D),frame)) {
+        Box(Modifier.fillMaxWidth().height(112.dp)) {
+            Image(painterResource(R.drawable.recaster_devices),null,Modifier.matchParentSize(),
+                contentScale=ContentScale.Crop,alignment=Alignment.Center)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                .37f to Color.Transparent,1f to Color(0xFF1A202A))))
+        }
+        Column(Modifier.fillMaxWidth().padding(start=15.dp,end=15.dp,bottom=14.dp),
+            verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
     }
 }
