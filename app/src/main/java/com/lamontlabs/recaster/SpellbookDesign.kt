@@ -30,12 +30,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.sp
@@ -69,20 +71,27 @@ internal fun SpellGalleryTile(
     name: String, onOpen: () -> Unit, modifier: Modifier = Modifier,
     journey: SpellJourneyStatus? = null
 ) {
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(11.dp)
     BoxWithConstraints(modifier) {
-        // Portrait panels follow the original boards, but can grow for longer labels.
-        val panelHeight = (maxWidth * 1.43f).coerceIn(174.dp, 265.dp)
+        // The studio's phone board uses tall portraits; the Play marketing grid is taller still.
+        val panelHeight = (maxWidth * 1.74f).coerceIn(188.dp, 296.dp)
+        val pathSize = (maxWidth * .68f).coerceIn(58.dp, 108.dp)
         Box(
             Modifier.fillMaxWidth().heightIn(min = panelHeight)
                 .clip(shape).background(BookInk)
-                .border(1.dp, if (journey?.mastered == true) BookGold.copy(alpha = .64f)
-                    else Parchment.copy(alpha = .14f), shape)
                 .clickable(role = Role.Button, onClickLabel = "Open spell study", onClick = onOpen)
+                .semantics {
+                    journey?.let {
+                        stateDescription = when {
+                            it.mastered -> "Mastered"
+                            !it.unlocked -> "Unlocks at level ${it.requiredLevel}"
+                            else -> "${it.masteryCasts} of ${it.goal} successful casts"
+                        }
+                    }
+                }
         ) {
             SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
             Box(Modifier.matchParentSize().background(ArtFade))
-            FolioPlate(Modifier.matchParentSize(), earned = journey?.mastered == true)
             journey?.seal?.let { seal ->
                 SpellStateSeal(seal, Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
@@ -91,19 +100,11 @@ internal fun SpellGalleryTile(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                SpellGestureMark(name, Modifier.size(58.dp))
+                SpellGestureMark(name, Modifier.size(pathSize))
                 Text(
                     name, style = MaterialTheme.typography.titleMedium,
                     fontFamily = FontFamily.Serif, textAlign = TextAlign.Center, color = Parchment
                 )
-                journey?.let {
-                    Text(when {
-                        it.mastered -> "Mastered"
-                        !it.unlocked -> "Unlocks at level ${it.requiredLevel}"
-                        else -> "${it.masteryCasts}/${it.goal} casts"
-                    }, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
-                        color = if (it.mastered) BookGold else Parchment.copy(alpha = .82f))
-                }
             }
         }
     }
@@ -118,7 +119,6 @@ internal fun SpellDetailHero(
         Box(Modifier.fillMaxWidth().height(illustrationHeight).align(Alignment.TopCenter)) {
             SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp, highDefinition = true)
             Box(Modifier.matchParentSize().background(StudyFade))
-            FolioPlate(Modifier.matchParentSize(), earned = journey.mastered, study = true)
         }
         Column(
             Modifier.fillMaxWidth().heightIn(min = illustrationHeight).padding(horizontal = 9.dp),
@@ -126,10 +126,7 @@ internal fun SpellDetailHero(
             verticalArrangement = Arrangement.Bottom
         ) {
             Spacer(Modifier.height(184.dp))
-            Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
-                GestureSeal(Modifier.matchParentSize())
-                SpellGestureMark(name, Modifier.size(122.dp), highDefinition = true)
-            }
+            SpellGestureMark(name, Modifier.size(150.dp), highDefinition = true)
             Text(
                 name, Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
@@ -158,72 +155,6 @@ internal fun SpellDetailHero(
                     drawLine(Parchment, left, Offset(size.width * .52f, size.height * .25f), 1.8.dp.toPx(), StrokeCap.Round)
                     drawLine(Parchment, left, Offset(size.width * .52f, size.height * .75f), 1.8.dp.toPx(), StrokeCap.Round)
                 }
-            }
-        }
-    }
-}
-
-/** Hairline book tooling, drawn in dp so embossing stays sharp at every density. */
-@Composable
-private fun FolioPlate(modifier: Modifier, earned: Boolean, study: Boolean = false) {
-    Canvas(modifier) {
-        val inset = (if (study) 8.dp else 5.dp).toPx()
-        val right = size.width - inset
-        val bottom = size.height - inset
-        if (right <= inset || bottom <= inset) return@Canvas
-        val edge = BookGold.copy(alpha = if (earned) .74f else .42f)
-        val faint = edge.copy(alpha = edge.alpha * .52f)
-        val stroke = .65.dp.toPx()
-        val arm = (if (study) 23.dp else 16.dp).toPx().coerceAtMost(size.width / 5f)
-        drawRoundRect(
-            faint, Offset(inset, inset), Size(right - inset, bottom - inset),
-            CornerRadius(2.dp.toPx()), style = Stroke(stroke)
-        )
-        for ((x, dirX) in listOf(inset to 1f, right to -1f)) {
-            for ((y, dirY) in listOf(inset to 1f, bottom to -1f)) {
-                val base = 3.dp.toPx()
-                val corner = Path().apply {
-                    moveTo(x + arm * dirX, y)
-                    quadraticTo(x + base * dirX, y + base * dirY, x, y + arm * dirY)
-                }
-                drawPath(corner, edge, style = Stroke(stroke, cap = StrokeCap.Round))
-            }
-        }
-        // Narrow gilt leaf edge; it never competes with the spell artwork.
-        if (!study) drawLine(faint, Offset(inset + stroke * 3, inset + arm),
-            Offset(inset + stroke * 3, bottom - arm), stroke)
-    }
-}
-
-@Composable
-private fun GestureSeal(modifier: Modifier) {
-    Canvas(modifier) {
-        val radius = size.minDimension * .47f
-        val width = .75.dp.toPx()
-        drawCircle(Brush.radialGradient(
-            0f to Color(0xC5100B18), .68f to Color(0xA8100B18),
-            .9f to Color(0x74100B18), 1f to Color.Transparent,
-            center = center, radius = radius * 1.13f
-        ), radius * 1.06f)
-        val ink = BookGold.copy(alpha = .42f)
-        val corner = center - Offset(radius, radius)
-        val square = Size(radius * 2f, radius * 2f)
-        repeat(4) { side ->
-            drawArc(ink, 12f + side * 90f, 66f, false, corner, square,
-                style = Stroke(width, cap = StrokeCap.Round))
-        }
-        for (axis in listOf(Offset(1f, 0f), Offset(0f, 1f))) {
-            for (direction in listOf(-1f, 1f)) {
-                val point = center + axis * (radius * direction)
-                val d = 2.dp.toPx()
-                val diamond = Path().apply {
-                    moveTo(point.x, point.y - d)
-                    lineTo(point.x + d, point.y)
-                    lineTo(point.x, point.y + d)
-                    lineTo(point.x - d, point.y)
-                    close()
-                }
-                drawPath(diamond, ink)
             }
         }
     }
@@ -357,41 +288,77 @@ internal fun SpellMastery(journey: com.lamontlabs.recaster.spell.SpellJourneySta
 }
 
 @Composable
-internal fun SpellbookMasthead(onHome: () -> Unit) {
-    Box(Modifier.fillMaxWidth()) {
+internal fun SpellbookMasthead(
+    level: Int,
+    showProgress: Boolean,
+    showSearch: Boolean,
+    onHome: () -> Unit,
+    onSearch: () -> Unit,
+    onProgress: () -> Unit
+) {
+    val homeControl: @Composable () -> Unit = {
         IconButton(
-            onClick = onHome, modifier = Modifier.align(Alignment.CenterStart).semantics {
+            onClick = onHome, modifier = Modifier.semantics {
                 contentDescription = "Home"
             }
         ) {
-            Canvas(Modifier.size(19.dp)) {
+            Canvas(Modifier.size(18.dp)) {
                 val w = size.width
                 val stroke = 1.45.dp.toPx()
                 fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
-                    drawLine(BookGold, Offset(x1*w, y1*w), Offset(x2*w, y2*w), stroke, StrokeCap.Round)
-                line(0.08f,0.52f,0.5f,0.11f); line(0.5f,0.11f,0.92f,0.52f)
-                line(0.2f,0.44f,0.2f,0.89f); line(0.2f,0.89f,0.8f,0.89f)
-                line(0.8f,0.89f,0.8f,0.44f)
+                    drawLine(Parchment, Offset(x1*w, y1*w), Offset(x2*w, y2*w), stroke, StrokeCap.Round)
+                line(.08f,.52f,.5f,.11f); line(.5f,.11f,.92f,.52f)
+                line(.2f,.44f,.2f,.89f); line(.2f,.89f,.8f,.89f); line(.8f,.89f,.8f,.44f)
             }
         }
-        Column(Modifier.align(Alignment.Center).padding(horizontal = 49.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("MAGIC CASTER", style = MaterialTheme.typography.labelSmall, color = BookGold,
-                textAlign = TextAlign.Center, letterSpacing = 2.1.sp)
+    }
+    val heading: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("MAGIC CASTER", style = MaterialTheme.typography.labelSmall, color = Parchment.copy(alpha = .76f),
+                textAlign = TextAlign.Center, letterSpacing = 1.45.sp)
             Text("Spellbook", Modifier.semantics { heading() }, fontFamily = FontFamily.Serif,
-                style = MaterialTheme.typography.headlineLarge, color = Parchment, textAlign = TextAlign.Center)
-            Canvas(Modifier.size(width = 104.dp, height = 7.dp)) {
-                val ink = BookGold.copy(alpha = .54f)
-                val gap = 7.dp.toPx()
-                val stroke = .75.dp.toPx()
-                drawLine(ink, Offset(0f, center.y), Offset(center.x - gap, center.y), stroke)
-                drawLine(ink, Offset(center.x + gap, center.y), Offset(size.width, center.y), stroke)
-                val gem = Path().apply {
-                    moveTo(center.x, 0f); lineTo(center.x + center.y, center.y)
-                    lineTo(center.x, size.height); lineTo(center.x - center.y, center.y); close()
+                style = MaterialTheme.typography.headlineSmall, color = Parchment, textAlign = TextAlign.Center)
+        }
+    }
+    val controls: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!showProgress) IconButton(onClick = onSearch, modifier = Modifier.semantics {
+                contentDescription = if (showSearch) "Hide search" else "Search & sort"
+            }) {
+                Canvas(Modifier.size(18.dp)) {
+                    val stroke = 1.4.dp.toPx()
+                    val c = Offset(size.width * .43f, size.height * .43f)
+                    drawCircle(Parchment, radius = size.width * .27f, center = c, style = Stroke(stroke))
+                    drawLine(Parchment, Offset(size.width * .64f, size.height * .64f),
+                        Offset(size.width * .91f, size.height * .91f), stroke, StrokeCap.Round)
                 }
-                drawPath(gem, ink, style = Stroke(stroke))
             }
+            IconButton(onClick = onProgress, modifier = Modifier.semantics {
+                contentDescription = if (showProgress) "Back to spells" else "Level $level · Mastery"
+            }) {
+                Box(Modifier.size(28.dp).clip(RoundedCornerShape(50)).background(Color(0xFF251B31))
+                    .border(1.dp, BookGold.copy(alpha = .65f), RoundedCornerShape(50)),
+                    contentAlignment = Alignment.Center) {
+                    Text(if (showProgress) "‹" else level.toString(), color = Parchment,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 62.dp)) {
+        if (maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.45f) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    homeControl()
+                    controls()
+                }
+                heading()
+            }
+        } else {
+            Box(Modifier.align(Alignment.CenterStart)) { homeControl() }
+            Box(Modifier.align(Alignment.Center).padding(horizontal = 88.dp, vertical = 5.dp)) { heading() }
+            Box(Modifier.align(Alignment.CenterEnd)) { controls() }
         }
     }
 }

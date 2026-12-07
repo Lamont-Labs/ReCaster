@@ -268,7 +268,8 @@ internal fun HouseChoices(selected: WizardHouse, onHouse: (WizardHouse) -> Unit)
 @Composable
 internal fun WizardPortrait(
     name: String, house: WizardHouse, patronus: String, wand: String, level: Int,
-    points: Int, pointsInLevel: Int, levelSize: Int, badges: Int, onSettings: () -> Unit
+    points: Int, pointsInLevel: Int, levelSize: Int, badges: Int, onSettings: () -> Unit,
+    onHome: () -> Unit
 ) {
     val tint = houseAccent(house)
     val portrait = when (house) {
@@ -278,48 +279,72 @@ internal fun WizardPortrait(
         WizardHouse.SLYTHERIN -> PaintedScene.SLYTHERIN
         WizardHouse.NONE -> PaintedScene.WAND
     }
-    val frame = RoundedCornerShape(19.dp)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 232.dp).clip(frame)
-            .border(1.dp, tint.copy(alpha = .42f), frame)) {
+    val shape = RoundedCornerShape(10.dp)
+    val houseName = house.takeUnless { it == WizardHouse.NONE }
+        ?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Not chosen"
+    val userName = name.ifBlank { "Wizard" }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.fillMaxWidth().clip(shape).background(NightInk)) {
             PaintedBackdrop(portrait, Modifier.matchParentSize(), cinematic = true)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                0f to NightInk.copy(alpha = .12f), .45f to Color.Transparent, 1f to NightInk
+                0f to NightInk.copy(alpha = .74f), .37f to NightInk.copy(alpha = .16f),
+                .52f to Color.Transparent, .73f to NightInk.copy(alpha = .19f), 1f to NightInk
             )))
-            CopperCornerwork(tint, Modifier.matchParentSize(), .68f)
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 19.dp, end = 19.dp, bottom = 16.dp, top = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                HouseShield(house, 30.dp)
-                Text("WIZARD RECORD", color = tint, style = MaterialTheme.typography.labelSmall)
-                Text(name.ifBlank { "Wizard" }, Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium, color = Ivory)
-                Text(wand.ifBlank { "Your Wand" }, style = MaterialTheme.typography.titleMedium, color = Ivory)
-                Text(listOfNotNull(
-                    house.takeUnless { it == WizardHouse.NONE }?.name?.lowercase()?.replaceFirstChar { it.uppercase() },
-                    patronus.takeIf { it.isNotBlank() }
-                ).joinToString(" · ").ifBlank { "Choose your House and Patronus below" },
-                    color = LilacMist, style = MaterialTheme.typography.bodySmall)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = onHome) { Text("Home", color = Ivory) }
+                    TextButton(onClick = onSettings) { Text("Settings", color = Ivory) }
+                }
+                Text(userName, Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineLarge, color = Ivory, textAlign = TextAlign.Center)
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(tint.copy(alpha = .25f))
+                        .border(1.dp, tint, CircleShape), contentAlignment = Alignment.Center) {
+                        Text(level.toString(), color = Ivory, style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { contentDescription = "Level $level" })
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        LinearProgressIndicator(
+                            progress = { (pointsInLevel.toFloat() / levelSize.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(), color = tint,
+                            trackColor = Color(0xFF46394E), drawStopIndicator = {}
+                        )
+                        Text("$pointsInLevel / $levelSize toward next level", color = Ivory,
+                            textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Spacer(Modifier.height(162.dp))
+                Text(wand.ifBlank { "Your Wand" }, style = MaterialTheme.typography.headlineMedium,
+                    color = Ivory, textAlign = TextAlign.Center)
+                Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        HouseShield(house, 37.dp)
+                        Text("HOUSE", style = MaterialTheme.typography.labelSmall, color = tint)
+                        Text(houseName, style = MaterialTheme.typography.titleMedium, color = Ivory, textAlign = TextAlign.Center)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Canvas(Modifier.size(37.dp)) {
+                            drawCircle(tint.copy(alpha = .18f), radius = size.minDimension * .43f)
+                            val d = size.minDimension * .25f
+                            drawLine(Ivory, center.copy(x = center.x - d), center.copy(x = center.x + d), 1.dp.toPx())
+                            drawLine(Ivory, center.copy(y = center.y - d), center.copy(y = center.y + d), 1.dp.toPx())
+                            drawCircle(Ivory, 2.dp.toPx())
+                        }
+                        Text("PATRONUS", style = MaterialTheme.typography.labelSmall, color = tint)
+                        Text(patronus.ifBlank { "Not chosen" }, style = MaterialTheme.typography.titleMedium,
+                            color = Ivory, textAlign = TextAlign.Center)
+                    }
+                }
             }
         }
-        EditionSurface(tint = tint) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                EditionStat("LEVEL", level.toString(), tint, Modifier.weight(1f))
-                EditionStat("XP", points.toString(), tint, Modifier.weight(1f))
-                EditionStat("MASTERY", badges.toString(), tint, Modifier.weight(1f))
-            }
-            LinearProgressIndicator(
-                progress = { (pointsInLevel.toFloat() / levelSize.coerceAtLeast(1)).coerceIn(0f,1f) },
-                modifier = Modifier.fillMaxWidth(), color = tint, trackColor = tint.copy(alpha = 0.18f)
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("$pointsInLevel / $levelSize toward next level", color = LilacMist, modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = onSettings) { Text("Settings") }
-            }
-        }
+        Text("$points XP · $badges mastery badges", color = LilacMist,
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 6.dp))
     }
-
 }
 
 @Composable

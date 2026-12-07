@@ -13,8 +13,13 @@ class MasteryReviewWiringTest {
     private val profile = activity.substringAfter("} else if(page==\"Profile\") {")
         .substringBefore("Text(\"Choose your House\"")
     @Test fun levelEntryOpensMasteryInsteadOfSearch() {
-        assertTrue(spells.contains("TextButton(onClick = { showProgress = !showProgress })"))
-        assertTrue(spells.contains("· Mastery") && spells.contains("Back to spells"))
+        val masthead = file.resolveSibling("SpellbookDesign.kt").readText()
+            .substringAfter("internal fun SpellbookMasthead(")
+            .substringBefore("private fun SpellGestureMark")
+        assertTrue(spells.contains("onProgress = { showProgress = !showProgress }"))
+        assertTrue(spells.contains("onSearch = { showSearch = !showSearch;"))
+        assertTrue(masthead.contains("IconButton(onClick = onProgress"))
+        assertTrue(masthead.contains("· Mastery") && masthead.contains("Back to spells"))
     }
     @Test fun profileLinksToTheSameReadOnlyReview() {
         assertTrue(profile.contains("selectedSpell=\"\";showProgress=true;page=\"Spells\""))

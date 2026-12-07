@@ -1095,7 +1095,7 @@ class MainActivity : ComponentActivity() {
       var lessonOriginSpell by rememberSaveable { mutableStateOf("") }
       var devicesFromLesson by rememberSaveable { mutableStateOf(false) }
       fun leaveLessonNavigation() { lessonOriginSpell=""; devicesFromLesson=false }
-      if(page!="Spells") BrassMasthead(wandBadgeState,onHome={leaveLessonNavigation();page="Home"},onProfile={leaveLessonNavigation();page="Profile"})
+      if(page!="Spells" && page!="Profile") BrassMasthead(wandBadgeState,onHome={leaveLessonNavigation();page="Home"},onProfile={leaveLessonNavigation();page="Profile"})
       else Box(Modifier.fillMaxWidth().padding(top=3.dp, bottom=2.dp),contentAlignment=Alignment.CenterEnd) {
        WandStatusBadge(wandBadgeState)
       }
@@ -1364,7 +1364,7 @@ class MainActivity : ComponentActivity() {
           wand=wizard.wandName.ifBlank{wizard.wandDesign?.name?.lowercase()?.replaceFirstChar{it.uppercase()} ?: "Your Wand"},
           level=progression.level, points=progression.learningXp, pointsInLevel=progression.learningXp % SpellbookJourney.ESTIMATED_XP_PER_LEVEL,
           levelSize=SpellbookJourney.ESTIMATED_XP_PER_LEVEL, badges=progression.masteryCount,
-          onSettings={page="Settings"}
+          onSettings={page="Settings"}, onHome={leaveLessonNavigation();page="Home"}
          )
          Text("Successful casts: ${totals.sumOf{it.successes.toLong()}} · Mastered: ${progression.masteryCount} / ${totals.size}")
           TextButton(onClick={showProgressDetails=true}){Text("How progress works")}
@@ -1838,15 +1838,14 @@ class MainActivity : ComponentActivity() {
         ) {
          item(key = "gallery-heading") {
           Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-           SpellbookMasthead(onHome = { page = "Home" })
-           Row(horizontalArrangement = Arrangement.Center) {
-            if (!showProgress) TextButton(onClick = { showSearch = !showSearch; if (!showSearch) spellSearch = "" }) {
-             Text(if (showSearch) "Hide search" else "Search & sort")
-            }
-            TextButton(onClick = { showProgress = !showProgress }) {
-             Text(if (showProgress) "Back to spells" else "Level ${progression.level} · Mastery")
-            }
-           }
+           SpellbookMasthead(
+            level = progression.level,
+            showProgress = showProgress,
+            showSearch = showSearch,
+            onHome = { page = "Home" },
+            onSearch = { showSearch = !showSearch; if (!showSearch) spellSearch = "" },
+            onProgress = { showProgress = !showProgress }
+           )
            if (showSearch && !showProgress) {
             OutlinedTextField(spellSearch, { spellSearch = it }, label = { Text("Find a spell") },
              singleLine = true, modifier = Modifier.fillMaxWidth())

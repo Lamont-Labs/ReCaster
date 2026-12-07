@@ -28,3 +28,16 @@ Use this review checklist on an Android handset or emulator:
 4. Check a real matched cast, a miss, and an interrupted cast when the owner has the wand available. Check allowed effects and dismissal, and confirm practice progress and preferences survive a supported signed update. Simulator or emulator evidence does not substitute for these hardware checks.
 
 All release gates and signing material remain unchanged by this candidate.
+
+## Android listing visual parity
+
+Archived Android listing artwork links back to the publisher's Google Play image CDN. These are promotional composites, not an authenticated recording of the discontinued app. They corroborate the studio's design boards on these points:
+
+| Surface | Reference-supported target | In this candidate |
+| --- | --- | --- |
+| Spellbook | Two narrow illustrated portraits per row; the white path is large and directly above the small serif title. | Taller portraits, larger paths, reduced visible chrome. Mastery and lock information remains in accessible state, seals, and the dedicated mastery view. |
+| Spell detail | Artwork fills the hero behind a large white gesture with a serif title and smaller pronunciation; no framed gesture medallion. | Removed the added portrait tooling and medallion; retained the large, crisp diagram and separate guide. |
+| Wizard | Centered name; thin progress rail with level seal above a vertical wand; House and Patronus are separate side-by-side identities. | Reordered the real profile to match that composition without copying original art, branding, or point values. |
+| Onboarding, duel, devices | The studio and official help describe intended paths. Publisher listing comps show selected onboarding/profile and duel moments, not all runtime states. | Keep the documented ReCaster behavior and report unverified layouts. |
+
+References: [studio case study](https://www.storyarcinc.com/harrypotter), [Android listing archive index](https://chrome-stats.com/d/com.wb.goog.magiccasterwand), [official setup sequence](https://checkout.harrypottermagiccasterwand.com/pages/set-up-your-magic-caster-wand), [official Android casting help](https://checkout.harrypottermagiccasterwand.com/pages/cast-spells-with-the-magic-caster-wand). No archive images are included in source or APK. Exact fonts, art, timing, undocumented menus and hardware state are not claimed to match.

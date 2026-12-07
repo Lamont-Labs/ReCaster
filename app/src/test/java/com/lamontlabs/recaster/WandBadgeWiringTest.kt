@@ -14,7 +14,7 @@ class WandBadgeWiringTest {
         assertTrue("Derive badge from primary status and readiness", app.contains("WandBadgeState.from(wandReady, status, badgeGrip)"))
     }
     @Test fun spellbookBranchHasSharedPinnedBadge() {
-        val start=app.indexOf("if(page!=\"Spells\") BrassMasthead")
+        val start=app.indexOf("if(page!=\"Spells\" && page!=\"Profile\") BrassMasthead")
         assertTrue(start>=0)
         assertTrue(app.substring(start, start+420).contains("WandStatusBadge(wandBadgeState)"))
     }
