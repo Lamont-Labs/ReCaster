@@ -248,6 +248,123 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
+ private val hueWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
+ private val hueGeneration=java.util.concurrent.atomic.AtomicLong()
+ private lateinit var hueStore:HueStore
+ private var hueSaved:HueCredential?=null
+ private var hueBridge:HueBridge?=null
+ private var hueBridgeId:String?=null
+ private var hueWifi:LocalWifi?=null
+ private var hueHost by mutableStateOf("")
+ private var hueLights by mutableStateOf(emptyList<HueLight>())
+ private var hueChosen by mutableStateOf(emptySet<String>())
+ private var hueBusy by mutableStateOf(false)
+ private var hueEnabled by mutableStateOf(false)
+ private var hueReadyToPair by mutableStateOf(false)
+ private var hueHasPairing by mutableStateOf(false)
+ private var hueStatus by mutableStateOf("")
+ private fun stopHue(clear:Boolean=false){
+  hueGeneration.incrementAndGet();hueEnabled=false
+  if(clear){
+   hueBridge=null;hueBridgeId=null;hueWifi=null;hueReadyToPair=false
+   hueLights=emptyList();hueChosen=emptySet()
+  }
+ }
+ private fun forgetHue(){
+  stopHue(true);hueSaved=null;hueHasPairing=false;hueHost=""
+  hueStatus=if(runCatching{hueStore.clear()}.isSuccess)"Hue pairing removed from this phone"
+   else "Could not completely remove the saved pairing"
+ }
+ private fun connectHue(pair:Boolean=false){
+  if(hueBusy)return
+  if(hueHasPairing&&hueSaved==null){hueStatus="Forget the unavailable Hue pairing before pairing again";return}
+  val wifi=runCatching{localWifi(this)}.getOrNull()
+  if(wifi==null){hueStatus="Connect to private Wi-Fi first";return}
+  val address=runCatching{hueAddress(hueHost,wifi.ip,wifi.prefix)}.getOrElse{
+   hueStatus="Enter the Bridge’s local IPv4 address on this Wi-Fi network";return
+  }
+  val ip=address.hostAddress?:return
+  val saved=hueSaved
+  val expectedPair=hueBridgeId
+  if(pair&&(!hueReadyToPair||expectedPair==null||hueWifi!=wifi||saved!=null))return
+  stopHue(true)
+  hueBusy=true;hueStatus=if(pair)"Waiting for your Hue Bridge…" else "Checking the Hue Bridge…"
+  val generation=hueGeneration.get()
+  hueWorker.execute {
+   val result=runCatching {
+    fun active()=hueGeneration.get()==generation&&localWifi(this)==wifi
+    check(active())
+    val ssl=hueRoots(resources.openRawResource(R.raw.hue_bridge_roots))
+    val bridge=HueBridge(HueHttpsTransport(address,ssl){url->
+     check(active())
+     wifi.network.openConnection(url,java.net.Proxy.NO_PROXY) as javax.net.ssl.HttpsURLConnection
+    })
+    val id=bridge.identify()
+    if(pair)check(id==expectedPair)
+    if(saved!=null)check(id==saved.bridgeId)
+    val auth=when {
+     pair -> bridge.pair(id,ip)
+     saved!=null -> HueCredential(id,ip,saved.key)
+     else -> null
+    }
+    val lights=auth?.let{bridge.lights(it)}.orEmpty()
+    Triple(bridge,id,auth to lights)
+   }
+   handler.post {
+    hueBusy=false
+    if(hueGeneration.get()==generation){
+     result.fold(onSuccess={ (bridge,id,connection)->
+      val (auth,lights)=connection
+      hueBridge=bridge;hueBridgeId=id;hueWifi=wifi;hueReadyToPair=auth==null
+      hueLights=lights
+      val savedOk=auth==null || saved?.address==ip || runCatching{hueStore.save(auth)}.isSuccess
+      if(auth!=null){hueSaved=auth;hueHasPairing=true}
+      hueStatus=when {
+       !savedOk -> "Connected for now, but this phone could not save the pairing"
+       auth==null -> "Bridge verified. Press the button on your Hue Bridge, then tap Pair."
+       lights.isEmpty() -> "Bridge connected. Add lights in the Philips Hue app first."
+       else -> "Choose which lights ReCaster can control"
+      }
+     },onFailure={ error->
+      if(error is HueLinkButtonRequired){hueBridgeId=expectedPair;hueWifi=wifi;hueReadyToPair=true}
+      hueStatus=when(error){
+       is HueLinkButtonRequired -> "Press your Hue Bridge’s link button, then tap Pair again."
+       is HueAuthorizationRejected -> "The Bridge rejected access. Forget this pairing and pair again."
+       else -> "Couldn’t verify the Hue Bridge. Check its IP, firmware and Wi-Fi."
+      }
+     })
+    }
+   }
+  }
+ }
+ private fun castHue(name:String){
+  if(!hueEnabled||hueBusy||hueChosen.isEmpty())return
+  val spell=displaySpellName(name)
+  if(RoomScenes.plan(spell,RoomTargets(listOf("light.hue"))).isEmpty())return
+  val bridge=hueBridge?:return
+  val auth=hueSaved?:return
+  val wifi=hueWifi?:return
+  if(runCatching{localWifi(this)}.getOrNull()!=wifi){
+   stopHue(true);hueStatus="Wi-Fi changed. Reconnect to your Hue Bridge.";return
+  }
+  val selected=hueLights.filter{it.id in hueChosen}
+  val generation=hueGeneration.get()
+  hueBusy=true
+  hueWorker.execute {
+   val result=runCatching{bridge.play(auth,spell,selected){
+    hueGeneration.get()==generation&&localWifi(this)==wifi
+   }}
+   handler.post {
+    hueBusy=false
+    if(hueGeneration.get()==generation){
+     if(result.getOrDefault(false))hueStatus="Hue Bridge accepted $spell"
+     else { stopHue();hueStatus=if(result.exceptionOrNull() is HueAuthorizationRejected)
+      "Hue pairing was rejected. Forget it and pair again."
+      else "Hue scene stopped. Check the Bridge and reconnect if needed." }
+    }
+   }
+  }
+ }
  private var tvReceiver:TvReceiver?=null
  private var tvWifi:LocalWifi?=null
  private var tvLink by mutableStateOf("")
@@ -758,6 +875,7 @@ class MainActivity : ComponentActivity() {
    previewLighting(match.name)
    val wasWifiRound = wifiDuel.underway
    if(!wasWifiRound&&lifxEnabled)castLifx(match.name)
+   if(!wasWifiRound&&hueEnabled)castHue(match.name)
    if(!wasWifiRound&&gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)){
     if(roomEnabled)roomCast(match.name) else LightingRules.defaults(true).action(match.name)?.let{gatewayRequest(it)}
    }
@@ -980,6 +1098,10 @@ class MainActivity : ComponentActivity() {
    if(activeCheckpointBlocked) calibrationHistoryStatus="Active checkpoint unavailable; explicit discard required"
   }
   settings=LocalSettings(this);autoVideo=settings.autoVideo;wandColor=settings.wandColor
+  hueStore=HueStore(this)
+  runCatching{hueStore.load()}.onSuccess{saved->
+   if(saved!=null){hueSaved=saved;hueHasPairing=true;hueHost=saved.address}
+  }.onFailure{hueHasPairing=true;hueStatus="Saved Hue pairing unavailable. Forget it to pair again."}
   secureLighting=SecureLightingStore(this)
   runCatching{secureLighting.load()}.onSuccess{saved->if(saved!=null){gatewayEndpoint=saved.endpoint;gatewayEntity=saved.entity;gatewayToken=saved.token;savedLightingStatus="Encrypted configuration loaded; verification required"}}.onFailure{savedLightingStatus="Saved configuration unavailable; clear and re-enter credentials"}
   traceStore=LocalTraceStore(this);traceCount=traceStore.files().size
@@ -1523,7 +1645,7 @@ class MainActivity : ComponentActivity() {
         item(key="preferences-about") {
          ReferencePreferencesGroup("About ReCaster",appVersion?.let { "Version " + it }) {
          Text("An unofficial companion for the Magic Caster Wand. Wizard profiles and spell progress stay on this phone.",style=MaterialTheme.typography.bodyMedium,color=LilacMist)
-         OutlinedButton(enabled=!gatewayBusy,onClick={confirmPreferencesReset=true}){Text("Reset preferences and gateway")}
+         OutlinedButton(enabled=!gatewayBusy&&!hueBusy,onClick={confirmPreferencesReset=true}){Text("Reset preferences and gateway")}
          }
         }
        }
@@ -1531,14 +1653,56 @@ class MainActivity : ComponentActivity() {
         onDismissRequest={confirmPreferencesReset=false},
         title={Text("Reset app preferences?")},
         text={Text("This restores default wand colors and playback, turns off hardware effects, and removes saved lighting credentials. It keeps your wizard profile, spell progress, and imported media.")},
-        confirmButton={TextButton(enabled=!gatewayBusy,onClick={
+        confirmButton={TextButton(enabled=!gatewayBusy&&!hueBusy,onClick={
          confirmPreferencesReset=false
          settings.reset();applyWandColor(settings.wandColor);transport.stopCastingGlow();secondTransport.stopCastingGlow()
          transport.interruptWelcome();secondTransport.interruptWelcome();autoVideo=false;hardwareEffects=false
-         boxEffects=false;lightingEnabled=false;clearLighting()
+         boxEffects=false;lightingEnabled=false;clearLighting();if(hueHasPairing)forgetHue() else stopHue(true)
         }){Text("Reset preferences",color=MaterialTheme.colorScheme.error)}},
         dismissButton={TextButton(onClick={confirmPreferencesReset=false}){Text("Keep preferences")}}
        )
+      } else if(page=="Hue") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         PaintedTitle(PaintedScene.DEVICES,"LIGHTS ON YOUR WI-FI","Philips Hue",height=172.dp)
+         Text("Set up your lights on a current Hue Bridge in the Philips Hue app. Bluetooth-only setup isn’t supported here.")
+         Text("Use the Bridge IP from the Hue app’s Bridge settings or your router. Put this phone on the same private network.")
+         OutlinedTextField(value=hueHost,onValueChange={value->
+          if(value.length<=15&&value.all{it in '0'..'9'||it=='.'}){
+           stopHue(true);hueHost=value;hueStatus=""
+          }
+         },enabled=!hueBusy,label={Text("Bridge IP address")},singleLine=true,modifier=Modifier.fillMaxWidth())
+         if(hueReadyToPair){
+          Button(enabled=!hueBusy,onClick={connectHue(pair=true)}){Text("Pair after pressing the Bridge button")}
+         } else {
+          Button(enabled=hueHost.isNotBlank()&&!hueBusy,onClick={connectHue()}){Text(if(hueHasPairing)"Reconnect to Hue Bridge" else "Verify Hue Bridge")}
+         }
+         if(hueStatus.isNotEmpty())Text(hueStatus)
+        }
+        items(hueLights,key={it.id}){light->
+         val checked=light.id in hueChosen
+         Row(verticalAlignment=Alignment.CenterVertically){
+          Checkbox(checked=checked,enabled=!hueBusy&&(checked||hueChosen.size<6),onCheckedChange={
+           stopHue()
+           hueChosen=if(it)hueChosen+light.id else hueChosen-light.id
+          })
+          Text(light.name + if(light.color) "" else " · White only")
+         }
+        }
+        item{
+         if(hueLights.isNotEmpty()){
+          Row(verticalAlignment=Alignment.CenterVertically){
+           Switch(checked=hueEnabled,enabled=hueChosen.isNotEmpty()&&(!hueBusy||hueEnabled),onCheckedChange={
+            if(it){invalidateGateway();stopLifx();hueEnabled=true}else stopHue()
+           })
+           Text("Enable selected lights for this session")
+          }
+          OutlinedButton(enabled=hueEnabled&&!hueBusy,onClick={castHue("Lumos")}){Text("Test Hue with Lumos")}
+         }
+         if(hueHasPairing)TextButton(enabled=!hueBusy,onClick={forgetHue()}){Text("Forget Hue pairing")}
+         TextButton(onClick={page="Devices"}){Text("Back to Devices")}
+        }
+       }
       } else if(page=="LIFX") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
@@ -1561,7 +1725,7 @@ class MainActivity : ComponentActivity() {
         item{
          Row(verticalAlignment=Alignment.CenterVertically){
           Switch(checked=lifxEnabled,enabled=lifxChosen.isNotEmpty()&&!lifxBusy,onCheckedChange={
-           if(it){invalidateGateway();lifxEnabled=true}else stopLifx()
+           if(it){invalidateGateway();stopHue();lifxEnabled=true}else stopLifx()
           })
           Text("Enable selected lights for this session")
          }
@@ -1605,7 +1769,7 @@ class MainActivity : ComponentActivity() {
          }
          Text(savedLightingStatus)
          Button(enabled=!gatewayBusy,onClick={gatewayRequest()}){Text("Test gateway")}
-         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=gatewayEnabled,enabled=gatewayVerified&&!gatewayBusy,onCheckedChange={gatewayEnabled=it;if(it)stopLifx() else stopRoom()});Text("Enable physical lighting")}
+         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=gatewayEnabled,enabled=gatewayVerified&&!gatewayBusy,onCheckedChange={gatewayEnabled=it;if(it){stopLifx();stopHue()} else stopRoom()});Text("Enable physical lighting")}
          if(gatewayBusy)CircularProgressIndicator()
          Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
           OutlinedButton(enabled=gatewayEnabled&&!gatewayBusy,onClick={gatewayRequest(LightingRule("Lumos",true))}){Text("Physical on")}
@@ -2261,6 +2425,7 @@ class MainActivity : ComponentActivity() {
       RitualHeading("ROOM MAGIC","Sound, lights & TV")
       RitualAction("Connect Bluetooth speaker","Use Android’s active media output for spell audio.",onClick={openSpeakerSettings()})
       RitualAction("Connect room lights","Set up room scenes through Home Assistant.",onClick={page="Lighting"})
+      RitualAction("Connect Philips Hue","Pair a Hue Bridge to use selected lights for spells.",onClick={page="Hue"})
       RitualAction("Find LIFX color bulbs","Discover compatible bulbs on your private Wi-Fi.",onClick={page="LIFX"})
       RitualAction("Open TV companion","Send supported spell scenes to a TV browser.",onClick={page="TV"})
       RitualAction("Open screen mirroring settings","Use your phone’s display controls and compatible screens.",onClick={
@@ -2350,10 +2515,12 @@ class MainActivity : ComponentActivity() {
  override fun onStop(){
   stopTV("TV session closed when ReCaster left the foreground")
   stopLifx(true)
+  if(hueEnabled||hueLights.isNotEmpty()||hueBusy||hueReadyToPair)hueStatus="Hue session ended. Reconnect when ready."
+  stopHue(true)
   handler.removeCallbacks(closeBackgroundDuel)
   if(wifiDuel.view.phase==WifiPhase.WAITING && wifiDuel.view.invite.isNotBlank())
    handler.postDelayed(closeBackgroundDuel,45_000)
   else wifiDuel.close()
   handler.removeCallbacks(discoveryTick);if(::transport.isInitialized)transport.stopScan();handler.removeCallbacks(castTimeout);handler.removeCallbacks(secondTimeout);resetMotion();resetSecond();stopRoom();gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { stopTV();stopLifx(true);lifxWorker.shutdownNow();handler.removeCallbacks(closeBackgroundDuel); wifiDuel.close(); handler.removeCallbacks(discoveryTick);handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
+ override fun onDestroy() { stopTV();stopHue(true);hueWorker.shutdownNow();stopLifx(true);lifxWorker.shutdownNow();handler.removeCallbacks(closeBackgroundDuel); wifiDuel.close(); handler.removeCallbacks(discoveryTick);handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }

@@ -328,6 +328,12 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('LIFX color bulbs')
         require_screen('Find LIFX bulbs')
         command(['exec-out', 'screencap', '-p'], save='lifx.png')
+        click_text('Devices')
+        click_text('Connect Philips Hue', scroll=True)
+        require_screen('Philips Hue')
+        require_screen('Bridge IP address')
+        require_screen('Verify Hue Bridge')
+        command(['exec-out', 'screencap', '-p'], save='hue.png')
         click_text('Duel')
         require_screen('Duelling Club')
         command(['exec-out', 'screencap', '-p'], save='duel.png')
@@ -400,7 +406,7 @@ def smoke(apk, update_apk, output, evidence):
                       release_certificate_sha256=release_checked['certificate_sha256'],
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True, opening_on_warm_launcher=True, opening_after_upgrade=True,
-                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
+                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'devices.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],

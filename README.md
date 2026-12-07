@@ -72,3 +72,11 @@ Next actions are release operations, not additional feature development: complet
 ### Signing infrastructure status — 2026-12-02
 
 The new permanent signer is enrolled in the `recaster-release` GitHub environment, restricted to `main`. PR #2 contains the release preflight, two-runner signer verification and v0.2.2 release gates. The new certificate requires a one-time uninstall of v0.2.1 before installing v0.2.2; uninstalling removes local app data. See [signing recovery and verification](docs/signing.md). Physical wand and box acceptance remains outstanding.
+
+## Philips Hue room lights
+
+Set up your Hue lights on an updated, HTTPS/API v2-capable Hue Bridge in the Philips Hue app. Put your phone on the same private network. In ReCaster, open **Devices → Connect Philips Hue**, enter the Bridge’s local IPv4 address (available in the Hue app’s Bridge settings or your router), and tap **Verify Hue Bridge**. Press the physical link button and tap **Pair after pressing the Bridge button**. Choose up to six individual lights, enable them for this session, then try **Test Hue with Lumos** or cast with the wand.
+
+Lumos, Lumos Maxima, Nox, Colovaria, Orchideous, Scourgify, and Ventus use the built-in room scenes. Color-capable lights get color changes; white lights use the available power and brightness controls. Bluetooth-only Hue bulbs aren’t supported. Only one room-lighting integration (Hue, LIFX, or Home Assistant) is armed at a time. Reconnect and select your lights again after leaving the app or changing Wi-Fi. The local Bridge application key is encrypted on this phone; forgetting the pairing removes the local copy, and you can revoke ReCaster’s access on the Hue side. No Hue cloud calls are made. Live Bridge/wand behavior still needs a hardware test.
+
+Bridge HTTPS uses only the Philips Hue / Signify Hue manufacturer roots and the bridge ID in the leaf certificate. Root lineage: [Hue HTTPS guidance](https://developers.meethue.com/develop/application-design-guidance/using-https/) and the [public root bundle used by hb-hue-tools](https://github.com/ebaauw/hb-hue-tools/blob/7d7e8f67ad399cb7882eacb0ec3837d19c74519d/lib/HueClient.js#L83-L115). No cleartext or self-signed-trust fallback.

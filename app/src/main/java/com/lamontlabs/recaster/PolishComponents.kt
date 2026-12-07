@@ -117,7 +117,7 @@ internal fun BrassMasthead(wandState: WandBadgeState, onHome: () -> Unit, onProf
 /** Up follows the visible parent instead of quitting from a detail or tool screen. */
 internal fun polishUpDestination(page: String): String? = when (page) {
     "Home" -> null
-    "TV", "LIFX", "Lighting" -> "Devices"
+    "TV", "LIFX", "Hue", "Lighting" -> "Devices"
     "Wi-Fi Duel", "Practice Duel", "Quick Draw", "Challenge" -> "Local Duel"
     "Achievements", "Settings" -> "Profile"
     "Restore", "Casting" -> "Spells"

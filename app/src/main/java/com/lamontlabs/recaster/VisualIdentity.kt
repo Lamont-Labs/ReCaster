@@ -143,7 +143,7 @@ internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
     val group = when (active) {
         "Casting", "Restore", "Tutorial" -> "Spells"
         "Challenge", "Quick Draw", "Practice Duel", "Wi-Fi Duel" -> "Local Duel"
-        "Lighting", "LIFX", "TV" -> "Devices"
+        "Lighting", "LIFX", "Hue", "TV" -> "Devices"
         "Achievements", "Settings" -> "Profile"
         else -> active
     }
