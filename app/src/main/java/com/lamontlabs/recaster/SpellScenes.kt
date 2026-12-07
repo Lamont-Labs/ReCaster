@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +87,7 @@ internal fun SpellSceneDialog(scene: RoomPayoff, patronus: String, onClose: () -
                         Text(
                             scene.title, modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = FontFamily.Serif, color = SceneIvory, textAlign = TextAlign.Center
+                            fontFamily = ArcaneDisplay, color = SceneIvory, textAlign = TextAlign.Center
                         )
                         Box(
                             Modifier.fillMaxWidth().aspectRatio(1.35f).clip(RoundedCornerShape(9.dp))
@@ -106,7 +105,7 @@ internal fun SpellSceneDialog(scene: RoomPayoff, patronus: String, onClose: () -
                             SceneEngraving(Modifier.matchParentSize(), SceneGold, inset = 4.dp)
                         }
                         if (form != null) Text(
-                            form.name, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif,
+                            form.name, style = MaterialTheme.typography.titleMedium, fontFamily = ArcaneDisplay,
                             color = SceneIvory, textAlign = TextAlign.Center
                         )
                         Text(

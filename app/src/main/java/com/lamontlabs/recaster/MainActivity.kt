@@ -34,7 +34,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,12 +73,14 @@ private fun ArcaneSigil(modifier:Modifier=Modifier){
 @Composable
 private fun ArcaneBackdrop(){
  Canvas(Modifier.fillMaxSize()){
-  drawRect(Brush.verticalGradient(listOf(Color(0xFF241831),ArcaneInk,Color(0xFF08070D))))
+  drawRect(Brush.verticalGradient(listOf(Color(0xFF221A34),MoonlitInk,Color(0xFF08090F))))
   drawCircle(Brush.radialGradient(listOf(Color(0x443F286F),Color.Transparent),center=Offset(size.width*0.5f,size.height*0.24f),radius=size.width),radius=size.width,center=Offset(size.width*0.5f,size.height*0.24f))
-  for(i in 0 until 90){
+  for(i in 0 until 68){
    val x=((i*137+19)%997)/997f*size.width
    val y=((i*263+71)%991)/991f*size.height
-   drawCircle(ArcaneGold.copy(alpha=0.10f+(i%5)*0.035f),radius=(0.5f+i%3*0.35f).dp.toPx(),center=Offset(x,y))
+   val tint=if(i%4==0) MoonlitBlue else ArcaneGold
+   if(i%9==0) drawCircle(tint.copy(alpha=.06f),radius=3.2.dp.toPx(),center=Offset(x,y))
+   drawCircle(tint.copy(alpha=0.09f+(i%5)*0.028f),radius=(0.45f+i%3*0.26f).dp.toPx(),center=Offset(x,y))
   }
  }
 }
@@ -1172,7 +1173,7 @@ class MainActivity : ComponentActivity() {
         item{
           Surface(Modifier.fillMaxWidth(), color=NightInk.copy(alpha=.72f), shape=RoundedCornerShape(10.dp)){
            Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){
-            Text(listOf("Enter the wand shop","Choose your Hogwarts House","A wand for your journey","Ready when you are")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
+            Text(listOf("Enter the wand shop","Choose your Hogwarts House","A wand for your journey","Ready when you are")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=ArcaneDisplay,color=ArcaneGold)
             Text(listOf(
              "A wand, a spellbook, and a little magic await.",
              "Select the House you want to add to your profile.",
@@ -1245,7 +1246,7 @@ class MainActivity : ComponentActivity() {
        androidx.compose.ui.window.Dialog(onDismissRequest={closePayoff()}){
         Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xF11C1428))){
          Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-          Text(when(event){MagicEvent.MISHAP->"Cast feedback";MagicEvent.CELEBRATION->"Practice milestone";MagicEvent.DUEL_INTRO->"Duel begins";else->"Wand effect"},style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=ArcaneGold)
+          Text(when(event){MagicEvent.MISHAP->"Cast feedback";MagicEvent.CELEBRATION->"Practice milestone";MagicEvent.DUEL_INTRO->"Duel begins";else->"Wand effect"},style=MaterialTheme.typography.headlineSmall,fontFamily=ArcaneDisplay,color=ArcaneGold)
           SpellIllustration(event.name,Modifier.fillMaxWidth().height(188.dp))
           Text(when(event){MagicEvent.MISHAP->"That movement was not recognized. Try again when ready.";MagicEvent.CELEBRATION->"A ReCaster practice milestone. Original level and badge rules remain unverified.";MagicEvent.DUEL_INTRO->"Prepare for a three-round ReCaster duel.";else->"An original ReCaster visual effect."})
           Text("Original ReCaster animation • no copied or licensed clip",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
@@ -1503,7 +1504,7 @@ class MainActivity : ComponentActivity() {
          HouseChoices(wizard.house) { house -> setHouse(house) }
         }
         item{
-         Text("Wand design",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
+         Text("Wand design",style=MaterialTheme.typography.titleLarge,fontFamily=ArcaneDisplay)
          if(wandReady) rememberedConnections.getString("primary_name",null)?.takeIf{it.isNotBlank()}?.let{
           Text("Connected wand: $it")
          }
@@ -1549,7 +1550,7 @@ class MainActivity : ComponentActivity() {
          if(previewSpirit&&selectedSpirit!=null)androidx.compose.ui.window.Dialog(onDismissRequest={previewSpirit=false}){
           Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF1C1428))){
            Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-            Text(selectedSpirit.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=ArcaneGold)
+            Text(selectedSpirit.name,style=MaterialTheme.typography.headlineSmall,fontFamily=ArcaneDisplay,color=ArcaneGold)
             SpiritFormArtwork(selectedSpirit,Modifier.fillMaxWidth().height(230.dp))
              Text("An original ReCaster illustration.")
             Button(onClick={previewSpirit=false}){Text("Close")}
@@ -1565,7 +1566,7 @@ class MainActivity : ComponentActivity() {
        }
         if(showHousePicker)AlertDialog(
          onDismissRequest={showHousePicker=false},
-         title={Text("Choose your Hogwarts House",fontFamily=FontFamily.Serif)},
+         title={Text("Choose your Hogwarts House",fontFamily=ArcaneDisplay)},
          text={HouseChoices(wizard.house){house->
           setHouse(house);wizardStatus=if(wizardStore.save(wizard))"House saved" else "Could not save House"
           showHousePicker=false
@@ -1687,7 +1688,7 @@ class MainActivity : ComponentActivity() {
          }
          if(hueReadyToPair)AlertDialog(
           onDismissRequest={stopHue(true)},
-          title={Text("Connect Hue Devices",fontFamily=FontFamily.Serif)},
+          title={Text("Connect Hue Devices",fontFamily=ArcaneDisplay)},
           text={Column{
            Text("Press the center button on your Hue Bridge, then choose Connect.")
            AtlasBridgeGlyph()
@@ -1895,7 +1896,7 @@ class MainActivity : ComponentActivity() {
         }
        }
        if(showDuelRules)AlertDialog(onDismissRequest={showDuelRules=false},
-        title={Text("How to play",fontFamily=FontFamily.Serif)},
+        title={Text("How to play",fontFamily=ArcaneDisplay)},
         text={Text("Connect both phones to the same home Wi-Fi, then pair a wand on each phone. One player hosts and the other joins. The first correct cast wins the round; three wins take the duel, with up to five rounds.")},
         confirmButton={TextButton(onClick={showDuelRules=false}){Text("Got it")}})
       } else if(page=="Quick Draw") {
@@ -1977,18 +1978,18 @@ class MainActivity : ComponentActivity() {
           }
           Box(Modifier.fillMaxWidth().height(160.dp),contentAlignment=Alignment.Center){
            ArcaneSigil(Modifier.size(160.dp))
-           Text(if(duelState.outcome==DuelOutcome.ACTIVE)"VS" else if(duelState.opponent<=0)"VICTORY" else "DUEL ENDED",fontFamily=FontFamily.Serif,color=ArcaneGold,style=MaterialTheme.typography.titleLarge)
+           Text(if(duelState.outcome==DuelOutcome.ACTIVE)"VS" else if(duelState.opponent<=0)"VICTORY" else "DUEL ENDED",fontFamily=ArcaneDisplay,color=ArcaneGold,style=MaterialTheme.typography.titleLarge)
           }
           Text("Turn ${duelState.turn} • ${duelState.outcome}",modifier=Modifier.align(Alignment.CenterHorizontally))
          }
-         Text("Choose your spell",style=MaterialTheme.typography.titleLarge,fontFamily=FontFamily.Serif)
+         Text("Choose your spell",style=MaterialTheme.typography.titleLarge,fontFamily=ArcaneDisplay)
         }
         items(listOf("Incendio","Wingardium Leviosa","Protego")){name->
          OutlinedCard(onClick={duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))){
           Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
            Text("✧",color=ArcaneGold,style=MaterialTheme.typography.headlineMedium)
            Spacer(Modifier.width(12.dp))
-           Text(name,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
+           Text(name,fontFamily=ArcaneDisplay,style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
           }
          }
         }
@@ -2174,7 +2175,7 @@ class MainActivity : ComponentActivity() {
           }
           item(key = "spell-guide") {
            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Movement study", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif, color = ArcaneGold)
+            Text("Movement study", style = MaterialTheme.typography.titleLarge, fontFamily = ArcaneDisplay, color = ArcaneGold)
             MovementGuidePanel(entry.name)
             SpellStudyCasting(
              unlocked = journey.unlocked,
@@ -2201,7 +2202,7 @@ class MainActivity : ComponentActivity() {
             practiceControls()
             if (practiceTarget == null && practiceStatus.isNotBlank()) Text(practiceStatus)
             if(wandReady) LiveLessonTrace(liveTrace, primaryMotion)
-            Text("Overview", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif, color = ArcaneGold)
+            Text("Overview", style = MaterialTheme.typography.titleLarge, fontFamily = ArcaneDisplay, color = ArcaneGold)
             Text(originalInfo["description"] ?: notes?.overview ?: entry.description)
             (originalInfo["notable_uses"] ?: notes?.notableUse)?.let { note ->
              Text("Notable uses",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
@@ -2424,7 +2425,7 @@ class MainActivity : ComponentActivity() {
           AtlasCard {
            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
-             Text("Excellent Cast!",fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=Ivory)
+             Text("Excellent Cast!",fontFamily=ArcaneDisplay,style=MaterialTheme.typography.titleLarge,color=Ivory)
              Text(entry.name,color=LilacMist,style=MaterialTheme.typography.labelMedium)
             }
             TextButton(onClick={seenCast=result.revision}){Text("Dismiss")}
@@ -2466,14 +2467,14 @@ class MainActivity : ComponentActivity() {
         }
         AtlasDeviceTab.SPEAKERS -> item(key="speakers") {
          AtlasCard {
-          Text("Bluetooth speakers",fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=Ivory)
+          Text("Bluetooth speakers",fontFamily=ArcaneDisplay,style=MaterialTheme.typography.titleLarge,color=Ivory)
           Text("Use your phone’s selected Bluetooth speaker for wand and spell audio.",color=LilacMist)
           AtlasPrimary("Connect Bluetooth speaker",onClick={openSpeakerSettings()},modifier=Modifier.fillMaxWidth())
          }
         }
         AtlasDeviceTab.TV -> item(key="tv") {
          AtlasCard {
-          Text("TV casting",fontFamily=FontFamily.Serif,style=MaterialTheme.typography.titleLarge,color=Ivory)
+          Text("TV casting",fontFamily=ArcaneDisplay,style=MaterialTheme.typography.titleLarge,color=Ivory)
           Text("Play Patronus, fire and storm scenes on a TV browser on the same home network.",color=LilacMist)
           AtlasPrimary("Open TV companion",onClick={page="TV"},modifier=Modifier.fillMaxWidth())
           TextButton(onClick={

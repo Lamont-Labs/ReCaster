@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,8 +91,7 @@ internal fun EditionSurface(
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier.fillMaxWidth().clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF2A2133), Color(0xFF191421))))
-            .border(1.dp, tint.copy(alpha = .30f), shape)
+            .arcaneGlass(14.dp, tint)
     ) {
         Box(
             Modifier.matchParentSize().padding(4.dp)
@@ -112,7 +110,7 @@ internal fun EditionStat(label: String, value: String, tint: Color, modifier: Mo
         modifier.padding(2.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text(value, color = Ivory, fontFamily = FontFamily.Serif,
+        Text(value, color = Ivory, fontFamily = ArcaneDisplay,
             style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Box(Modifier.widthIn(max = 26.dp).fillMaxWidth().height(1.dp)
             .background(tint.copy(alpha = .36f)))

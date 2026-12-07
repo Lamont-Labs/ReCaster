@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -43,7 +42,7 @@ internal val Ivory = Color(0xFFF9F0E9)
 internal val LilacMist = Color(0xFFC8B7D1)
 
 private fun serif(size: Int, height: Int) = TextStyle(
-    fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium, fontSize = size.sp, lineHeight = height.sp
+    fontFamily = ArcaneDisplay, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = height.sp, letterSpacing = .16.sp
 )
 
 @Composable
@@ -55,8 +54,9 @@ internal fun ReCasterVisualTheme(content: @Composable () -> Unit) {
             secondary = LilacMist, onSecondary = NightInk,
             secondaryContainer = Color(0xFF382B4B), onSecondaryContainer = Ivory,
             tertiary = EmberGold, background = NightInk, onBackground = Ivory,
-            surface = Color(0xFF190E22), onSurface = Ivory,
-            surfaceVariant = Color(0xFF30243B), onSurfaceVariant = LilacMist,
+            surface = MoonlitInk, onSurface = Ivory,
+            surfaceVariant = Color(0xFF302439), onSurfaceVariant = LilacMist,
+            surfaceContainer = Color(0xFF20182B), surfaceContainerHigh = Color(0xFF251E32),
             outline = Color(0xFF8A7294), outlineVariant = Color(0xFF503D58),
             error = Color(0xFFFFB8AD), onError = Color(0xFF480F0A)
         ),
@@ -64,13 +64,14 @@ internal fun ReCasterVisualTheme(content: @Composable () -> Unit) {
             displayLarge = serif(52, 57), displayMedium = serif(43, 48), displaySmall = serif(37, 42),
             headlineLarge = serif(33, 37), headlineMedium = serif(28, 33), headlineSmall = serif(24, 29),
             titleLarge = serif(21, 26),
-            titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-            bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-            bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
-            bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 18.sp),
-            labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.45.sp),
-            labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.55.sp),
-            labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+            titleMedium = TextStyle(fontFamily = ArcaneReading, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+            titleSmall = TextStyle(fontFamily = ArcaneReading, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+            bodyLarge = TextStyle(fontFamily = ArcaneReading, fontSize = 16.sp, lineHeight = 24.sp),
+            bodyMedium = TextStyle(fontFamily = ArcaneReading, fontSize = 14.sp, lineHeight = 21.sp),
+            bodySmall = TextStyle(fontFamily = ArcaneReading, fontSize = 12.sp, lineHeight = 18.sp),
+            labelSmall = TextStyle(fontFamily = ArcaneReading, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.45.sp),
+            labelMedium = TextStyle(fontFamily = ArcaneReading, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.55.sp),
+            labelLarge = TextStyle(fontFamily = ArcaneReading, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
         ),
         shapes = Shapes(
             extraSmall = RoundedCornerShape(5.dp), small = RoundedCornerShape(8.dp),
@@ -149,7 +150,7 @@ internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
     }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).clip(CircleShape)
-            .background(Color(0xF0201629)).border(1.dp, EmberGold.copy(alpha = .26f), CircleShape)
+            .arcaneGlass(28.dp, EmberGold)
             .selectableGroup().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
@@ -157,12 +158,13 @@ internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
             val selected = group == item.destination
             Box(
                 Modifier.weight(1f).height(48.dp).clip(CircleShape)
-                    .background(if (selected) Color(0xFF3B2D37) else Color.Transparent)
+                    .then(if (selected) Modifier.background(Brush.verticalGradient(listOf(Color(0xFF49374D), Color(0xFF2B2238))))
+                        .arcaneGlass(28.dp, EmberGold, filled = false, emphasis = .72f) else Modifier)
                     .selectable(selected, role = Role.Tab, onClick = { onPage(item.destination) })
                     .semantics { contentDescription = item.label },
                 contentAlignment = Alignment.Center
             ) {
-                ArcaneDockGlyph(item, Modifier.size(24.dp), if (selected) EmberGold else LilacMist)
+                ArcaneDockGlyph(item, Modifier.size(23.dp), if (selected) EmberGold else LilacMist)
                 if (selected) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     .size(width = 12.dp, height = 2.dp).background(EmberGold, CircleShape))
             }
@@ -231,7 +233,7 @@ internal fun HouseShield(house: WizardHouse, size: Dp = 42.dp) {
             drawPath(shield(this.size.width), tint, style = Stroke(1.7.dp.toPx()))
         }
         Text(if (house == WizardHouse.NONE) "·" else house.name.take(1), color = tint,
-            fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleMedium)
+            fontFamily = ArcaneDisplay, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -298,7 +300,7 @@ internal fun WizardPortrait(
                     TextButton(onClick = onHome) { Text("Home", color = Ivory) }
                     TextButton(onClick = onSettings) { Text("Settings", color = Ivory) }
                 }
-                Text(userName, Modifier.semantics { heading() },fontFamily=FontFamily.Serif,
+                Text(userName, Modifier.semantics { heading() },fontFamily=ArcaneDisplay,
                     style = MaterialTheme.typography.headlineLarge, color = Ivory, textAlign = TextAlign.Center)
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {

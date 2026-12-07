@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,8 +92,11 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
             ) {
                 Text(
                     "ReCaster", Modifier.semantics { heading() },
-                    fontFamily = FontFamily.Serif, fontSize = headingSize.sp,
-                    lineHeight = (headingSize * 1.16f).sp, textAlign = TextAlign.Center, color = Ivory
+                    fontFamily = ArcaneDisplay, fontSize = headingSize.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    lineHeight = (headingSize * 1.16f).sp, textAlign = TextAlign.Center, color = Ivory,
+                    style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(
+                        Color(0xC9291323), Offset(0f, 4f), 16f))
                 )
                 if (coverTooling) RitualFolioRule(brass, Modifier.size(88.dp, 8.dp))
             }
@@ -122,7 +124,7 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (buttonTooling) RitualFolioRule(brass, Modifier.size(23.dp, 7.dp))
-                    Text("Enter", fontFamily = FontFamily.Serif, fontSize = 24.sp, lineHeight = 30.sp)
+                    Text("Enter", fontFamily = ArcaneDisplay, fontSize = 24.sp, lineHeight = 30.sp)
                     if (buttonTooling) RitualFolioRule(brass, Modifier.size(23.dp, 7.dp))
                 }
             }

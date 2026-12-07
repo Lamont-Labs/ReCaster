@@ -25,14 +25,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val AtlasBlue = Color(0xFF9AA8FF)
-private val AtlasPlum = Color(0xFF20132F)
-private val AtlasPanel = Color(0xFF271D3C)
+internal val AtlasBlue = MoonlitBlue
 private val AtlasRule = Color(0xFF544565)
 
 internal enum class AtlasDeviceTab(val label: String) { WAND("Wand"), LIGHTS("Lights"), SPEAKERS("Speakers"), TV("TV") }
@@ -42,29 +39,27 @@ internal fun AtlasHeading(title: String, eyebrow: String, detail: String? = null
     Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, Modifier.semantics { heading() }, fontFamily = FontFamily.Serif,
+        Text(title, Modifier.semantics { heading() }, fontFamily = ArcaneDisplay,
             style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center, color = Ivory)
-        Text(eyebrow, color = AtlasBlue, style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 1.15.sp, textAlign = TextAlign.Center)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RitualFolioRule(AtlasBlue, Modifier.size(20.dp, 6.dp))
+            Text(eyebrow, color = AtlasBlue, style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.15.sp, textAlign = TextAlign.Center)
+            RitualFolioRule(AtlasBlue, Modifier.size(20.dp, 6.dp))
+        }
         detail?.let { Text(it, color = LilacMist, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
     }
 }
 
 @Composable
 internal fun AtlasPrimary(label: String, onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {
-    Button(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(7.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF526AE7), contentColor = Color.White)) {
-        Text(label, textAlign = TextAlign.Center)
-    }
+    ArcaneCommandButton(label, onClick, enabled, modifier)
 }
 
 @Composable
 internal fun AtlasCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    Column(modifier.fillMaxWidth().clip(shape)
-        .background(Brush.verticalGradient(listOf(AtlasPanel, AtlasPlum)))
-        .border(1.dp, AtlasRule.copy(alpha = .65f), shape).padding(13.dp),
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier.fillMaxWidth().clip(shape).arcaneGlass(14.dp, MoonlitBlue, emphasis = .76f).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
@@ -76,6 +71,7 @@ internal fun AtlasDeviceTabs(selected: AtlasDeviceTab, onSelect: (AtlasDeviceTab
             val active = tab == selected
             val ink = if (active) AtlasBlue else LilacMist
             Column(Modifier.weight(1f).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                .then(if (active) Modifier.arcaneGlass(8.dp, MoonlitBlue, emphasis = .66f) else Modifier)
                 .selectable(active, role = Role.Tab, onClick = { onSelect(tab) }).padding(top = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 AtlasDeviceIcon(tab, ink, Modifier.size(19.dp))
@@ -162,7 +158,7 @@ internal fun AtlasCountdown(seconds: Long) {
             drawArc(AtlasBlue,-86f,235f,false,topLeft=Offset(size.width*.08f,size.height*.08f),
                 size=Size(size.width*.84f,size.height*.84f),style=Stroke(2.4.dp.toPx(),cap=StrokeCap.Round))
         }
-        Text(seconds.coerceAtLeast(1).toString(),color=Ivory,fontFamily=FontFamily.Serif,
+        Text(seconds.coerceAtLeast(1).toString(),color=Ivory,fontFamily=ArcaneDisplay,
             style=MaterialTheme.typography.displayLarge)
     }
 }
@@ -176,7 +172,7 @@ internal fun AtlasDuelScores(host: Int, guest: Int, label: String) {
             .semantics { contentDescription = "Host $host, challenger $guest" }) {
             for ((score,color) in listOf(host to Color(0xFFF2B955),guest to Color(0xFFED897D))) {
                 Box(Modifier.weight(1f).background(color).padding(vertical=7.dp),contentAlignment=Alignment.Center) {
-                    Text(score.toString(), fontFamily=FontFamily.Serif,style=MaterialTheme.typography.headlineSmall,
+                    Text(score.toString(), fontFamily=ArcaneDisplay,style=MaterialTheme.typography.headlineSmall,
                         color=Color(0xFF221228))
                 }
             }
@@ -217,9 +213,9 @@ internal fun AtlasPatronusPicker(
 ) {
     androidx.compose.ui.window.Dialog(onDismissRequest=onDismiss,
         properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxWidth(.94f).padding(vertical=14.dp),shape=RoundedCornerShape(14.dp),
-            color=Color(0xFF131827)) {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(14.dp)) {
+        Surface(Modifier.fillMaxWidth(.94f).padding(vertical=14.dp),shape=RoundedCornerShape(20.dp),
+            color=MoonlitInk) {
+            BoxWithConstraints(Modifier.fillMaxWidth().arcaneGlass(20.dp, MoonlitBlue).padding(14.dp)) {
                 val focusManager=androidx.compose.ui.platform.LocalFocusManager.current
                 val columns=if(maxWidth<320.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>=1.35f)2 else 3
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -241,7 +237,7 @@ internal fun AtlasPatronusPicker(
                                         val form=choices.getOrNull(row*columns+slot)
                                         if(form==null) Spacer(Modifier.weight(1f))
                                         else Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                            .background(Color(0xFF17233A)).clickable(role=Role.Button){
+                                            .arcaneGlass(12.dp, MoonlitBlue, emphasis = .64f).clickable(role=Role.Button){
                                                 focusManager.clearFocus()
                                                 onPick(form)
                                             }.padding(horizontal=4.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -274,7 +270,7 @@ internal fun AtlasDuelHero() {
             .25f to Color.Transparent,.82f to Color(0xC8110B1D),1f to Color(0xFF110B1D)
         )))
         Text("Duelling Club",Modifier.align(Alignment.BottomCenter).padding(horizontal=9.dp,vertical=13.dp)
-            .semantics {heading()},color=Ivory,fontFamily=FontFamily.Serif,
+            .semantics {heading()},color=Ivory,fontFamily=ArcaneDisplay,
             style=MaterialTheme.typography.headlineLarge,textAlign=TextAlign.Center)
     }
 }

@@ -38,7 +38,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
@@ -91,7 +90,7 @@ internal fun SpellGalleryTile(
                 }
         ) {
             SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
-            Box(Modifier.matchParentSize().background(ArtFade))
+            Box(Modifier.matchParentSize().background(ArtFade).arcaneGlass(11.dp, BookGold, filled = false, emphasis = .62f))
             journey?.seal?.let { seal ->
                 SpellStateSeal(seal, Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
@@ -103,7 +102,7 @@ internal fun SpellGalleryTile(
                 SpellGestureMark(name, Modifier.size(pathSize))
                 Text(
                     name, style = MaterialTheme.typography.titleMedium,
-                    fontFamily = FontFamily.Serif, textAlign = TextAlign.Center, color = Parchment
+                    fontFamily = ArcaneDisplay, textAlign = TextAlign.Center, color = Parchment
                 )
             }
         }
@@ -130,7 +129,7 @@ internal fun SpellDetailHero(
             Text(
                 name, Modifier.semantics { heading() },
                 style = MaterialTheme.typography.headlineLarge,
-                fontFamily = FontFamily.Serif, textAlign = TextAlign.Center, color = Parchment
+                fontFamily = ArcaneDisplay, textAlign = TextAlign.Center, color = Parchment
             )
             pronunciation?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic,
@@ -256,8 +255,7 @@ internal fun SpellMastery(journey: com.lamontlabs.recaster.spell.SpellJourneySta
     val shape = RoundedCornerShape(8.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF282030), Color(0xFF17121F))))
-            .border(1.dp, BookGold.copy(alpha = .28f), shape)
+            .arcaneGlass(8.dp, BookGold, emphasis = .72f)
             .padding(horizontal = 15.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -270,7 +268,7 @@ internal fun SpellMastery(journey: com.lamontlabs.recaster.spell.SpellJourneySta
                 drawCircle(BookGold, 2.3.dp.toPx(), center)
             }
             Text(if (journey.mastered) "Mastery badge earned" else "Spell mastery",
-                style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif, color = Parchment)
+                style = MaterialTheme.typography.titleMedium, fontFamily = ArcaneDisplay, color = Parchment)
         }
         Text(if (journey.unlocked) "$count / $goal successful wand casts"
             else "Locked in the journey · Reach estimated level ${journey.requiredLevel}",
@@ -316,7 +314,7 @@ internal fun SpellbookMasthead(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("MAGIC CASTER", style = MaterialTheme.typography.labelSmall, color = Parchment.copy(alpha = .76f),
                 textAlign = TextAlign.Center, letterSpacing = 1.45.sp)
-            Text("Spellbook", Modifier.semantics { heading() }, fontFamily = FontFamily.Serif,
+            Text("Spellbook", Modifier.semantics { heading() }, fontFamily = ArcaneDisplay,
                 style = MaterialTheme.typography.headlineSmall, color = Parchment, textAlign = TextAlign.Center)
         }
     }

@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -283,7 +282,7 @@ internal fun WifiDuelScreen(
                 } else {
                     SpellGestureMark(spell,Modifier.fillMaxWidth().height(154.dp), highDefinition=true)
                     Text(spell, Modifier.fillMaxWidth().semantics { heading() }, color=Ivory,
-                        fontFamily=FontFamily.Serif,style=MaterialTheme.typography.headlineMedium,textAlign=TextAlign.Center)
+                        fontFamily=ArcaneDisplay,style=MaterialTheme.typography.headlineMedium,textAlign=TextAlign.Center)
                     Text("Cast with your paired wand · ${seconds}s", Modifier.fillMaxWidth(),
                         color=LilacMist,textAlign=TextAlign.Center)
                 }

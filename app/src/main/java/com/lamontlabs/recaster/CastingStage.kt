@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,7 +105,7 @@ internal fun CastingStage(
             Text("THE CASTING CHAMBER", color = EmberGold, letterSpacing = 2.sp,
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
             Text("Live casting", Modifier.semantics { heading() }, color = Ivory,
-                style = MaterialTheme.typography.headlineLarge, fontFamily = FontFamily.Serif,
+                style = MaterialTheme.typography.headlineLarge, fontFamily = ArcaneDisplay,
                 textAlign = TextAlign.Center)
             Row(
                 Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF261D2D))
@@ -211,7 +210,7 @@ internal fun CastingStage(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif,
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontFamily = ArcaneDisplay,
                     textAlign = TextAlign.Center, color = accent)
                 Text(hint, style = MaterialTheme.typography.bodyMedium, color = Ivory, textAlign = TextAlign.Center)
             }

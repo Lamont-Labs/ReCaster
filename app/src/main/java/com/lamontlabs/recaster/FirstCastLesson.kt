@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -69,7 +68,7 @@ internal fun FirstCastLesson(
             Box(Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(10.dp))){
                 PaintedBackdrop(scene,Modifier.matchParentSize(),cinematic=true)
                 Text(cue,Modifier.align(Alignment.BottomCenter).padding(horizontal=15.dp,vertical=14.dp),
-                    color=Ivory,fontFamily=FontFamily.Serif,style=MaterialTheme.typography.headlineMedium,
+                    color=Ivory,fontFamily=ArcaneDisplay,style=MaterialTheme.typography.headlineMedium,
                     textAlign=TextAlign.Center)
             }
             Spacer(Modifier.height(8.dp))
