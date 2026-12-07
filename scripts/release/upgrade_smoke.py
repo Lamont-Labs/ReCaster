@@ -18,6 +18,26 @@ def preferences(data):
             for node in ET.fromstring(data)}
 
 
+SIMULATED_SUCCESS = 'Simulator: 1 successes in 1 attempts • no learning credit'
+
+
+def wait_for_simulated_success(read_ui, reveal_above, attempts=5):
+    """Require the actual one-cast result above the simulator button."""
+    for attempt in range(attempts):
+        tree, xml = read_ui()
+        if any(node.get('text') == SIMULATED_SUCCESS for node in tree.iter('node')):
+            return xml
+        if attempt + 1 < attempts:
+            reveal_above()
+    raise ReleaseError('The baseline UI never reported exactly one simulated success and no learning credit')
+
+
+def require_lumos_simulated_record(saved):
+    require(all(saved.get(f'SIMULATED:Lumos:{field}') == ('int', '1', None)
+                for field in ('attempts', 'successes')),
+            'One successful Lumos simulation was not persisted before the upgrade')
+
+
 def complete_first_run_if_present(labels, click_text):
     current_four_step = 'WELCOME • STEP 1 OF 4'
     if current_four_step in labels or {'ReCaster', 'Enter'} <= labels:
@@ -337,9 +357,9 @@ def smoke(apk, update_apk, output, evidence):
         click_text('Follow the wand path', scroll=True)
         command(['exec-out', 'screencap', '-p'], save='movement-study.png')
         click_text('Simulate successful cast', scroll=True)
-        _, xml = ui()
+        xml = wait_for_simulated_success(
+            ui, lambda: shell('input', 'swipe', '360', '475', '360', '650', '350'))
         (evidence / 'release-practice-ui.xml').write_bytes(xml)
-        require(b'Simulated practice: 1/1' in xml, 'Practice record was not created through the baseline UI')
         shell('input', 'keyevent', '4')
         click_text('Expelliarmus', scroll=True)
         require_screen('Expelliarmus')
@@ -349,7 +369,7 @@ def smoke(apk, update_apk, output, evidence):
         for filename in ['spell_progress_v1.xml', 'recaster_settings_v1.xml']:
             data = shell('cat', f'/data/user/0/{APPLICATION_ID}/shared_prefs/{filename}', save='before-' + filename)
             before[filename] = preferences(data)
-        require(any(key.endswith(':attempts') and value[1] == '1' for key, value in before['spell_progress_v1.xml'].items()), 'Baseline practice storage is empty')
+        require_lumos_simulated_record(before['spell_progress_v1.xml'])
         require(before['recaster_settings_v1.xml'].get('auto_video', (None, None))[1] == 'true', 'Baseline preference was not saved')
         require(b'Success' in command(['install', '-r', '--no-streaming', str(update_apk)], save='future-update-install.txt', timeout=240),
                 'The same-signer future update did not install in place')
