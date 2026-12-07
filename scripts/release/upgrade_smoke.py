@@ -73,6 +73,24 @@ def open_expelliarmus_from_gallery_top(click_text, require_screen):
     require_screen('Expelliarmus')
 
 
+def verify_large_type(click_text, require_screen, snapshot):
+    """Exercise the same navigation and modal actions with the larger Android type setting."""
+    require_screen('Enter')
+    click_text('Enter')
+    click_text('Wizard')
+    click_text('Choose Patronus', scroll=True)
+    require_screen('Choose your Patronus')
+    require_screen('Find an animal')
+    require_screen('Wolf')
+    snapshot('patronus-large-type.png')
+    click_text('Wolf')
+    require_screen('Choose this Patronus')
+    snapshot('patronus-preview-large-type.png')
+    click_text('Choose a different Patronus')
+    require_screen('Find an animal')
+    click_text('Close')
+
+
 def bounds(node):
     values = re.findall(r'-?\d+', node.attrib.get('bounds', ''))
     return tuple(map(int, values)) if len(values) == 4 else None
@@ -325,6 +343,15 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('Wolf')
         require_screen('Arctic Fox')
         command(['exec-out', 'screencap', '-p'], save='patronus-chooser.png')
+        click_text('Find an animal')
+        shell('input', 'text', 'Arctic')
+        require_screen('Clear search')
+        require_screen('Arctic Fox')
+        filtered, _ = ui()
+        require(not any('Wolf' in (node.get('text'), node.get('content-desc'))
+                        for node in filtered.iter('node')), 'Patronus search did not filter unrelated animals')
+        click_text('Clear search')
+        require_screen('Wolf')
         click_text('Wolf')
         require_screen('PATRONUS PREVIEW')
         require_screen('Choose this Patronus')
@@ -410,7 +437,22 @@ def smoke(apk, update_apk, output, evidence):
         shell('input', 'keyevent', '4')
         open_expelliarmus_from_gallery_top(click_text, require_screen)
         command(['exec-out', 'screencap', '-p'], save='expelliarmus-hd.png')
-        shell('am', 'force-stop', APPLICATION_ID)
+        original_scale = shell('settings', 'get', 'system', 'font_scale').decode().strip()
+        try:
+            shell('am', 'force-stop', APPLICATION_ID)
+            shell('settings', 'put', 'system', 'font_scale', '1.35')
+            require(shell('settings', 'get', 'system', 'font_scale').strip() == b'1.35',
+                    'Could not enable Android large type')
+            require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity',
+                    save='large-type-launch.txt', timeout=240), 'ReCaster failed to launch with Android large type')
+            verify_large_type(click_text, require_screen,
+                              lambda filename: command(['exec-out', 'screencap', '-p'], save=filename))
+        finally:
+            shell('am', 'force-stop', APPLICATION_ID)
+            if original_scale in ('', 'null'):
+                shell('settings', 'delete', 'system', 'font_scale')
+            else:
+                shell('settings', 'put', 'system', 'font_scale', original_scale)
         before = {}
         for filename in ['spell_progress_v1.xml', 'recaster_settings_v1.xml']:
             data = shell('cat', f'/data/user/0/{APPLICATION_ID}/shared_prefs/{filename}', save='before-' + filename)
@@ -446,8 +488,8 @@ def smoke(apk, update_apk, output, evidence):
                       release_certificate_sha256=release_checked['certificate_sha256'],
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True, opening_on_warm_launcher=True, opening_after_upgrade=True,
-                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
-                      android_api=30, acceleration='KVM' if accelerated else 'software TCG',
+                      ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
+                      android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],
                       application_id=APPLICATION_ID, duration_seconds=round(time.monotonic() - started, 1))

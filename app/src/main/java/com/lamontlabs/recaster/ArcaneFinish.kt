@@ -37,12 +37,11 @@ internal val ArcaneDisplay = FontFamily(
     Font(R.font.cormorant_garamond, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
     Font(R.font.cormorant_garamond, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
 )
-@OptIn(ExperimentalTextApi::class)
 internal val ArcaneReading = FontFamily(
-    Font(R.font.source_sans_3, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.source_sans_3, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.source_sans_3, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.source_sans_3, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
+    Font(R.font.recaster_reading_regular, FontWeight.Normal),
+    Font(R.font.recaster_reading_medium, FontWeight.Medium),
+    Font(R.font.recaster_reading_semibold, FontWeight.SemiBold),
+    Font(R.font.recaster_reading_bold, FontWeight.Bold)
 )
 
 internal val MoonlitInk = Color(0xFF100E1C)
@@ -115,6 +114,6 @@ internal fun ArcaneCommandButton(label: String, onClick: () -> Unit, enabled: Bo
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFFFAF4FF),
             disabledContainerColor = Color(0xFF221C30), disabledContentColor = Color(0xFFB5A8BF))
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }

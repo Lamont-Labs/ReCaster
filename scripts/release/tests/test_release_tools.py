@@ -102,7 +102,21 @@ class ReleasePolicyTests(unittest.TestCase):
             self.assertIn(f"save='{filename}'", smoke)
         self.assertIn("open_spell_and_verify_back(click_text, 'Lumos')", smoke)
         self.assertIn("click_text('Follow the wand path', scroll=True)", smoke)
-        self.assertIn("ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png']", smoke)
+        self.assertIn("ui_screenshots=['welcome.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png']", smoke)
+
+    def test_large_type_walks_the_picker_and_uses_both_exit_actions(self):
+        events = []
+        smoke_tools.verify_large_type(
+            lambda label, **kw: events.append(('tap', label, kw)),
+            lambda label: events.append(('screen', label)),
+            lambda name: events.append(('image', name)),
+        )
+        self.assertIn(('tap', 'Choose Patronus', {'scroll': True}), events)
+        self.assertIn(('image', 'patronus-large-type.png'), events)
+        self.assertIn(('screen', 'Choose this Patronus'), events)
+        self.assertIn(('image', 'patronus-preview-large-type.png'), events)
+        self.assertIn(('tap', 'Choose a different Patronus', {}), events)
+        self.assertEqual(events[-1], ('tap', 'Close', {}))
 
     def test_emulator_can_tap_the_new_edge_to_edge_dock(self):
         ui = ET.fromstring(

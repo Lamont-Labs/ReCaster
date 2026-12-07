@@ -217,12 +217,33 @@ internal fun AtlasPatronusPicker(
             color=MoonlitInk) {
             BoxWithConstraints(Modifier.fillMaxWidth().arcaneGlass(20.dp, MoonlitBlue).padding(14.dp)) {
                 val focusManager=androidx.compose.ui.platform.LocalFocusManager.current
-                val columns=if(maxWidth<320.dp||androidx.compose.ui.platform.LocalDensity.current.fontScale>=1.35f)2 else 3
+                val fontScale=androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val columns=when {
+                    fontScale>=1.8f && maxWidth<360.dp -> 1
+                    maxWidth<320.dp || fontScale>=1.35f -> 2
+                    else -> 3
+                }
+                val tileHeight=if(maxHeight<480.dp || fontScale>=1.35f) 76.dp else 96.dp
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(candidate==null) {
                         AtlasHeading("Choose your Patronus","WIZARD PROFILE")
                         OutlinedTextField(search,onQuery,label={Text("Find an animal")},singleLine=true,
-                            modifier=Modifier.fillMaxWidth())
+                            shape=RoundedCornerShape(12.dp), modifier=Modifier.fillMaxWidth(),
+                            keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(
+                                imeAction=androidx.compose.ui.text.input.ImeAction.Search),
+                            keyboardActions=androidx.compose.foundation.text.KeyboardActions(
+                                onSearch={focusManager.clearFocus()}),
+                            trailingIcon=if(search.isEmpty()) null else ({
+                                IconButton(onClick={onQuery("")},
+                                    modifier=Modifier.semantics {contentDescription="Clear search"}) {
+                                    Canvas(Modifier.size(17.dp)) {
+                                        val inset=3.dp.toPx()
+                                        val stroke=1.6.dp.toPx()
+                                        drawLine(LilacMist,Offset(inset,inset),Offset(size.width-inset,size.height-inset),stroke,StrokeCap.Round)
+                                        drawLine(LilacMist,Offset(size.width-inset,inset),Offset(inset,size.height-inset),stroke,StrokeCap.Round)
+                                    }
+                                }
+                            }))
                         val choices=com.lamontlabs.recaster.spell.SpiritFormCatalog.all
                             .filter{it.name.contains(search.trim(),ignoreCase=true)}
                         if(choices.isEmpty()) Text("No animals match this search.",color=LilacMist)
@@ -241,20 +262,22 @@ internal fun AtlasPatronusPicker(
                                                 focusManager.clearFocus()
                                                 onPick(form)
                                             }.padding(horizontal=4.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                                            SpiritFormArtwork(form,Modifier.fillMaxWidth().height(96.dp),animate=false)
-                                            Text(form.name,style=MaterialTheme.typography.labelSmall,color=Ivory,
+                                            SpiritFormArtwork(form,Modifier.fillMaxWidth().height(tileHeight),animate=false)
+                                            Text(form.name,style=MaterialTheme.typography.labelMedium,color=Ivory,
                                                 textAlign=TextAlign.Center,modifier=Modifier.padding(horizontal=4.dp,vertical=5.dp))
                                         }
                                     }
                                 }
                             }
                         }
-                        TextButton(onClick=onDismiss){Text("Close")}
+                        OutlinedButton(onClick=onDismiss,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("Close")}
                     } else {
                         AtlasHeading(candidate.name,"PATRONUS PREVIEW")
                         SpiritFormArtwork(candidate,Modifier.fillMaxWidth().height(232.dp).weight(1f,fill=false))
                         AtlasPrimary("Choose this Patronus",onClick={onConfirm(candidate)},modifier=Modifier.fillMaxWidth())
-                        TextButton(onClick=onBack){Text("Choose a different Patronus")}
+                        OutlinedButton(onClick=onBack,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){
+                            Text("Choose a different Patronus",textAlign=TextAlign.Center)
+                        }
                     }
                 }
             }

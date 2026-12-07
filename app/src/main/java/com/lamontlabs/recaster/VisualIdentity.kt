@@ -57,7 +57,7 @@ internal fun ReCasterVisualTheme(content: @Composable () -> Unit) {
             surface = MoonlitInk, onSurface = Ivory,
             surfaceVariant = Color(0xFF302439), onSurfaceVariant = LilacMist,
             surfaceContainer = Color(0xFF20182B), surfaceContainerHigh = Color(0xFF251E32),
-            outline = Color(0xFF8A7294), outlineVariant = Color(0xFF503D58),
+            outline = Color(0xFFA28AB0), outlineVariant = Color(0xFF503D58),
             error = Color(0xFFFFB8AD), onError = Color(0xFF480F0A)
         ),
         typography = Typography(
@@ -71,7 +71,7 @@ internal fun ReCasterVisualTheme(content: @Composable () -> Unit) {
             bodySmall = TextStyle(fontFamily = ArcaneReading, fontSize = 12.sp, lineHeight = 18.sp),
             labelSmall = TextStyle(fontFamily = ArcaneReading, fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.45.sp),
             labelMedium = TextStyle(fontFamily = ArcaneReading, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.55.sp),
-            labelLarge = TextStyle(fontFamily = ArcaneReading, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+            labelLarge = TextStyle(fontFamily = ArcaneReading, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
         ),
         shapes = Shapes(
             extraSmall = RoundedCornerShape(5.dp), small = RoundedCornerShape(8.dp),
