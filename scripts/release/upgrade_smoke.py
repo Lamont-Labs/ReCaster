@@ -432,6 +432,26 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('Study the movement now; connect your wand to finish.')
         command(['exec-out', 'screencap', '-p'], save='lumos-lesson.png')
         click_text('Devices')
+        click_text('First Cast', scroll=True)
+        require_screen('WAND CEREMONY')
+        require_screen('Bluetooth permission is needed to find your wand.')
+        command(['exec-out', 'screencap', '-p'], save='first-cast.png')
+        progress_file = f'/data/user/0/{APPLICATION_ID}/shared_prefs/spell_progress_v1.xml'
+        progress_before_demo = shell('cat', progress_file, tolerate=True)
+        click_text('Rehearse without a wand', scroll=True)
+        require_screen('Demo only')
+        click_text('Simulate finding the wand', scroll=True)
+        click_text('Simulate grip ready', scroll=True)
+        click_text('Preview Lumos cast', scroll=True)
+        require_screen('Demo Lumos complete')
+        command(['exec-out', 'screencap', '-p'], save='first-cast-rehearsal.png')
+        click_text('Replay demo', scroll=True)
+        require_screen('Simulate finding the wand')
+        click_text('Back to First Cast', scroll=True)
+        require_screen('Bluetooth permission is needed to find your wand.')
+        require(shell('cat', progress_file, tolerate=True) == progress_before_demo,
+                'Rehearsing Lumos changed real practice or mastery data')
+        click_text('Devices')
         click_text('TV')
         click_text('Open TV companion', scroll=True)
         require_screen('ReCaster TV')
@@ -544,7 +564,7 @@ def smoke(apk, update_apk, output, evidence):
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True, opening_on_warm_launcher=True, opening_after_upgrade=True,
                       opening_with_motion_and_reduced_motion=True,
-                      ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
+                      ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'first-cast.png', 'first-cast-rehearsal.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],

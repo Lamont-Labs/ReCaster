@@ -132,15 +132,16 @@ class MainActivity : ComponentActivity() {
  private var gatewayBusy by mutableStateOf(false)
  private var gatewayVerified by mutableStateOf(false)
  private val gatewayWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
- private fun gatewayRequest(rule:LightingRule?=null){
-  if(gatewayBusy||rule!=null&&(!gatewayEnabled||!gatewayVerified))return
+ private fun gatewayRequest(rule:LightingRule?=null, done:(EffectSignal)->Unit={}){
+  if(gatewayBusy)return done(EffectSignal.BUSY)
+  if(rule!=null&&(!gatewayEnabled||!gatewayVerified))return done(EffectSignal.UNCONFIRMED)
   val gateway=runCatching{LightingGateway(gatewayEndpoint,gatewayEntity)}.getOrNull()
   val token=gatewayToken
-  if(gateway==null||token.isBlank()){lightingStatus="Enter valid HTTPS endpoint, light entity and token";return}
+  if(gateway==null||token.isBlank()){lightingStatus="Enter valid HTTPS endpoint, light entity and token";return done(EffectSignal.UNCONFIRMED)}
   gatewayBusy=true
   gatewayWorker.execute{
    val ok=runCatching{gateway.request(token,rule)}.getOrDefault(false)
-   handler.post{gatewayBusy=false;if(rule==null)gatewayVerified=ok;if(!ok){gatewayEnabled=false;gatewayVerified=false};lightingStatus=if(ok){if(rule==null)"Gateway connection verified" else "Lighting command accepted"}else "Gateway request failed"}
+   handler.post{gatewayBusy=false;if(rule==null)gatewayVerified=ok;if(!ok){gatewayEnabled=false;gatewayVerified=false};lightingStatus=if(ok){if(rule==null)"Gateway connection verified" else "Lighting command accepted"}else "Gateway request failed";done(if(ok) EffectSignal.ACCEPTED else EffectSignal.UNCONFIRMED)}
   }
  }
  private var roomLights by mutableStateOf("")
@@ -150,16 +151,17 @@ class MainActivity : ComponentActivity() {
  private val roomGeneration = java.util.concurrent.atomic.AtomicLong()
  private fun stopRoom(){roomGeneration.incrementAndGet();roomEnabled=false;roomPlugsEnabled=false}
  private fun invalidateGateway(){stopRoom();gatewayEnabled=false;gatewayVerified=false}
- private fun roomCast(name:String){
-  if(!roomEnabled||!gatewayEnabled||!gatewayVerified||gatewayBusy)return
+ private fun roomCast(name:String, done:(EffectSignal)->Unit={}){
+  if(gatewayBusy)return done(EffectSignal.BUSY)
+  if(!roomEnabled||!gatewayEnabled||!gatewayVerified)return done(EffectSignal.UNCONFIRMED)
   val targets=runCatching{RoomTargets(
    listOf(gatewayEntity)+roomLights.split(',').map(String::trim).filter(String::isNotEmpty),
    roomPlugs.split(',').map(String::trim).filter(String::isNotEmpty),roomPlugsEnabled
-  )}.getOrElse{lightingStatus="Check your explicit light and plug entity IDs";return}
+  )}.getOrElse{lightingStatus="Check your explicit light and plug entity IDs";return done(EffectSignal.UNCONFIRMED)}
   val scene=RoomScenes.plan(displaySpellName(name),targets)
-  if(scene.isEmpty())return
+  if(scene.isEmpty())return done(EffectSignal.NOT_MAPPED)
   val bridge=runCatching{HomeAssistantRoomBridge(gatewayEndpoint)}.getOrElse{
-   lightingStatus="Enter a valid Home Assistant HTTPS origin";return
+   lightingStatus="Enter a valid Home Assistant HTTPS origin";return done(EffectSignal.UNCONFIRMED)
   }
   val token=gatewayToken
   val generation=roomGeneration.get()
@@ -169,6 +171,7 @@ class MainActivity : ComponentActivity() {
     .getOrDefault(RoomPlayback.GATEWAY_REJECTED)
    handler.post {
     gatewayBusy=false
+    done(if(roomGeneration.get()==generation&&result==RoomPlayback.SENT) EffectSignal.ACCEPTED else EffectSignal.UNCONFIRMED)
     if(roomGeneration.get()==generation){
      if(result==RoomPlayback.GATEWAY_REJECTED)invalidateGateway()
      lightingStatus=if(result==RoomPlayback.SENT)"Gateway accepted the room scene" else "Room scene not completed"
@@ -215,14 +218,15 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- private fun castLifx(name:String){
-  if(!lifxEnabled||lifxBusy||lifxChosen.isEmpty())return
+ private fun castLifx(name:String, done:(EffectSignal)->Unit={}){
+  if(lifxBusy)return done(EffectSignal.BUSY)
+  if(!lifxEnabled||lifxChosen.isEmpty())return done(EffectSignal.UNCONFIRMED)
   val spell=displaySpellName(name)
   val supported=setOf("Lumos","Lumos Maxima","Nox","Colovaria","Orchideous","Scourgify","Ventus")
-  if(spell !in supported)return
-  val adapter=lifxAdapter?:return
-  val wifi=lifxWifi?:return
-  if(runCatching{localWifi(this)}.getOrNull()!=wifi){stopLifx(true);lifxStatus="Wi-Fi changed. Scan again.";return}
+  if(spell !in supported)return done(EffectSignal.NOT_MAPPED)
+  val adapter=lifxAdapter?:return done(EffectSignal.UNCONFIRMED)
+  val wifi=lifxWifi?:return done(EffectSignal.UNCONFIRMED)
+  if(runCatching{localWifi(this)}.getOrNull()!=wifi){stopLifx(true);lifxStatus="Wi-Fi changed. Scan again.";return done(EffectSignal.UNCONFIRMED)}
   val selected=lifxChosen.toSet()
   val generation=lifxGeneration.get()
   lifxBusy=true
@@ -232,6 +236,12 @@ class MainActivity : ComponentActivity() {
    })}
    handler.post {
     lifxBusy=false
+    val reply=result.getOrNull()
+    done(when {
+     lifxGeneration.get()!=generation || reply==null || reply.cancelled || reply.acknowledged.isEmpty() -> EffectSignal.UNCONFIRMED
+     reply.notAcknowledged.isNotEmpty() -> EffectSignal.PARTIAL
+     else -> EffectSignal.ACCEPTED
+    })
     if(lifxGeneration.get()==generation)lifxStatus=result.fold(
      onSuccess={when{
       it.cancelled -> "Scene stopped"
@@ -333,15 +343,16 @@ class MainActivity : ComponentActivity() {
    }
   }
  }
- private fun castHue(name:String){
-  if(!hueEnabled||hueBusy||hueChosen.isEmpty())return
+ private fun castHue(name:String, done:(EffectSignal)->Unit={}){
+  if(hueBusy)return done(EffectSignal.BUSY)
+  if(!hueEnabled||hueChosen.isEmpty())return done(EffectSignal.UNCONFIRMED)
   val spell=displaySpellName(name)
-  if(RoomScenes.plan(spell,RoomTargets(listOf("light.hue"))).isEmpty())return
-  val bridge=hueBridge?:return
-  val auth=hueSaved?:return
-  val wifi=hueWifi?:return
+  if(RoomScenes.plan(spell,RoomTargets(listOf("light.hue"))).isEmpty())return done(EffectSignal.NOT_MAPPED)
+  val bridge=hueBridge?:return done(EffectSignal.UNCONFIRMED)
+  val auth=hueSaved?:return done(EffectSignal.UNCONFIRMED)
+  val wifi=hueWifi?:return done(EffectSignal.UNCONFIRMED)
   if(runCatching{localWifi(this)}.getOrNull()!=wifi){
-   stopHue(true);hueStatus="Wi-Fi changed. Reconnect to your Hue Bridge.";return
+   stopHue(true);hueStatus="Wi-Fi changed. Reconnect to your Hue Bridge.";return done(EffectSignal.UNCONFIRMED)
   }
   val selected=hueLights.filter{it.id in hueChosen}
   val generation=hueGeneration.get()
@@ -352,6 +363,7 @@ class MainActivity : ComponentActivity() {
    }}
    handler.post {
     hueBusy=false
+    done(if(hueGeneration.get()==generation&&result.getOrDefault(false)) EffectSignal.ACCEPTED else EffectSignal.UNCONFIRMED)
     if(hueGeneration.get()==generation){
      if(result.getOrDefault(false))hueStatus="Hue Bridge accepted $spell"
      else { stopHue();hueStatus=if(result.exceptionOrNull() is HueAuthorizationRejected)
@@ -445,6 +457,7 @@ class MainActivity : ComponentActivity() {
  private val secondFlush=Runnable{if(::secondGesture.isInitialized)secondGesture.flush()}
  private fun resetSecond(){if(::secondTransport.isInitialized)secondTransport.stopCastingGlow();handler.removeCallbacks(secondTimeout);secondHeld=false;handler.removeCallbacks(secondFlush);if(::secondGesture.isInitialized)secondGesture.reset();secondSequence.reset();secondPackets=0}
  private fun receiveSecond(event:WandEvent){
+  if(rehearsalVisible)return
   if(event is WandEvent.Motion){
    if(secondSequence.accept(event.sequence)==null)return
    secondPackets++
@@ -743,9 +756,37 @@ class MainActivity : ComponentActivity() {
  private var lastSpell by mutableStateOf("None")
  private var castVisualResult by mutableStateOf<CastVisualResult?>(null)
  private var castVisualPending by mutableStateOf(false)
+ private var castEffect by mutableStateOf<CastEffectReceipt?>(null)
+ private var rehearsalVisible=false
+ private fun routeCastLighting(name:String, paused:Boolean){
+  val revision=castVisualResult?.revision?:return
+  val gatewayReady=gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+  val provider=when {
+   hueEnabled -> "Hue Bridge"
+   lifxEnabled -> "LIFX"
+   gatewayReady -> "Home Assistant"
+   else -> null
+  }
+  castEffect=CastEffectReceipt(revision,provider,when {
+   paused -> EffectSignal.PAUSED
+   provider==null -> EffectSignal.NOT_ARMED
+   else -> EffectSignal.WAITING
+  })
+  if(paused||provider==null)return
+  val done:(EffectSignal)->Unit={result->castEffect=castEffect?.resolve(revision,result)}
+  when(provider){
+   "LIFX" -> castLifx(name,done)
+   "Hue Bridge" -> castHue(name,done)
+   else -> if(roomEnabled)roomCast(name,done) else {
+    val rule=LightingRules.defaults(true).action(name)
+    if(rule==null)done(EffectSignal.NOT_MAPPED) else gatewayRequest(rule,done)
+   }
+  }
+ }
  private var castVisualRevision = 0L
  private fun showCastResult(outcome: CastVisualOutcome, name: String? = null) {
   castVisualPending=false
+  castEffect=null
   badgeGrip=badgeGrip.finish()
   castVisualResult=CastVisualResult(outcome, ++castVisualRevision, name)
  }
@@ -848,6 +889,7 @@ class MainActivity : ComponentActivity() {
   importedNames=records.map{it.name}.toSet()
   val library=GestureLibrary.load(records.associate{it.name to it.path})
   secondGesture=CastingSession(DirectionalMatcher(library)){match->
+   if(rehearsalVisible)return@CastingSession
     if(match.firmware)recordFirmwareSpell(match.name,WandPlayer.TWO)
    secondTransport.stopCastingGlow()
     secondSpell=displaySpellName(match.name)+" ("+(if(match.firmware)"firmware" else "motion")+")"
@@ -859,8 +901,9 @@ class MainActivity : ComponentActivity() {
    if(newlyMastered)queueCelebration()
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.TWO,match.name)
   }
-  secondGesture.onUnrecognized={secondTransport.stopCastingGlow();failedCastLight(secondTransport);playEvent(MagicEvent.MISHAP);if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
+  secondGesture.onUnrecognized=onUnrecognized@{if(rehearsalVisible)return@onUnrecognized;secondTransport.stopCastingGlow();failedCastLight(secondTransport);playEvent(MagicEvent.MISHAP);if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
   gesture=CastingSession(DirectionalMatcher(library)){match->
+   if(rehearsalVisible)return@CastingSession
     if(match.firmware)recordFirmwareSpell(match.name)
    recognitionDetail=if(match.firmware)"Firmware recognition" else "Motion similarity: "+(match.similarity*100).toInt()+" / 100 (not probability)"
    if(lessonActive && ceremonyStage == CeremonyStage.LUMOS) lessonResult=lessonResult.onCast(displaySpellName(match.name))
@@ -870,11 +913,7 @@ class MainActivity : ComponentActivity() {
    playCue(match.name)
    previewLighting(match.name)
    val wasWifiRound = wifiDuel.underway
-   if(!wasWifiRound&&lifxEnabled)castLifx(match.name)
-   if(!wasWifiRound&&hueEnabled)castHue(match.name)
-   if(!wasWifiRound&&gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)){
-    if(roomEnabled)roomCast(match.name) else LightingRules.defaults(true).action(match.name)?.let{gatewayRequest(it)}
-   }
+   routeCastLighting(match.name,wasWifiRound)
    val duelCredit = match.firmware && wifiDuel.castFromWand(match.name)
    if(!wasWifiRound){castTV(match.name);playSpellPayoff(match.name)}
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
@@ -889,7 +928,8 @@ class MainActivity : ComponentActivity() {
   gesture.onLiveTrace={liveTrace=it}
   gesture.onTrace={points->if(traceArmed){traceArmed=false;traceStatus=runCatching{traceStore.save(PersonalTrace(traceLabel,points.toList()));traceCount=traceStore.files().size;"Recorded "+traceLabel}.getOrElse{"Recording failed or limit reached"}};capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
   gesture.onInvalidCapture={showCastResult(CastVisualOutcome.INCOMPLETE);if(traceArmed){traceArmed=false;traceStatus="Invalid capture; arm again"};recognitionDetail="Insufficient or interrupted motion; no penalty"}
-  gesture.onUnrecognized={
+  gesture.onUnrecognized=onUnrecognized@{
+   if(rehearsalVisible)return@onUnrecognized
    if(lessonActive && ceremonyStage == CeremonyStage.LUMOS) lessonResult=lessonResult.onCast(null)
    recognitionDetail="Valid motion; no matching spell"
    showCastResult(CastVisualOutcome.UNMATCHED)
@@ -979,6 +1019,7 @@ class MainActivity : ComponentActivity() {
  }
  private fun resetMotion(){handler.removeCallbacks(castTimeout);primaryHeld=false;castVisualPending=false;castVisualResult=null;recognitionReport=null;traceArmed=false;touchMask=0;badgeGrip=PrimaryGripBadge.IDLE;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
+  if(rehearsalVisible)return
   val started=event is WandEvent.Touch && event.mask==15 && !primaryHeld
   val released=event is WandEvent.Touch && event.mask!=15 && primaryHeld
   if(event is WandEvent.Touch){touchMask=event.mask;badgeGrip=badgeGrip.onTouch(wandReady,event.mask);if(event.mask==15&&!primaryHeld){primaryHeld=true;startMovement();handler.postDelayed(castTimeout,8000)}else if(event.mask!=15){primaryHeld=false;handler.removeCallbacks(castTimeout);stopMovement()}}
@@ -1007,6 +1048,7 @@ class MainActivity : ComponentActivity() {
  private val discoveryTick=object:Runnable{
   override fun run(){
    if(!::transport.isInitialized||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))return
+   if(rehearsalVisible){handler.postDelayed(this,10000);return}
    val allowed=transport.hasPermissions()
    val radio=allowed&&transport.discoveryRadioReady()
    if(allowed&&!radio){markDiscoveryBluetoothBlocked();return}
@@ -1039,6 +1081,14 @@ class MainActivity : ComponentActivity() {
   discoveryBluetoothWaiting=true
   discoveryBluetoothReady=false
  }
+ private fun requestWandScan(){
+  devices.clear()
+  if(transport.hasPermissions()) startUserDiscovery()
+  else {
+   discoveryRecovery.requireExplicitScan()
+   permissionRequest.launch(transport.requiredPermissions())
+  }
+ }
  private fun startUserDiscovery(){
   val radio=transport.discoveryRadioReady()
   if(!discoveryRecovery.beginExplicitScan(transport.hasPermissions(),radio)){
@@ -1048,7 +1098,7 @@ class MainActivity : ComponentActivity() {
   discoveryPermissionDenied=false
   discoveryBluetoothWaiting=false
   discoveryBluetoothReady=true
-  discoveryStatus=""
+  discoveryStatus="Scanning for wand and box"
   restoreConnections()
   transport.startScan()
   // The tick consults the existing Stop and per-slot filters before doing any work.
@@ -1116,6 +1166,7 @@ class MainActivity : ComponentActivity() {
   transport=AndroidBleTransport(this,{ device ->
    val index=devices.indexOfFirst { it.address==device.address }
    if(index<0) devices.add(device) else devices[index]=device
+   if(rehearsalVisible)return@AndroidBleTransport
    if(autoDiscoverPrimary&&device.kind==DeviceKind.WAND&&playerWands.address(WandPlayer.ONE)==null&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)&&playerWands.assign(WandPlayer.ONE,device)){
     autoDiscoverPrimary=false;wandReady=false;battery=null;resetMotion();rememberConnection("primary",device);applyWandColor(wandColor);transport.connect(device);resumeDiscovery()
    }else if(autoDiscoverBox&&device.kind==DeviceKind.BOX&&rememberedConnections.getString("box_address",null)==null&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)){
@@ -1284,10 +1335,23 @@ class MainActivity : ComponentActivity() {
         lessonActive = page == "Tutorial"
         onDispose { lessonActive = false }
        }
+       BackHandler(enabled=page=="First Cast Demo") { page="First Cast" }
+       DisposableEffect(page=="First Cast Demo"){
+        rehearsalVisible=page=="First Cast Demo"
+        onDispose { rehearsalVisible=false }
+       }
+       fun openFirstCast(){
+        leaveLessonNavigation()
+        castVisualResult=null;castEffect=null;castVisualPending=false
+        page="First Cast"
+       }
        if(page=="Home") {
        var showMoreHome by rememberSaveable{mutableStateOf(false)}
         val homeProgression=remember(progressRevision){spellJourney()}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        item {
+         RitualAction("First Cast","Find your wand and cast Lumos, or try the no-wand rehearsal.",onClick={openFirstCast()})
+        }
         item {
           val featuredSpell=SpellCatalog.find(lastSpell.substringBefore(" ("))?.name?: "Lumos"
           HomeStudySpread(
@@ -1322,6 +1386,18 @@ class MainActivity : ComponentActivity() {
           Text("Your House is your home. Your wand is ready when you are.",modifier=Modifier.fillMaxWidth().padding(vertical=12.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
         }
        }
+       } else if(page=="First Cast"){
+        val permission=transport.hasPermissions()
+        val discovery=FirstCastConnection.from(permission,permission&&discoveryBluetoothReady,wandBadgeState,discoveryStatus,status)
+        FirstCastExperience(
+         Modifier.weight(1f),discovery,wandBadgeState==WandBadgeState.GRIP,castVisualPending,
+         castVisualResult,castEffect,discoveryPermissionDenied,onScan={autoDiscoverPrimary=true;requestWandScan()},
+         onBluetooth={openDiscoveryBluetoothSettings()},onPermissions={openDiscoveryPermissionSettings()},
+         onRehearse={page="First Cast Demo"},onReset={castVisualResult=null;castEffect=null;castVisualPending=false},
+         onSpellbook={leaveLessonNavigation();selectedSpell="Lumos";page="Spells"}
+        )
+       } else if(page=="First Cast Demo"){
+        FirstCastRehearsal(Modifier.weight(1f),onExit={page="First Cast"})
        } else if(page=="Tutorial") {
         FirstCastLesson(
          modifier=Modifier.weight(1f), stage=ceremonyStage, wandReady=wandReady,
@@ -1358,6 +1434,7 @@ class MainActivity : ComponentActivity() {
           calibrationQuality==CalibrationQuality.READY, touchMask, castVisualPending,
           castVisualResult, lastSpell
          )
+         if(wandReady)CastEffectPanel(castVisualResult,castEffect)
          if(!wandReady)Button(onClick={page="Devices"},modifier=Modifier.fillMaxWidth()){Text("Connect my wand")}
          TextButton(onClick={castingTools=!castingTools}){Text(if(castingTools)"Hide casting diagnostics" else "Casting diagnostics")}
          if(castingTools||traceArmed){
@@ -2438,7 +2515,8 @@ class MainActivity : ComponentActivity() {
            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
              Text("Excellent Cast!",fontFamily=ArcaneDisplay,style=MaterialTheme.typography.titleLarge,color=Ivory)
-             Text(entry.name,color=LilacMist,style=MaterialTheme.typography.labelMedium)
+             Text("${entry.name} recognized",color=LilacMist,style=MaterialTheme.typography.labelMedium)
+             castEffect?.takeIf{it.revision==result.revision}?.let{Text(it.label(),color=LilacMist,style=MaterialTheme.typography.bodySmall)}
             }
             TextButton(onClick={seenCast=result.revision}){Text("Dismiss")}
            }
@@ -2501,14 +2579,7 @@ class MainActivity : ComponentActivity() {
        RitualHeading("WAND & PRESENTATION BOX",if(wandReady)"Your wand is connected" else "Add a Wand",
         if(wandReady)"Manage your wand and box below." else "Wake your wand and open the box before scanning.")
        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        AtlasPrimary("Scan",onClick={
-         devices.clear()
-         if(transport.hasPermissions()) startUserDiscovery()
-         else {
-          discoveryRecovery.requireExplicitScan()
-          permissionRequest.launch(transport.requiredPermissions())
-         }
-        },modifier=Modifier.weight(1f))
+        AtlasPrimary("Scan",onClick={requestWandScan()},modifier=Modifier.weight(1f))
         OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()},
          modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(8.dp)) { Text("Stop") }
        }
@@ -2524,6 +2595,7 @@ class MainActivity : ComponentActivity() {
         }
        }else if(discoveryStatus.isNotBlank()) Text(discoveryStatus)
       }
+      RitualAction("First Cast","Get to Lumos with live connection guidance.",onClick={openFirstCast()})
       EditionDivider("YOUR EQUIPMENT")
       Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
        DeviceSummary("Primary wand", wandReady, battery, status)
