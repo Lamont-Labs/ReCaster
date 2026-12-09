@@ -10,14 +10,16 @@ server, external analytics, or additional vendor Bluetooth writes.
   warm text `#F1E8D8`.
 - Use a restrained magical look, readable serif display headings, and
   phone-first spacing. Keep navigation simple and progressive.
-- Use only the licensed movement diagrams in `assets/movement-guides/`, plus
-  the locally generated visual-only suggestion paths supplied in state.
-- Do not add copyrighted film, franchise, or product artwork.
+- Reuse ReCaster's own spell-scene artwork from the pinned Android source and
+  the licensed movement diagrams in `assets/movement-guides/`.
+- Keep the eight extra movement paths labeled as unverified visual suggestions.
+- Do not add film stills, third-party product photos, or artwork without a
+  documented right to ship it.
 
 ## Render API
 
-Create `index.html`, `styles.css`, and `src/ui.js`. The page loads
-`src/app.js`, which calls:
+`index.html` loads `src/app.js`, which uses the `renderApp` function re-exported
+by `src/ui.js`:
 
 ```js
 renderApp(rootElement, state, dispatchAction)
@@ -31,15 +33,21 @@ use semantic buttons, headings, status announcements, and accessible labels.
 
 ```js
 {
-  screen: "home" | "wand" | "spells" | "spell-detail" | "practice" | "progress",
+  screen: "onboarding" | "home" | "first-cast" | "tutorial" | "devices" |
+    "casting" | "spells" | "spell-detail" | "profile" | "settings" |
+    "restore" | "achievements" | "duel" | "local-duel" | "wifi-duel" |
+    "quick-draw" | "challenge" | "practice-duel" | "hue" | "lifx" |
+    "tv" | "lighting",
   mode: "wand" | "demo",
   browser: { available: boolean, reason: string },
   capabilities: { liveGesturePractice: false, boxes: false, dueling: false, hue: false },
   connection: { status: string, message: string, name: string, battery: number|null },
-  spells: [{ name, category, referenceLevel, guide: { kind, image, instruction, points } }],
+  spells: [{ name, category, referenceLevel, description, effects, image, guide }],
   selectedSpell: spell | null,
   lastCast: { name, at, source: "wand" | "simulated" } | null,
   progress: { totalCasts, uniqueSpells, bySpell: [{ name, count, lastCastAt }], recent: [] },
+  experience: { wizard, settings, training, records },
+  androidProgress: { entries, level, successes, mastered, estimatedUnlockedSpellCount },
   practiceFeedback: string,
   notice: string
 }
@@ -47,13 +55,15 @@ use semantic buttons, headings, status announcements, and accessible labels.
 
 ## Actions
 
-- `{ type: "navigate", screen }` for `home`, `wand`, `spells`, `practice`, or `progress`
+- `{ type: "navigate", screen }` for supported app pages
 - `{ type: "connect" }`, `{ type: "disconnect" }`
 - `{ type: "set-mode", mode: "wand" | "demo" }`
 - `{ type: "open-spell", name }`
+- `{ type: "start-practice", name }`
 - `{ type: "demo-cast", name }`
 - `{ type: "demo-reconnect" }`
-- `{ type: "demo-practice", name }`
+- `{ type: "save-profile", values }`, `{ type: "update-setting", key, value }`
+- `{ type: "game-cast", kind, name }`, `{ type: "game-miss", kind }`
 - `{ type: "back" }`
 
 ## Safety and truth labels
@@ -63,7 +73,8 @@ use semantic buttons, headings, status announcements, and accessible labels.
   how to open the HTTPS link directly in Wand Browser and still offer the demo.
 - Always keep the SIMULATED label visible while demo mode is active. Simulated
   casts update demo-only progress, never real-wand progress.
-- Do not show dead controls for box effects, dueling, Hue, or firmware.
+- Keep unimplemented Box, second-wand, Wi-Fi duel, Hue, LIFX, TV, and Home
+  Assistant routes clearly labeled as unavailable in this browser build.
 - Gesture practice must be labeled demo-only for this web release. Android
   requires an ATT MTU of at least 235 bytes for motion, while Wand Browser
   exposes no negotiated MTU API. Do not send motion-streaming commands until
