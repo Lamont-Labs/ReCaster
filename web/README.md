@@ -2,14 +2,16 @@
 
 A client-only iPhone companion for the Magic Caster Wand. The web app lives in
 this directory so it can be reviewed and deployed without changing the Android
-application, Android signing, or Android release workflows.
+application, Android signing, or Android release workflows. Its current layout
+follows the Android app's four-tab structure and reuses the Android spell artwork.
 
 ## Browser requirements
 
 - iPhone with iOS 18 or later.
 - Wand Browser, opened directly to the HTTPS page as a top-level page.
-- A shared password-protected Replit deployment for a private test link. Do not
-  publish this companion publicly; recipients should not need Replit accounts.
+- A public HTTPS deployment opened directly in Wand Browser. The link does not
+  require a password or Replit account. The app stores profile and progress only
+  in the current browser's local storage; it does not sync with Android.
 - Keep Wand Browser in the foreground while connected. Backgrounding or
   reloading invalidates the browser BLE session, so reconnect requires a fresh
   tap and a new device selection.
@@ -39,8 +41,9 @@ node scripts/build.mjs
 
 Tests exercise the Android-compatible packet decoder, browser BLE request
 filters, GATT setup, battery read, notifications, explicit reconnect behavior,
-separate simulated progress, and spell-guide coverage. Simulated tests do not
-verify an iPhone or physical wand.
+separate physical and simulated progress, profile persistence, the four-tab UI,
+and spell-guide coverage. Simulated tests do not verify an iPhone or physical
+wand.
 
 ## Bluetooth boundary
 
@@ -64,11 +67,27 @@ and their license from `app/src/main/assets/movement-guides/`; source diagrams a
 The eight additional ReCaster paths are explicitly labeled visual-only
 suggestions and do not claim to be original or verified gestures.
 
+Spell scene artwork is copied from the Android source tree when present. When
+building from the web-only checkout, the script retrieves the same assets from
+the pinned Android source commit and fails if any required image is unavailable.
+The downloaded images go to generated `dist/` output and are not committed.
+
+## Platform differences
+
+The web companion currently implements onboarding, a local wizard profile,
+spellbook search and detail screens, casting notifications, practice progress,
+achievements, tutorials, and clearly labeled simulated duelling. The browser
+transport currently supports one wand connection only. Live motion scoring,
+the Magic Caster Box, a second wand, Wi-Fi duels, Hue, LIFX, TV, and Home
+Assistant are not implemented or verified in Wand Browser and are identified in
+the interface rather than shown as working controls.
+
 ## Physical acceptance checklist
 
-1. Open the password-protected HTTPS link directly in Wand Browser on an iPhone
+1. Open the public HTTPS link directly in Wand Browser on an iPhone
    running iOS 18 or later.
-2. Select **Connect to wand**, then choose the already-opened `MCW-` wand.
+2. Open **Devices**, select **Connect player 1**, then choose the already-opened
+   `MCW-` wand.
 3. Confirm the live connection and notification status appear; battery is shown
    only if the wand exposes the standard battery characteristic.
 4. Perform one spell on that wand and confirm its decoded spell name appears as

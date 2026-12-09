@@ -97,6 +97,23 @@ const customSuggestions = {
   },
 };
 
+const lights = (red, green, blue, durationMs) => Array.from({ length: 4 }, (_, index) => ({
+  type: "light",
+  index,
+  red,
+  green,
+  blue,
+  durationMs,
+}));
+
+const androidEffects = {
+  Lumos: lights(255, 240, 200, 400),
+  Nox: lights(0, 0, 0, 300),
+  Protego: [...lights(40, 120, 255, 200), { type: "delay", durationMs: 500 }, ...lights(0, 0, 0, 300)],
+  Incendio: [...lights(255, 65, 0, 150), { type: "delay", durationMs: 400 }, ...lights(0, 0, 0, 300)],
+  "Wingardium Leviosa": [...lights(160, 90, 255, 500), { type: "delay", durationMs: 500 }, ...lights(0, 0, 0, 500)],
+};
+
 function slug(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
@@ -126,6 +143,20 @@ export const SPELLS = Object.freeze(rows.map(([name, category, referenceLevel, s
   name,
   category,
   referenceLevel,
+  gestureReferenceAvailable: sourceGestureAvailable,
+  description: ({
+    Lumos: "Illuminate the wand.",
+    Nox: "Extinguish the wand light.",
+    Protego: "Practice a protective charm.",
+    Incendio: "Practice a fire-themed charm.",
+    "Wingardium Leviosa": "Practice a levitation charm.",
+  })[name] || "Documented spell; effects not yet reconstructed.",
+  effects: androidEffects[name] || [],
+  image: `assets/android-art/art_${slug(name)}.webp`,
+  detailImage: ({
+    Lumos: "assets/android-art/art_hd_lumos.webp",
+    Expelliarmus: "assets/android-art/art_hd_expelliarmus.webp",
+  })[name] || `assets/android-art/art_${slug(name)}.webp`,
   guide: guideFor(name, sourceGestureAvailable),
 })));
 
