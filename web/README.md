@@ -20,6 +20,7 @@ Wand Browser App Store listing: <https://apps.apple.com/app/wand-browser/id68264
 ## Run locally
 
 ```sh
+cd web
 node scripts/build.mjs
 node scripts/dev-server.mjs
 ```
@@ -31,6 +32,7 @@ top-level HTTPS page in Wand Browser is required for a physical connection.
 ## Verify
 
 ```sh
+cd web
 node --test tests/*.test.mjs
 node scripts/build.mjs
 ```
