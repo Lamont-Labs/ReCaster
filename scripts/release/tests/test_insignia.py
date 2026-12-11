@@ -20,16 +20,11 @@ class InsigniaContractTest(unittest.TestCase):
         self.assertEqual((classic.tag, themed.tag), ('adaptive-icon', 'adaptive-icon'))
         self.assertEqual([n.tag for n in classic], ['background', 'foreground'])
         self.assertEqual([n.tag for n in themed], ['background', 'foreground', 'monochrome'])
-        for layer, name in [('background', 'field'), ('foreground', 'relic'), ('monochrome', 'mono')]:
-            self.assertEqual(themed.find(layer).get(ANDROID + 'drawable'), '@drawable/recaster_icon_' + name)
-        vector = ET.parse(RES / 'drawable/recaster_icon_mono.xml').getroot()
-        self.assertEqual(vector.get(ANDROID + 'viewportWidth'), '108')
-        self.assertEqual(vector.get(ANDROID + 'viewportHeight'), '108')
-        self.assertEqual(len(vector.findall('path')), 3)
-        frame = ET.parse(RES / 'drawable/recaster_icon_relic.xml').getroot()
-        self.assertEqual(frame.tag, 'inset')
-        self.assertEqual(frame.get(ANDROID + 'inset'), '17dp')
-        self.assertEqual(frame.get(ANDROID + 'drawable'), '@drawable/relic_launcher')
+        self.assertEqual(themed.find("monochrome").get(ANDROID + "drawable"),
+                         "@drawable/recaster_wandwake_monochrome")
+        legacy = ET.parse(RES / 'mipmap-anydpi-v33/recaster_splash_brand.xml').getroot()
+        self.assertEqual(legacy.find("monochrome").get(ANDROID + "drawable"),
+                         "@drawable/recaster_icon_mono")
         self.verify_art('relic_launcher', 512)
 
     def verify_art(self, name, size):

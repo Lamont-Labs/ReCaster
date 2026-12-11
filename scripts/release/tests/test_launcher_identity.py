@@ -23,19 +23,22 @@ class LauncherIdentityTest(unittest.TestCase):
         self.assertEqual(themed.tag, "adaptive-icon")
         self.assertIsNone(classic.find("monochrome"))
         self.assertIsNotNone(themed.find("monochrome"))
+        refs = {
+            "background": "@drawable/recaster_wandwake_field",
+            "foreground": "@drawable/recaster_wandwake_foreground",
+            "monochrome": "@drawable/recaster_wandwake_monochrome",
+        }
         for doc in (classic, themed):
             for layer in doc:
-                target = layer.get(ANDROID + "drawable")
-                self.assertTrue(target.startswith("@drawable/"))
-                resource = ET.parse(RES / "drawable" / (target.rsplit("/", 1)[-1] + ".xml")).getroot()
-                if layer.tag == "foreground":
-                    self.assertEqual(resource.tag, "inset")
-                    self.assertEqual(resource.get(ANDROID + "inset"), "17dp")
-                    self.assertEqual(resource.get(ANDROID + "drawable"), "@drawable/relic_launcher")
-                else:
-                    self.assertEqual(resource.tag, "vector")
-                    self.assertEqual(resource.get(ANDROID + "width"), "108dp")
-                    self.assertEqual(resource.get(ANDROID + "height"), "108dp")
+                self.assertEqual(layer.get(ANDROID + "drawable"), refs[layer.tag])
+        rgba = (RES / "drawable-nodpi/recaster_wandwake_foreground.png").read_bytes()
+        self.assertEqual(rgba[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(int.from_bytes(rgba[16:20], "big"), 432)
+        self.assertEqual(int.from_bytes(rgba[20:24], "big"), 432)
+        self.assertEqual(rgba[25], 6, "adaptive foreground must keep separate alpha")
+        mono = ET.parse(RES / "drawable/recaster_wandwake_monochrome.xml").getroot()
+        self.assertEqual(mono.get(ANDROID + "viewportWidth"), "108")
+        self.assertEqual(mono.get(ANDROID + "viewportHeight"), "108")
 
     def test_brand_theme_keeps_same_dark_startup_background(self):
         classic = ET.parse(RES / "values/recaster_identity.xml")
@@ -43,4 +46,10 @@ class LauncherIdentityTest(unittest.TestCase):
         self.assertEqual(classic.find(".//item[@name='android:windowBackground']").text,
                          modern.find(".//item[@name='android:windowSplashScreenBackground']").text)
         self.assertEqual(modern.find(".//item[@name='android:windowSplashScreenAnimatedIcon']").text,
-                         "@mipmap/recaster_launcher")
+                         "@mipmap/recaster_splash_brand")
+        for os in ("mipmap-anydpi-v26", "mipmap-anydpi-v33"):
+            startup = ET.parse(RES / os / "recaster_splash_brand.xml").getroot()
+            self.assertEqual(startup.find("background").get(ANDROID + "drawable"),
+                             "@drawable/recaster_icon_field")
+            self.assertEqual(startup.find("foreground").get(ANDROID + "drawable"),
+                             "@drawable/recaster_icon_relic")

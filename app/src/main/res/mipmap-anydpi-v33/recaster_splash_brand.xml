@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/recaster_icon_field" />
+    <foreground android:drawable="@drawable/recaster_icon_relic" />
+    <monochrome android:drawable="@drawable/recaster_icon_mono" />
+</adaptive-icon>
