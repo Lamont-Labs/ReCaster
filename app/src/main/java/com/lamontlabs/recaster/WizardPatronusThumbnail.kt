@@ -7,7 +7,6 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,32 +14,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.lamontlabs.recaster.spell.WizardPatronusArtwork
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun WizardPatronusThumbnail(artwork: WizardPatronusArtwork?, video: File?) {
-    val size = Modifier.size(49.dp)
+internal fun WizardPatronusThumbnail(artwork: WizardPatronusArtwork?, video: File?, emblemSize: Dp) {
+    val size = Modifier.size(emblemSize)
     when (artwork) {
         is WizardPatronusArtwork.Portrait -> {
-            SpiritFormArtwork(artwork.form, modifier = size, animate = false) {
+            SpiritFormArtwork(artwork.form, modifier = size, animate = false, cutout = true) {
                 RelicIcon(RelicArtwork.PATRONUS, size)
             }
         }
         is WizardPatronusArtwork.Imported -> {
             var bitmap by remember(artwork, video) { mutableStateOf<Bitmap?>(null) }
             LaunchedEffect(artwork, video) {
-                bitmap = video?.let { withContext(Dispatchers.IO) { guardianThumbnail(it) } }
+                bitmap = video?.let { withContext(Dispatchers.IO) { guardianThumbnail(it)?.let(::profilePatronusCutout) } }
             }
             val portrait = remember(bitmap) { bitmap?.asImageBitmap() }
             if (portrait == null) RelicIcon(RelicArtwork.PATRONUS, size)
-            else Image(portrait, contentDescription = null, modifier = size.clip(RoundedCornerShape(8.dp)),
+            else Image(portrait, contentDescription = null, modifier = size,
                 contentScale = ContentScale.Fit)
         }
         null -> RelicIcon(RelicArtwork.PATRONUS, size)

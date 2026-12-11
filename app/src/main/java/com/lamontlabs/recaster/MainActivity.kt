@@ -1567,7 +1567,7 @@ class MainActivity : ComponentActivity() {
           levelSize=SpellbookJourney.ESTIMATED_XP_PER_LEVEL, badges=progression.masteryCount,
           onSettings={page="Settings"}, onHome={leaveLessonNavigation();page="Home"},
           onHouse={showHousePicker=true}, onPatronus={animalPickerOpen=true},
-          patronusThumbnail={WizardPatronusThumbnail(patronusArt, patronusVideo)}
+          patronusThumbnail={WizardPatronusThumbnail(patronusArt, patronusVideo, it)}
          )
          Column(Modifier.padding(top=12.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
          Text("CASTING RECORD",color=EmberGold,style=MaterialTheme.typography.labelMedium)

@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.spell.PatronusPortraits
 import com.lamontlabs.recaster.spell.SpiritForm
+import com.lamontlabs.recaster.spell.profilePatronusPixel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -43,12 +44,14 @@ private object PatronusBitmaps {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
 
-    fun get(assets: AssetManager, path: String, sample: Int): Bitmap? {
-        val key = "$path#$sample"
+    fun get(assets: AssetManager, path: String, sample: Int, cutout: Boolean): Bitmap? {
+        val key = "$path#$sample#$cutout"
         return cache.get(key) ?: try {
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
             assets.open(path, AssetManager.ACCESS_STREAMING).use { input ->
-                BitmapFactory.decodeStream(input, null, options)?.also { cache.put(key, it) }
+                BitmapFactory.decodeStream(input, null, options)?.let { decoded ->
+                    (if (cutout) profilePatronusCutout(decoded) else decoded)?.also { cache.put(key, it) }
+                }
             }
         } catch (_: java.io.IOException) {
             null
@@ -56,30 +59,63 @@ private object PatronusBitmaps {
     }
 }
 
+internal fun profilePatronusCutout(bitmap: Bitmap): Bitmap? {
+    val width = bitmap.width
+    val height = bitmap.height
+    val pixels = IntArray(width * height)
+    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+    var left = width
+    var top = height
+    var right = -1
+    var bottom = -1
+    for (i in pixels.indices) {
+        val value = profilePatronusPixel(pixels[i])
+        pixels[i] = value
+        if (value ushr 24 >= 12) {
+            val x = i % width
+            val y = i / width
+            left = minOf(left, x)
+            top = minOf(top, y)
+            right = maxOf(right, x)
+            bottom = maxOf(bottom, y)
+        }
+    }
+    if (right < left || bottom < top) return null
+    // Keep a little transparent space so the animal's glow does not cut off.
+    val margin = maxOf(2, minOf(width, height) / 30)
+    left = (left - margin).coerceAtLeast(0)
+    top = (top - margin).coerceAtLeast(0)
+    right = (right + margin).coerceAtMost(width - 1)
+    bottom = (bottom + margin).coerceAtMost(height - 1)
+    return Bitmap.createBitmap(pixels, top * width + left, width,
+        right - left + 1, bottom - top + 1, Bitmap.Config.ARGB_8888)
+}
+
 @Composable
 fun SpiritFormArtwork(
     form: SpiritForm,
     modifier: Modifier = Modifier.fillMaxWidth().height(160.dp),
     animate: Boolean = true,
+    cutout: Boolean = false,
     fallback: @Composable (() -> Unit)? = null
 ) {
     val assets = LocalContext.current.assets
     val path = PatronusPortraits.path(form)
     val sample = if (animate) 1 else 2
-    var bitmap by remember(assets, path, sample) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(assets, path, sample) {
-        bitmap = withContext(Dispatchers.IO) { PatronusBitmaps.get(assets, path, sample) }
+    var bitmap by remember(assets, path, sample, cutout) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(assets, path, sample, cutout) {
+        bitmap = withContext(Dispatchers.IO) { PatronusBitmaps.get(assets, path, sample, cutout) }
     }
     val portrait = remember(bitmap) { bitmap?.asImageBitmap() }
     Box(
-        modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF060D1C)),
+        if (cutout) modifier else modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF060D1C)),
         contentAlignment = Alignment.Center
     ) {
         if (portrait != null) {
             Image(
                 bitmap = portrait,
                 contentDescription = null,
-                modifier = Modifier.matchParentSize().padding(if (animate) 4.dp else 2.dp),
+                modifier = Modifier.matchParentSize().padding(if (cutout) 0.dp else if (animate) 4.dp else 2.dp),
                 contentScale = ContentScale.Fit
             )
         }
