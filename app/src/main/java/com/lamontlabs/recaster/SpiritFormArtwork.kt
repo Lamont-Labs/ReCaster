@@ -60,7 +60,8 @@ private object PatronusBitmaps {
 fun SpiritFormArtwork(
     form: SpiritForm,
     modifier: Modifier = Modifier.fillMaxWidth().height(160.dp),
-    animate: Boolean = true
+    animate: Boolean = true,
+    fallback: @Composable (() -> Unit)? = null
 ) {
     val assets = LocalContext.current.assets
     val path = PatronusPortraits.path(form)
@@ -82,6 +83,7 @@ fun SpiritFormArtwork(
                 contentScale = ContentScale.Fit
             )
         }
+        if (portrait == null) fallback?.invoke()
         if (animate && portrait != null) {
             val transition = rememberInfiniteTransition(label = "Patronus light")
             val phase by transition.animateFloat(

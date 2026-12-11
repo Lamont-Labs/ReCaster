@@ -1554,13 +1554,20 @@ class MainActivity : ComponentActivity() {
         item{
          val totals=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
          val progression=remember(progressRevision){spellJourney()}
+         val patronusArt = remember(wizard.patronus, mediaStatus, playbackRevision) {
+          WizardPatronusArtwork.select(wizard.patronus,mediaStore.patronusNames())
+         }
+         val patronusVideo = remember(patronusArt, playbackRevision) {
+          (patronusArt as? WizardPatronusArtwork.Imported)?.let { mediaStore.patronusVideo(it.name) }
+         }
          WizardPortrait(
           name=wizard.name, house=wizard.house, patronus=wizard.patronus,
           wand=wizard.wandName.ifBlank{wizard.wandDesign?.name?.lowercase()?.replaceFirstChar{it.uppercase()} ?: "Your Wand"},
           level=progression.level, points=progression.learningXp, pointsInLevel=progression.learningXp % SpellbookJourney.ESTIMATED_XP_PER_LEVEL,
           levelSize=SpellbookJourney.ESTIMATED_XP_PER_LEVEL, badges=progression.masteryCount,
           onSettings={page="Settings"}, onHome={leaveLessonNavigation();page="Home"},
-          onHouse={showHousePicker=true}, onPatronus={animalPickerOpen=true}
+          onHouse={showHousePicker=true}, onPatronus={animalPickerOpen=true},
+          patronusThumbnail={WizardPatronusThumbnail(patronusArt, patronusVideo)}
          )
          Column(Modifier.padding(top=12.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
          Text("CASTING RECORD",color=EmberGold,style=MaterialTheme.typography.labelMedium)

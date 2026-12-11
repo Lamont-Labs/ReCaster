@@ -242,7 +242,8 @@ internal fun HouseChoices(selected: WizardHouse, onHouse: (WizardHouse) -> Unit)
 internal fun WizardPortrait(
     name: String, house: WizardHouse, patronus: String, wand: String, level: Int,
     points: Int, pointsInLevel: Int, levelSize: Int, badges: Int, onSettings: () -> Unit,
-    onHome: () -> Unit, onHouse: () -> Unit, onPatronus: () -> Unit
+    onHome: () -> Unit, onHouse: () -> Unit, onPatronus: () -> Unit,
+    patronusThumbnail: @Composable () -> Unit
 ) {
     val tint = houseAccent(house)
     val portrait = when (house) {
@@ -303,7 +304,7 @@ internal fun WizardPortrait(
                     }
                     Column(Modifier.weight(1f).selectable(false, role=Role.Button, onClick=onPatronus)
                         .semantics { contentDescription="Choose Patronus" }.padding(vertical=4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        RelicIcon(RelicArtwork.PATRONUS, Modifier.size(49.dp))
+                        patronusThumbnail()
                         Text("PATRONUS", style = MaterialTheme.typography.labelSmall, color = tint)
                         Text(patronus.ifBlank { "Not chosen" }, style = MaterialTheme.typography.titleMedium,
                             color = Ivory, textAlign = TextAlign.Center)
