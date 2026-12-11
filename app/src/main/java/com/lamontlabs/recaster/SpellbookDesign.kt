@@ -37,6 +37,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,16 +51,38 @@ import com.lamontlabs.recaster.spell.SpellSeal
 
 private val Parchment = Color(0xFFFFF3DC)
 private val BookGold = Color(0xFFE9C77B)
+/** Both entries in one row share the same type size and title band. */
+internal data class SpellGalleryFooter(val titleStyle: TextStyle, val titleHeight: Dp)
+
+@Composable
+internal fun measureSpellGalleryFooter(names: List<String>, cardWidth: Dp): SpellGalleryFooter {
+    val density = LocalDensity.current
+    val measure = rememberTextMeasurer(cacheSize = 12)
+    val baseStyle = MaterialTheme.typography.titleMedium.copy(fontFamily = ArcaneDisplay)
+    val capacity = with(density) { ((cardWidth - 16.dp).roundToPx() - 1).coerceAtLeast(1) }
+    return remember(names, capacity, density, density.fontScale, baseStyle, measure) {
+        val bounds = Constraints(maxWidth = capacity)
+        val words = names.flatMap { it.split(' ').filter(String::isNotBlank) }
+        fun at(size: Int) = baseStyle.copy(fontSize = size.sp, lineHeight = (size + 4).sp)
+        val style = (18 downTo 16).map(::at).firstOrNull { candidate ->
+            words.all { !measure.measure(it, candidate, maxLines = 1,
+                softWrap = false, constraints = bounds).hasVisualOverflow }
+        } ?: at(16)
+        val h = names.maxOfOrNull { measure.measure(it, style, constraints = bounds).size.height } ?: 0
+        // Leave one real pixel for weighted-column rounding on odd-width phone viewports.
+        SpellGalleryFooter(style, with(density) { (h + 1).toDp() } + 12.dp)
+    }
+}
+
 @Composable
 internal fun SpellGalleryTile(
-    name: String, onOpen: () -> Unit, modifier: Modifier = Modifier,
+    name: String, onOpen: () -> Unit, footer: SpellGalleryFooter, modifier: Modifier = Modifier,
     journey: SpellJourneyStatus? = null
 ) {
     val pageShape = RoundedCornerShape(4.dp)
     BoxWithConstraints(modifier) {
-        val plateHeight = (maxWidth * 1.18f).coerceIn(151.dp, 221.dp)
+        val plateHeight = (maxWidth * 1.08f).coerceIn(138.dp, 209.dp)
         val pathSize = (maxWidth * .49f).coerceIn(54.dp, 86.dp)
-        val plateLabel = spellFolioPlate(name)?.second
         Column(
             Modifier.fillMaxWidth().clip(pageShape)
                 .background(Brush.horizontalGradient(listOf(Color(0xFF20293B), FolioInk, Color(0xFF151D2C))))
@@ -84,12 +110,11 @@ internal fun SpellGalleryTile(
                 SpellGestureMark(name, Modifier.align(Alignment.BottomCenter).size(pathSize).padding(bottom = 4.dp),
                     ink = FolioIvory)
             }
-            FolioRule(Modifier.padding(top = 9.dp).size(46.dp, 6.dp))
-            Text(name, style = MaterialTheme.typography.titleLarge, fontFamily = ArcaneDisplay,
-                textAlign = TextAlign.Center, color = FolioIvory,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
-            if (plateLabel != null) Text(plateLabel, style = MaterialTheme.typography.labelSmall,
-                color = FolioSilver, modifier = Modifier.padding(bottom = 5.dp), textAlign = TextAlign.Center)
+            FolioRule(Modifier.padding(top = 6.dp).size(46.dp, 5.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min = footer.titleHeight)
+                .padding(horizontal = 1.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                Text(name, style = footer.titleStyle, textAlign = TextAlign.Center, color = FolioIvory)
+            }
         }
     }
 }
@@ -298,7 +323,7 @@ internal fun SpellbookMasthead(
                     homeControl()
                     controls()
                 }
-                heading()
+                Box(Modifier.padding(bottom = 3.dp)) { heading() }
             }
         } else {
             Box(Modifier.align(Alignment.CenterStart)) { homeControl() }

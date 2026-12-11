@@ -2190,12 +2190,18 @@ class MainActivity : ComponentActivity() {
           }
          }
          items(visibleSpells.chunked(columns), key = { "row:${it.first().name}" }) { row ->
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-           row.forEach { spell ->
-            val journey = progression.status(spell.name)
-            SpellGalleryTile(spell.name, modifier=Modifier.weight(1f), onOpen={selectedSpell=spell.name},journey=journey)
+          BoxWithConstraints(Modifier.fillMaxWidth()) {
+           val gap = 8.dp
+           val cardWidth = (maxWidth - gap * (columns - 1)) / columns
+           val footer = measureSpellGalleryFooter(row.map { it.name }, cardWidth)
+           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            row.forEach { spell ->
+             val journey = progression.status(spell.name)
+             SpellGalleryTile(spell.name, modifier=Modifier.weight(1f), onOpen={selectedSpell=spell.name},
+              footer=footer, journey=journey)
+            }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
            }
-           repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
           }
          }
          item(key = "practice-tools") {

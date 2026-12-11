@@ -79,6 +79,14 @@ def verify_large_type(click_text, require_screen, snapshot):
     require_screen('Enter')
     snapshot('opening-large-type.png')
     click_text('Enter')
+    click_text('Spells')
+    require_screen('Spellbook')
+    require_screen('Expelliarmus')
+    snapshot('spellbook-large-type.png')
+    click_text('Expelliarmus', scroll=True, short_scroll=True)
+    require_screen('Back to Spellbook')
+    require_screen('Expelliarmus')
+    click_text('Back to Spellbook')
     click_text('Wizard')
     click_text('Choose Patronus', scroll=True)
     require_screen('Choose your Patronus')
@@ -564,7 +572,7 @@ def smoke(apk, update_apk, output, evidence):
                       future_update_certificate_sha256=update_checked['certificate_sha256'],
                       future_update_passed=True, opening_on_warm_launcher=True, opening_after_upgrade=True,
                       opening_with_motion_and_reduced_motion=True,
-                      ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'first-cast.png', 'first-cast-rehearsal.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
+                      ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'first-cast.png', 'first-cast-rehearsal.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],
