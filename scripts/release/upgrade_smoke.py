@@ -408,9 +408,11 @@ def smoke(apk, update_apk, output, evidence):
         command(['exec-out', 'screencap', '-p'], save='welcome.png')
         def capture_intro_ceremony(title):
             require_screen(title)
+            require_screen('Continue')
             name = title.split()[-1].lower()
             if bundled_public_gift and title.endswith('Hogwarts House'):
                 require_screen('The complete Sorting Hat')
+                require_screen('Gryffindor house emblem')
             if bundled_public_gift and title.endswith('Magic Caster Wand'):
                 seen = set()
                 for page in range(4):
@@ -427,6 +429,15 @@ def smoke(apk, update_apk, output, evidence):
                                 ('Defiant', 'Heroic', 'Honourable', 'Loyal')},
                         'The carousel did not render all four published wand designs')
             command(['exec-out', 'screencap', '-p'], save='onboarding-' + name + '.png')
+            if bundled_public_gift and title.endswith('Patronus'):
+                initial, _ = ui()
+                require(not any(n.get('text') == 'Search animals' for n in initial.iter('node')),
+                        'Patronus search appeared before being requested')
+                click_text('Find an animal', scroll=True)
+                require_screen('Search animals')
+                click_text('Hide search', scroll=True)
+                require_screen('Continue')
+
         complete_first_run_if_present(labels, click_text, ceremony_check=capture_intro_ceremony)
         click_text('Spells')
         require_screen('Spellbook')
@@ -702,6 +713,7 @@ def smoke(apk, update_apk, output, evidence):
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
                       bundled_gift_without_handwriting=bundled_public_gift,
                       woodland_wrapping_layout_and_replay=bundled_public_gift,
+                      spacious_ceremony_controls_passed=bundled_public_gift,
                       wrapped_gift_first_open_passed=True,
                       private_dedication_first_open_passed=True, private_dedication_replay_passed=True,
                       private_dedication_preserved_after_upgrade=True,

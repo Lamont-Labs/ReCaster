@@ -7,3 +7,7 @@ The Sorting Ceremony, Ollivanders, and Patronus selection use one continuous bac
 * Patronus forms retain the existing transparent artwork and search. The moonlit lake is drawn once, behind the whole screen.
 
 On a phone that already completed onboarding, open **Home → More tools → Settings → Replay welcome journey**.
+
+## Roomier selectors
+
+The wand and house art occupy substantially more of the available space without adding a card. The Sorting Hat remains completely visible above the enlarged house crest. A fixed **Back / Continue** row stays reachable even while scrolling the choices or using larger text. The Patronus lake is quieter and shows one title; search is available through **Find an animal** and opens only when requested.

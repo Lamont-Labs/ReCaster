@@ -11,6 +11,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -34,14 +36,21 @@ import com.lamontlabs.recaster.spell.*
 import kotlinx.coroutines.launch
 
 internal data class CeremonyOption(val id:String,val label:String,val caption:String = "")
+internal data class CeremonyStageMetrics(val wandHeight:Int,val crestHeight:Int,val hatHeight:Int,val spiritHeight:Int)
+internal fun ceremonyStageMetrics(heightDp:Int):CeremonyStageMetrics =
+    if(heightDp<650) CeremonyStageMetrics(306,156,112,204) else CeremonyStageMetrics(348,176,126,224)
 
 @Composable
-internal fun CeremonyBackdrop(art:ImageBitmap?, @DrawableRes fallback:Int, modifier:Modifier = Modifier) {
+internal fun CeremonyBackdrop(art:ImageBitmap?, @DrawableRes fallback:Int, modifier:Modifier = Modifier, quiet:Boolean=false) {
     Box(modifier) {
-        if(art==null) Image(painterResource(fallback),null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
-        else Image(art,null,Modifier.matchParentSize(),contentScale=ContentScale.Crop)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            0f to Color(0x73050913), .24f to Color(0x33050913), .47f to Color(0x23050812), .68f to Color(0x9E060B15), 1f to Color(0xF2060B15))))
+        val backdrop=Modifier.matchParentSize().then(if(quiet) Modifier.blur(5.dp,BlurredEdgeTreatment.Rectangle) else Modifier)
+        if(art==null) Image(painterResource(fallback),null,backdrop,contentScale=ContentScale.Crop)
+        else Image(art,null,backdrop,contentScale=ContentScale.Crop)
+        val wash=if(quiet) Brush.verticalGradient(
+            0f to Color(0xC006101A), .28f to Color(0xA507111C), .57f to Color(0x90070F1A), .79f to Color(0xDF06101A), 1f to Color(0xF8061019))
+        else Brush.verticalGradient(
+            0f to Color(0x73050913), .24f to Color(0x33050913), .47f to Color(0x23050812), .68f to Color(0x9E060B15), 1f to Color(0xF2060B15))
+        Box(Modifier.matchParentSize().background(wash))
     }
 }
 

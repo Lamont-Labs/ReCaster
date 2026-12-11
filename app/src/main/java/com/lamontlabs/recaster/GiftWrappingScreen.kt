@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -40,7 +39,6 @@ import kotlinx.coroutines.launch
 
 private val GiftLettering = FontFamily(Font(R.font.great_vibes_regular))
 private val SpruceInk = Color(0xFF203832)
-private val AntiqueGold = Color(0xFFC9A16A)
 private val ParchmentShape = RoundedCornerShape(topStart=11.dp,topEnd=31.dp,bottomStart=11.dp,bottomEnd=12.dp)
 
 internal data class GiftWrapLayout(
@@ -52,7 +50,7 @@ internal fun giftWrapLayout(width:Float,height:Float):GiftWrapLayout {
     val w=width.coerceAtLeast(100f)
     val h=height.coerceAtLeast(100f)
     return GiftWrapLayout((w*.064f).coerceIn(14f,28f),(h*.089f).coerceIn(16f,66f),
-        (w*.60f).coerceAtMost(226f),w*.5f,h*.5f,h*.5f,104f)
+        (w*.60f).coerceAtMost(226f),w*.5f,h*.5f,h*.5f,120f)
 }
 
 @Composable
@@ -95,7 +93,7 @@ internal fun GiftWrappingScreen(tag:GiftWrapTag,onUnwrap:()->Unit) {
                     }
                 }.semantics { contentDescription="Tap to unwrap" },
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                RibbonScissors(Modifier.size(width=88.dp,height=60.dp),reveal.value)
+                RibbonScissors(Modifier.size(width=110.dp,height=64.dp),reveal.value)
                 Text("Tap",color=Color(0xFFFFF4D7),fontSize=15.sp,fontWeight=FontWeight.SemiBold,
                     lineHeight=20.sp,textAlign=TextAlign.Center)
             }
@@ -160,36 +158,8 @@ private fun VelvetRibbon(){
 
 @Composable
 private fun RibbonScissors(modifier:Modifier,opening:Float){
-    Canvas(modifier){
-        val w=size.width;val h=size.height;val pin=Offset(w*.51f,h*.48f)
-        val metal=Brush.linearGradient(listOf(Color(0xFFF9EBCD),Color(0xFFB7ADB0),
-            Color(0xFFFFF6E5),Color(0xFF96847C)),Offset(w*.42f,h*.30f),Offset(w*.64f,h*.69f))
-        val join=Brush.linearGradient(listOf(Color(0xFFFFE5A3),AntiqueGold,Color(0xFF80542F)),
-            Offset(w*.10f,h*.12f),Offset(w*.52f,h*.67f))
-        fun tool(upper:Boolean){
-            val ring=Offset(w*.26f,h*(if(upper).25f else .73f))
-            val tip=Offset(w*.94f,h*(if(upper).75f else .17f))
-            val cut=Path().apply{
-                moveTo(pin.x-w*.07f,pin.y-h*.045f);lineTo(tip.x-w*.055f,tip.y-h*.047f)
-                quadraticTo(tip.x+w*.01f,tip.y+h*.025f,tip.x,tip.y+h*.029f)
-                lineTo(pin.x-w*.006f,pin.y+h*.059f);close()
-            }
-            rotate((if(upper)-1f else 1f)*13f*opening,pin) {
-                drawPath(cut,Color(0xFF483131),style=Stroke(3.dp.toPx(),cap=StrokeCap.Round))
-                drawPath(cut,metal)
-                drawLine(Color(0xD8FFFAE9),pin,tip,1.dp.toPx(),cap=StrokeCap.Round)
-                drawLine(Color(0xFF512A28),ring,pin,9.dp.toPx(),cap=StrokeCap.Round)
-                drawLine(join,ring,pin,6.5.dp.toPx(),cap=StrokeCap.Round)
-                val oval=Offset(ring.x-w*.138f,ring.y-h*.145f)
-                val ovalSize=Size(w*.276f,h*.290f)
-                drawOval(Color(0xEC3E2223),oval,ovalSize,style=Stroke(8.dp.toPx()))
-                drawOval(join,oval,ovalSize,style=Stroke(5.dp.toPx()))
-                drawOval(Color(0xA4FFEBB8),oval,ovalSize,style=Stroke(.9.dp.toPx()))
-            }
-        }
-        tool(true);tool(false)
-        drawCircle(Color(0xFF502D2A),5.dp.toPx(),pin)
-        drawCircle(AntiqueGold,4.dp.toPx(),pin)
-        drawLine(Color(0xFF7B593D),pin-Offset(2.dp.toPx(),.5.dp.toPx()),pin+Offset(2.dp.toPx(),.5.dp.toPx()),.85.dp.toPx())
-    }
+    Image(painterResource(R.drawable.gift_brass_scissors),null,modifier.graphicsLayer {
+        rotationZ=-6f*opening
+        translationY=-6.dp.toPx()*opening
+    },contentScale=ContentScale.Fit)
 }

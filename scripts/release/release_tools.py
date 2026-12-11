@@ -350,6 +350,8 @@ def verify_upgrade_evidence(smoke, metadata, version):
                 'The packaged gift was not verified to open without a handwritten signature')
         require(smoke.get('woodland_wrapping_layout_and_replay') is True,
                 'The top-left gift tag and scissors-only first-open/replay were not verified')
+        require(smoke.get('spacious_ceremony_controls_passed') is True,
+                'The larger visual stages and quiet, searchable Patronus picker were not verified')
     require(smoke.get('release_apk_sha256') == metadata['apk_sha256'],
             'Fresh-install evidence belongs to a different release APK')
     require(smoke.get('release_version_code') == version['version_code'],
