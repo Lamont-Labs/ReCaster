@@ -1235,14 +1235,26 @@ class MainActivity : ComponentActivity() {
      // Remembered effects (e.g. exercise timers) still stop when the screen leaves.
      val routeStates = rememberSaveableStateHolder()
      var replayDedication by rememberSaveable { mutableStateOf(false) }
+     var replayWrapping by rememberSaveable { mutableStateOf(false) }
      val activeDedication=dedication
      val pendingDedication=shouldOpenDedication(showLauncherOpening,activeDedication?.id,dedicationSeen)
      var unwrappedDedication by rememberSaveable { mutableStateOf("") }
-     if(activeDedication!=null && (replayDedication || pendingDedication)) {
-      BackHandler { if(replayDedication) replayDedication=false else finish() }
+     if(activeDedication!=null && (replayDedication || replayWrapping || pendingDedication)) {
+      BackHandler {
+       when {
+        replayWrapping -> replayWrapping=false
+        replayDedication -> replayDedication=false
+        else -> finish()
+       }
+      }
       val tag=activeDedication.wrap
-      if(!replayDedication&&tag!=null&&unwrappedDedication!=activeDedication.id)
-       GiftWrappingScreen(tag) { unwrappedDedication=activeDedication.id }
+      if(tag!=null && (replayWrapping || (!replayDedication && unwrappedDedication!=activeDedication.id)))
+       GiftWrappingScreen(tag) {
+        if(replayWrapping) {
+         replayWrapping=false
+         replayDedication=true
+        } else unwrappedDedication=activeDedication.id
+       }
       else GiftDedicationScreen(activeDedication,onContinue={
        if(replayDedication) replayDedication=false else {
         localDedication.markSeen(activeDedication.id)
@@ -1829,6 +1841,7 @@ class MainActivity : ComponentActivity() {
         item(key="preferences-library") {
          ReferencePreferencesGroup("Journey & magic library") {
           if(dedication!=null) RitualAction("View dedication","Read the dedication again.",onClick={replayDedication=true})
+          if(dedication?.wrap!=null) RitualAction("Replay gift wrapping","Open the Christmas gift again without resetting your journey.",onClick={replayWrapping=true})
           if(!packagedDedication) RitualAction(if(dedication==null) "Import dedication" else "Replace dedication",
            "Choose a private dedication pack from this phone.",onClick={
             if(!dedicationBusy) runCatching{dedicationPicker.launch(arrayOf("*/*"))}

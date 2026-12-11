@@ -379,18 +379,26 @@ def smoke(apk, update_apk, output, evidence):
             require(not any('Handwritten signature' == node.get('content-desc') for node in note_ui.iter('node')),
                     'The unsigned gift rendered an unexpected handwritten signature')
             require_screen('Continue')
-        if bundled_public_gift:
-            wrap = None
-            for _ in range(8):
-                wrapped_ui, _ = ui()
-                wrap = next((n for n in wrapped_ui.iter('node')
-                             if any('Tap to unwrap' in (n.get(k) or '') for k in ('text', 'content-desc'))), None)
-                if wrap is not None:
-                    break
-            require(wrap is not None and bounds(wrap), 'The release did not show the bundled wrapping on first open')
-            command(['exec-out', 'screencap', '-p'], save='gift-wrapping-first-open.png')
+        def cut_gift_ribbon(check_layout=False):
+            require_screen('Tap to unwrap')
+            tree, _ = ui()
+            nodes = list(tree.iter('node'))
+            wrap = next((n for n in nodes if (n.get('content-desc') or '') == 'Tap to unwrap'), None)
+            require(wrap is not None and bounds(wrap), 'Scissors are missing from the wrapped gift')
             box = bounds(wrap)
+            if check_layout:
+                recipient = next((n for n in nodes if (n.get('text') or '').startswith('To ')), None)
+                sender = next((n for n in nodes if (n.get('text') or '').startswith('From ')), None)
+                require(recipient is not None and sender is not None and bounds(recipient) and bounds(sender),
+                        'Gift address is missing or offscreen')
+                address = bounds(recipient)
+                require(address[2] <= box[2] and address[3] < box[1], 'Gift tag did not sit in the upper-left above the scissors')
+                shell('input', 'tap', str((address[0]+address[2])//2), str((address[1]+address[3])//2))
+                require_screen('Tap to unwrap')
+                command(['exec-out', 'screencap', '-p'], save='gift-wrapping-first-open.png')
             shell('input', 'tap', str((box[0]+box[2])//2), str((box[1]+box[3])//2))
+        if bundled_public_gift:
+            cut_gift_ribbon(check_layout=True)
             require_public_note_without_signature()
             command(['exec-out', 'screencap', '-p'], save='dedication-first-open.png')
             click_text('Continue', scroll=True)
@@ -635,6 +643,14 @@ def smoke(apk, update_apk, output, evidence):
             require_screen('A test dedication')
         command(['exec-out', 'screencap', '-p'], save='dedication-settings-replay.png')
         click_text('Continue', scroll=True)
+        if bundled_public_gift:
+            require_screen('Journey & magic library')
+            click_text('Replay gift wrapping', scroll=True)
+            require_screen('Tap to unwrap')
+            command(['exec-out', 'screencap', '-p'], save='gift-wrapping-settings-replay.png')
+            cut_gift_ribbon()
+            require_public_note_without_signature()
+            click_text('Continue', scroll=True)
         require_screen('Journey & magic library')
         before = {}
         for filename in ['spell_progress_v1.xml', 'recaster_settings_v1.xml']:
@@ -685,6 +701,7 @@ def smoke(apk, update_apk, output, evidence):
                       ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'first-cast.png', 'first-cast-rehearsal.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
                       bundled_gift_without_handwriting=bundled_public_gift,
+                      woodland_wrapping_layout_and_replay=bundled_public_gift,
                       wrapped_gift_first_open_passed=True,
                       private_dedication_first_open_passed=True, private_dedication_replay_passed=True,
                       private_dedication_preserved_after_upgrade=True,

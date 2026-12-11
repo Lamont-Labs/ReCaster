@@ -1,0 +1,19 @@
+package com.lamontlabs.recaster
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class GiftWrappingLayoutTest {
+    @Test fun tagStaysUpperLeftAndUnwrapTargetOnRibbon() {
+        for ((width,height) in listOf(320 to 480,360 to 740,393 to 852,852 to 393)) {
+            val layout = giftWrapLayout(width.toFloat(),height.toFloat())
+            assertTrue(layout.tagLeft in 12f..32f)
+            assertTrue(layout.tagTop in 12f..(height*.20f))
+            assertTrue(layout.scissorTarget >= 48f)
+            assertEquals(height*.5f,layout.ribbonY,.01f)
+            assertEquals(width*.5f,layout.ribbonX,.01f)
+            assertTrue(layout.tagLeft+layout.tagWidth <= width-12)
+            assertEquals(layout.ribbonY,layout.controlY,.01f)
+        }
+    }
+}
