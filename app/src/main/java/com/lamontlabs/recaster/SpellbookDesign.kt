@@ -138,7 +138,8 @@ internal fun SpellDetailHero(
                     .border(1.dp, FolioSilver.copy(alpha = .20f), RoundedCornerShape(3.dp)).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Gesture reference", Modifier.weight(1f), color = FolioSilver,
+                SpellFolioEngraving(name, Modifier.size(width = 42.dp, height = 57.dp))
+                Text("Gesture reference", Modifier.weight(1f).padding(horizontal = 7.dp), color = FolioSilver,
                     style = MaterialTheme.typography.labelMedium)
                 SpellGestureMark(name, Modifier.size(76.dp), highDefinition = true, ink = FolioIvory)
             }

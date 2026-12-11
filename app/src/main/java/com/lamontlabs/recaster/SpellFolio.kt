@@ -2,9 +2,12 @@ package com.lamontlabs.recaster
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -25,13 +28,16 @@ internal fun spellFolioPlate(name: String): Pair<Int, String>? = when {
 
 @Composable
 internal fun SpellFolioArt(name: String, modifier: Modifier, highDefinition: Boolean = false) {
-    val plate = spellFolioPlate(name)
-    if (plate == null) {
-        SpellIllustration(name, modifier, animate = false, corner = 0.dp, highDefinition = highDefinition)
-    } else {
-        Image(painterResource(plate.first), contentDescription = null,
-            modifier = modifier, contentScale = ContentScale.Crop)
-    }
+    SpellIllustration(name, modifier, animate = false, corner = 0.dp, highDefinition = highDefinition)
+}
+
+@Composable
+internal fun SpellFolioEngraving(name: String, modifier: Modifier = Modifier) {
+    val plate = spellFolioPlate(name) ?: return
+    val shape = RoundedCornerShape(2.dp)
+    Image(painterResource(plate.first), contentDescription = null,
+        modifier = modifier.clip(shape).border(.7.dp, FolioOchre.copy(alpha = .58f), shape),
+        contentScale = ContentScale.Crop)
 }
 
 /** Small engraved corners and center tool mark; drawn without adding hit targets. */
