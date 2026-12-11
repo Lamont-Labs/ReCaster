@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
@@ -44,37 +45,22 @@ import com.lamontlabs.recaster.spell.MovementGuideOrigin
 import com.lamontlabs.recaster.spell.SpellJourneyStatus
 import com.lamontlabs.recaster.spell.SpellSeal
 
-private val BookInk = Color(0xFF100B18)
 private val Parchment = Color(0xFFFFF3DC)
 private val BookGold = Color(0xFFE9C77B)
-private val ArtFade = Brush.verticalGradient(
-    0f to Color.Transparent,
-    .42f to Color.Transparent,
-    .73f to Color(0x660C0812),
-    .91f to Color(0xEE100B18),
-    1f to BookInk
-)
-private val StudyFade = Brush.verticalGradient(
-    0f to Color(0x66100B18),
-    .19f to Color.Transparent,
-    .53f to Color(0x300C0812),
-    .79f to Color(0xC0121021),
-    1f to BookInk
-)
-
 @Composable
 internal fun SpellGalleryTile(
     name: String, onOpen: () -> Unit, modifier: Modifier = Modifier,
     journey: SpellJourneyStatus? = null
 ) {
-    val shape = RoundedCornerShape(11.dp)
+    val pageShape = RoundedCornerShape(4.dp)
     BoxWithConstraints(modifier) {
-        // The studio's phone board uses tall portraits; the Play marketing grid is taller still.
-        val panelHeight = (maxWidth * 1.74f).coerceIn(188.dp, 296.dp)
-        val pathSize = (maxWidth * .68f).coerceIn(58.dp, 108.dp)
-        Box(
-            Modifier.fillMaxWidth().heightIn(min = panelHeight)
-                .clip(shape).background(BookInk)
+        val plateHeight = (maxWidth * 1.18f).coerceIn(151.dp, 221.dp)
+        val pathSize = (maxWidth * .49f).coerceIn(54.dp, 86.dp)
+        val plateLabel = spellFolioPlate(name)?.second
+        Column(
+            Modifier.fillMaxWidth().clip(pageShape)
+                .background(Brush.horizontalGradient(listOf(Color(0xFF20293B), FolioInk, Color(0xFF151D2C))))
+                .border(1.dp, FolioSilver.copy(alpha = .25f), pageShape)
                 .clickable(role = Role.Button, onClickLabel = "Open spell study", onClick = onOpen)
                 .semantics {
                     journey?.let {
@@ -85,23 +71,25 @@ internal fun SpellGalleryTile(
                         }
                     }
                 }
+                .padding(horizontal = 7.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp)
-            Box(Modifier.matchParentSize().background(ArtFade).arcaneGlass(11.dp, BookGold, filled = false, emphasis = .62f))
-            journey?.seal?.let { seal ->
-                SpellStateSeal(seal, Modifier.align(Alignment.TopEnd).padding(8.dp))
+            Box(Modifier.fillMaxWidth().height(plateHeight).clip(RoundedCornerShape(2.dp))) {
+                SpellFolioArt(name, Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    .30f to Color.Transparent, .70f to Color(0x6C0C1220), 1f to Color(0xEB0C1220)
+                )))
+                FolioTooling(Modifier.matchParentSize())
+                journey?.seal?.let { seal -> SpellStateSeal(seal, Modifier.align(Alignment.TopEnd).padding(7.dp)) }
+                SpellGestureMark(name, Modifier.align(Alignment.BottomCenter).size(pathSize).padding(bottom = 4.dp),
+                    ink = FolioIvory)
             }
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 11.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                SpellGestureMark(name, Modifier.size(pathSize))
-                Text(
-                    name, style = MaterialTheme.typography.titleMedium,
-                    fontFamily = ArcaneDisplay, textAlign = TextAlign.Center, color = Parchment
-                )
-            }
+            FolioRule(Modifier.padding(top = 9.dp).size(46.dp, 6.dp))
+            Text(name, style = MaterialTheme.typography.titleLarge, fontFamily = ArcaneDisplay,
+                textAlign = TextAlign.Center, color = FolioIvory,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+            if (plateLabel != null) Text(plateLabel, style = MaterialTheme.typography.labelSmall,
+                color = FolioSilver, modifier = Modifier.padding(bottom = 5.dp), textAlign = TextAlign.Center)
         }
     }
 }
@@ -110,42 +98,49 @@ internal fun SpellGalleryTile(
 internal fun SpellDetailHero(
     name: String, pronunciation: String?, journey: SpellJourneyStatus, onBack: () -> Unit
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().background(BookInk)) {
-        val illustrationHeight = (maxWidth * 1.10f).coerceIn(335.dp, 485.dp)
-        Box(Modifier.fillMaxWidth().height(illustrationHeight).align(Alignment.TopCenter)) {
-            SpellIllustration(name, Modifier.matchParentSize(), animate = false, corner = 0.dp, highDefinition = true)
-            Box(Modifier.matchParentSize().background(StudyFade))
-        }
-        Column(
-            Modifier.fillMaxWidth().heightIn(min = illustrationHeight).padding(horizontal = 9.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Bottom
-        ) {
-            Spacer(Modifier.height(184.dp))
-            SpellGestureMark(name, Modifier.size(150.dp), highDefinition = true)
-            Text(
-                name, Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineLarge,
-                fontFamily = ArcaneDisplay, textAlign = TextAlign.Center, color = Parchment
-            )
+    val plateLabel = spellFolioPlate(name)?.second
+    val hasGuide = remember(name) { MovementGuideCatalog.forSpell(name) != null }
+    val shape = RoundedCornerShape(5.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(shape).background(FolioInk)
+        .border(1.dp, FolioSilver.copy(alpha = .29f), shape)) {
+        val h = (maxWidth * .79f).coerceIn(230.dp, 363.dp)
+        Column(Modifier.fillMaxWidth().padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(3.dp))) {
+                SpellFolioArt(name, Modifier.matchParentSize(), highDefinition = true)
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color(0x9F0B1322), .40f to Color.Transparent, 1f to Color(0x9F0A101C)
+                )))
+                FolioTooling(Modifier.matchParentSize())
+                IconButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart)
+                    .semantics { contentDescription = "Back to Spellbook" }) {
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(50)).background(Color(0xD011192B)),
+                        contentAlignment = Alignment.Center) {
+                        ReCasterIcon(Insignia.BACK, FolioIvory, Modifier.size(22.dp))
+                    }
+                }
+                journey.seal?.let { seal ->
+                    SpellStateSeal(seal, Modifier.align(Alignment.TopEnd).padding(9.dp), large = true)
+                }
+            }
+            FolioRule(Modifier.padding(top = 12.dp).size(72.dp, 7.dp))
+            Text(plateLabel?.uppercase(java.util.Locale.ROOT) ?: "FIELD NOTES",
+                style = MaterialTheme.typography.labelSmall, letterSpacing = 1.5.sp, color = FolioOchre,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 7.dp))
+            Text(name, Modifier.semantics { heading() }.padding(horizontal = 9.dp),
+                style = MaterialTheme.typography.headlineLarge, fontFamily = ArcaneDisplay,
+                textAlign = TextAlign.Center, color = FolioIvory)
             pronunciation?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic,
-                    textAlign = TextAlign.Center, color = Parchment.copy(alpha = .88f))
+                    textAlign = TextAlign.Center, color = FolioSilver)
             }
-            Spacer(Modifier.height(13.dp))
-        }
-        journey.seal?.let { seal ->
-            SpellStateSeal(seal, Modifier.align(Alignment.TopEnd).padding(9.dp), large = true)
-        }
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.align(Alignment.TopStart).semantics {
-                contentDescription = "Back to Spellbook"
-            }
-        ) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(50)).background(Color(0xA0100B18)),
-                contentAlignment = Alignment.Center) {
-                ReCasterIcon(Insignia.BACK, Parchment, Modifier.size(23.dp))
+            if (hasGuide) Row(
+                Modifier.fillMaxWidth().padding(top = 9.dp).background(Color(0xFF182338), RoundedCornerShape(3.dp))
+                    .border(1.dp, FolioSilver.copy(alpha = .20f), RoundedCornerShape(3.dp)).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Gesture reference", Modifier.weight(1f), color = FolioSilver,
+                    style = MaterialTheme.typography.labelMedium)
+                SpellGestureMark(name, Modifier.size(76.dp), highDefinition = true, ink = FolioIvory)
             }
         }
     }
@@ -269,7 +264,7 @@ internal fun SpellbookMasthead(
     }
     val heading: @Composable () -> Unit = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("MAGIC CASTER", style = MaterialTheme.typography.labelSmall, color = Parchment.copy(alpha = .76f),
+            Text("THE FIELD GUIDE", style = MaterialTheme.typography.labelSmall, color = FolioOchre,
                 textAlign = TextAlign.Center, letterSpacing = 1.45.sp)
             Text("Spellbook", Modifier.semantics { heading() }, fontFamily = ArcaneDisplay,
                 style = MaterialTheme.typography.headlineSmall, color = Parchment, textAlign = TextAlign.Center)
@@ -313,7 +308,7 @@ internal fun SpellbookMasthead(
 }
 
 @Composable
-internal fun SpellGestureMark(name: String, modifier: Modifier, highDefinition: Boolean = false) {
+internal fun SpellGestureMark(name: String, modifier: Modifier, highDefinition: Boolean = false, ink: Color = Color.White) {
     val context = LocalContext.current
     val guide = remember(name) { MovementGuideCatalog.forSpell(name) } ?: return
     val asset = guide.imageAsset
@@ -326,7 +321,8 @@ internal fun SpellGestureMark(name: String, modifier: Modifier, highDefinition: 
                 }
             }.getOrNull()
         }
-        if (bitmap != null) Image(bitmap, contentDescription = null, modifier = modifier, contentScale = ContentScale.Fit)
+        if (bitmap != null) Image(bitmap, contentDescription = null, modifier = modifier,
+            contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(ink))
     } else if (guide.points.size >= 2) {
         // Decorative preview only; full study retains the unverified-suggestion label.
         Canvas(modifier) {
@@ -334,9 +330,9 @@ internal fun SpellGestureMark(name: String, modifier: Modifier, highDefinition: 
             val scale = size.minDimension * 0.45f
             val points = guide.points.map { center + Offset(it.x.toFloat() * scale, it.y.toFloat() * scale) }
             points.zipWithNext().forEach { (from, to) ->
-                drawLine(Color.White, from, to, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(ink, from, to, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
             }
-            drawCircle(Color.White, radius = 2.8.dp.toPx(), center = points.first())
+            drawCircle(ink, radius = 2.8.dp.toPx(), center = points.first())
         }
     }
 }
