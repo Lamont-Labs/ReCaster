@@ -1285,21 +1285,20 @@ class MainActivity : ComponentActivity() {
           }
         }
         item{
-          Surface(Modifier.fillMaxWidth(), color=NightInk.copy(alpha=.72f), shape=RoundedCornerShape(10.dp)){
-           Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
+          Surface(Modifier.fillMaxWidth(), color=if(onboarding in 1..3) Color.Transparent else NightInk.copy(alpha=.72f),
+           shape=if(onboarding in 1..3) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(10.dp)){
+           Column(Modifier.fillMaxWidth().padding(horizontal=if(onboarding in 1..3) 10.dp else 16.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(listOf("Enter the wand shop","Choose your Hogwarts House","Choose your Magic Caster Wand","Choose your Patronus","Ready when you are")[onboarding],
              style=MaterialTheme.typography.headlineSmall,fontFamily=ArcaneDisplay,color=ArcaneGold,textAlign=TextAlign.Center)
             when(onboarding) {
              0 -> Text("A wand, a spellbook, and a little magic await.")
              1 -> {
-              val hat=rememberCeremonyImage(privateGiftEdition,"ceremony_hat")
-              if(hat!=null) Image(hat, "The Sorting Hat",
-               Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x66070A10)),contentScale=ContentScale.Fit)
+              CompleteSortingHat(Modifier.fillMaxWidth().height(162.dp))
               val houses=WizardHouse.entries.filter{it!=WizardHouse.NONE}
               CeremonyCarousel(houses.map{CeremonyOption(it.name,ceremonyTitle(it.name))},wizard.house.name,
-               "Choose this house",onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
+               "Choose this house",stageHeight=128.dp,onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
                val house=WizardHouse.valueOf(it.id)
-               HouseShield(house,158.dp)
+               HouseShield(house,120.dp)
               }
               OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},
                label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
@@ -1307,13 +1306,12 @@ class MainActivity : ComponentActivity() {
              2 -> {
               CeremonyCarousel(WandDesign.entries.map{
                CeremonyOption(it.name,ceremonyTitle(it.name),if(it==WandDesign.HEROIC) "Limited edition" else it.description)
-              },wizard.wandDesign?.name,"Choose this wand",onChoose={wizard=wizard.copy(wandDesign=WandDesign.valueOf(it))}){
+              },wizard.wandDesign?.name,"Choose this wand",stageHeight=276.dp,onChoose={wizard=wizard.copy(wandDesign=WandDesign.valueOf(it))}){
                val design=WandDesign.valueOf(it.id)
                val artifact=rememberCeremonyImage(privateGiftEdition,onboardingWandKey(design))
-               if(artifact!=null) Image(artifact,it.label+" Magic Caster Wand",
-                Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Fit)
-               else Image(painterResource(PaintedScene.WAND.asset),null,
-                Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Fit)
+               if(artifact!=null) FloatingCeremonyWand(artifact,design,it.label+" upright Magic Caster Wand")
+               else Text(it.label,color=ArcaneGold,style=MaterialTheme.typography.headlineLarge,fontFamily=ArcaneDisplay)
+
               }
               Text("This design is for your profile. Bluetooth pairing comes later.",style=MaterialTheme.typography.labelSmall)
              }
@@ -1327,7 +1325,7 @@ class MainActivity : ComponentActivity() {
               if(matching.isEmpty())Text("No matching forms.")
               else key(query.trim().lowercase()){
                CeremonyCarousel(matching.map{CeremonyOption(it.name,it.name)},wizard.patronus,"Choose this Patronus",
-                rememberCeremonyImage(privateGiftEdition,"ceremony_moonlit_lake"),onChoose={wizard=wizard.copy(patronus=it)}){
+                stageHeight=202.dp,onChoose={wizard=wizard.copy(patronus=it)}){
                 SpiritFormCatalog.find(it.id)?.let{candidate->
                  SpiritFormArtwork(candidate,Modifier.fillMaxSize().padding(9.dp),animate=false,cutout=true)
                 }

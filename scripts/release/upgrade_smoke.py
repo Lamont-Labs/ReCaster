@@ -401,6 +401,23 @@ def smoke(apk, update_apk, output, evidence):
         def capture_intro_ceremony(title):
             require_screen(title)
             name = title.split()[-1].lower()
+            if bundled_public_gift and title.endswith('Hogwarts House'):
+                require_screen('The complete Sorting Hat')
+            if bundled_public_gift and title.endswith('Magic Caster Wand'):
+                seen = set()
+                for page in range(4):
+                    tree, _ = ui()
+                    label = next((n.get('content-desc') for n in tree.iter('node')
+                                  if (n.get('content-desc') or '').endswith('upright Magic Caster Wand')), None)
+                    require(label is not None and label not in seen, 'A real upright wand did not render on its carousel page')
+                    seen.add(label)
+                    command(['exec-out', 'screencap', '-p'], save=f'onboarding-wand-{page+1}.png')
+                    if page < 3:
+                        click_text('Next', scroll=True)
+                        require_screen(f'{page+2} of 4')
+                require(seen == {f'{name} upright Magic Caster Wand' for name in
+                                ('Defiant', 'Heroic', 'Honourable', 'Loyal')},
+                        'The carousel did not render all four published wand designs')
             command(['exec-out', 'screencap', '-p'], save='onboarding-' + name + '.png')
         complete_first_run_if_present(labels, click_text, ceremony_check=capture_intro_ceremony)
         click_text('Spells')
