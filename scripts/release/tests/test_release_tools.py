@@ -61,6 +61,14 @@ class ReleasePolicyTests(unittest.TestCase):
             ('Explore without a wand', True)
         ])
 
+    def test_smoke_walks_all_three_interactive_ceremonies(self):
+        seen = []
+        clicks = []
+        self.assertTrue(smoke_tools.complete_first_run_if_present(
+            {'ReCaster','Enter'}, lambda control, scroll=False: clicks.append(control), seen.append))
+        self.assertEqual(seen,['Choose your Hogwarts House','Choose your Magic Caster Wand','Choose your Patronus'])
+        self.assertEqual(clicks,['Enter','Continue','Continue','Continue','Explore without a wand'])
+
     def test_smoke_skips_onboarding_for_an_already_completed_install(self):
         clicks = []
         completed = smoke_tools.complete_first_run_if_present(

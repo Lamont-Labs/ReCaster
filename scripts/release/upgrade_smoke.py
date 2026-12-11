@@ -38,7 +38,14 @@ def require_lumos_simulated_record(saved):
             'One successful Lumos simulation was not persisted before the upgrade')
 
 
-def complete_first_run_if_present(labels, click_text):
+def complete_first_run_if_present(labels, click_text, ceremony_check=None):
+    if ceremony_check is not None and {'ReCaster', 'Enter'} <= labels:
+        click_text('Enter', scroll=True)
+        for title in ('Choose your Hogwarts House', 'Choose your Magic Caster Wand', 'Choose your Patronus'):
+            ceremony_check(title)
+            click_text('Continue', scroll=True)
+        click_text('Explore without a wand', scroll=True)
+        return True
     current_four_step = 'WELCOME • STEP 1 OF 4'
     if current_four_step in labels or {'ReCaster', 'Enter'} <= labels:
         for control in ('Enter', 'Continue', 'Choose later', 'Explore without a wand'):
@@ -367,7 +374,11 @@ def smoke(apk, update_apk, output, evidence):
         tree, _ = ui()
         labels = {node.attrib.get('text', '').strip() for node in tree.iter('node')}
         command(['exec-out', 'screencap', '-p'], save='welcome.png')
-        complete_first_run_if_present(labels, click_text)
+        def capture_intro_ceremony(title):
+            require_screen(title)
+            name = title.split()[-1].lower()
+            command(['exec-out', 'screencap', '-p'], save='onboarding-' + name + '.png')
+        complete_first_run_if_present(labels, click_text, ceremony_check=capture_intro_ceremony)
         click_text('Spells')
         require_screen('Spellbook')
         command(['exec-out', 'screencap', '-p'], save='spellbook.png')
