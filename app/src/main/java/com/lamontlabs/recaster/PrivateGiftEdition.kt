@@ -21,7 +21,7 @@ internal class PrivateGiftEdition private constructor(private val entries: Map<S
     }
 
     companion object {
-        private const val EXPECTED = "a7d845f31ca022d8a5571b855da63d9ec4cffe425049e06aa66d523c669fd65e"
+        private const val EXPECTED = "7f498fbb3e4d2e0df43bf5a02323111439af9b7682eff39bf254b6be1f56a1fe"
         private val allowed = setOf("dedication.pack","ceremony_shop.webp","ceremony_sorting_hall.webp",
             "ceremony_moonlit_lake.webp","ceremony_hat.webp","ceremony_wand_defiant.webp",
             "ceremony_wand_heroic.webp","ceremony_wand_honourable.webp","ceremony_wand_loyal.webp")

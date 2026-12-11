@@ -371,6 +371,30 @@ def smoke(apk, update_apk, output, evidence):
         command(['exec-out', 'screencap', '-p'], save='installed-launcher-icon.png')
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='release-launch.txt', timeout=240),
                 'The fresh release APK did not launch')
+        from public_gift import GIFT_VERSION
+        bundled_public_gift = version['version_code'] == GIFT_VERSION
+        def require_public_note_without_signature():
+            require_screen('For you, always.')
+            note_ui, _ = ui()
+            require(not any('Handwritten signature' == node.get('content-desc') for node in note_ui.iter('node')),
+                    'The unsigned gift rendered an unexpected handwritten signature')
+            require_screen('Continue')
+        if bundled_public_gift:
+            wrap = None
+            for _ in range(8):
+                wrapped_ui, _ = ui()
+                wrap = next((n for n in wrapped_ui.iter('node')
+                             if any('Tap to unwrap' in (n.get(k) or '') for k in ('text', 'content-desc'))), None)
+                if wrap is not None:
+                    break
+            require(wrap is not None and bounds(wrap), 'The release did not show the bundled wrapping on first open')
+            command(['exec-out', 'screencap', '-p'], save='gift-wrapping-first-open.png')
+            box = bounds(wrap)
+            shell('input', 'tap', str((box[0]+box[2])//2), str((box[1]+box[3])//2))
+            require_public_note_without_signature()
+            command(['exec-out', 'screencap', '-p'], save='dedication-first-open.png')
+            click_text('Continue', scroll=True)
+            require_screen('Enter')
         tree, _ = ui()
         labels = {node.attrib.get('text', '').strip() for node in tree.iter('node')}
         command(['exec-out', 'screencap', '-p'], save='welcome.png')
@@ -547,38 +571,39 @@ def smoke(apk, update_apk, output, evidence):
                 shell('settings', 'delete', 'system', 'font_scale')
             else:
                 shell('settings', 'put', 'system', 'font_scale', original_scale)
-        # Synthetic imagery only. No actual gift assets ever enter the release runner.
-        fixture = Path(__file__).with_name('fixtures') / 'dedication-smoke.recaster-gift'
-        app_data = f'/data/user/0/{APPLICATION_ID}'
-        gift_target = f'{app_data}/no_backup/gift-dedication.recaster-gift'
-        command(['push', str(fixture), '/data/local/tmp/recaster-gift-smoke'])
-        owner = shell('stat', '-c', '%u:%g', app_data).decode().strip()
-        require(re.fullmatch(r'[0-9]+:[0-9]+', owner) is not None, 'Could not read emulator app UID')
-        shell('cp', '/data/local/tmp/recaster-gift-smoke', gift_target)
-        shell('chown', owner, gift_target)
-        shell('chmod', '600', gift_target)
-        shell('restorecon', gift_target)
-        require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity',
-                timeout=240), 'The gift fixture did not launch')
-        wrap = None
-        for _ in range(8):
-            wrapped_ui, _ = ui()
-            wrap = next((n for n in wrapped_ui.iter('node')
-                         if 'Tap to unwrap' in (n.get('text') or '')
-                         or 'Tap to unwrap' in (n.get('content-desc') or '')), None)
-            if wrap is not None:
-                break
-        require(wrap is not None and bounds(wrap), 'The gift wrapping did not open')
-        command(['exec-out', 'screencap', '-p'], save='gift-wrapping-first-open.png')
-        box = bounds(wrap)
-        shell('input', 'tap', str((box[0]+box[2])//2), str((box[1]+box[3])//2))
-        require_screen('A test dedication')
-        require_screen('Continue')
-        command(['exec-out', 'screencap', '-p'], save='dedication-first-open.png')
-        click_text('Continue', scroll=True)
-        require_screen('Enter')
-        click_text('Enter')
-        require_screen('Spellbook')
+        if not bundled_public_gift:
+            # Synthetic imagery only. No actual gift assets ever enter the release runner.
+            fixture = Path(__file__).with_name('fixtures') / 'dedication-smoke.recaster-gift'
+            app_data = f'/data/user/0/{APPLICATION_ID}'
+            gift_target = f'{app_data}/no_backup/gift-dedication.recaster-gift'
+            command(['push', str(fixture), '/data/local/tmp/recaster-gift-smoke'])
+            owner = shell('stat', '-c', '%u:%g', app_data).decode().strip()
+            require(re.fullmatch(r'[0-9]+:[0-9]+', owner) is not None, 'Could not read emulator app UID')
+            shell('cp', '/data/local/tmp/recaster-gift-smoke', gift_target)
+            shell('chown', owner, gift_target)
+            shell('chmod', '600', gift_target)
+            shell('restorecon', gift_target)
+            require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity',
+                    timeout=240), 'The gift fixture did not launch')
+            wrap = None
+            for _ in range(8):
+                wrapped_ui, _ = ui()
+                wrap = next((n for n in wrapped_ui.iter('node')
+                             if 'Tap to unwrap' in (n.get('text') or '')
+                             or 'Tap to unwrap' in (n.get('content-desc') or '')), None)
+                if wrap is not None:
+                    break
+            require(wrap is not None and bounds(wrap), 'The gift wrapping did not open')
+            command(['exec-out', 'screencap', '-p'], save='gift-wrapping-first-open.png')
+            box = bounds(wrap)
+            shell('input', 'tap', str((box[0]+box[2])//2), str((box[1]+box[3])//2))
+            require_screen('A test dedication')
+            require_screen('Continue')
+            command(['exec-out', 'screencap', '-p'], save='dedication-first-open.png')
+            click_text('Continue', scroll=True)
+            require_screen('Enter')
+            click_text('Enter')
+            require_screen('Spellbook')
         shell('am', 'force-stop', APPLICATION_ID)
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity',
                 timeout=240), 'ReCaster did not relaunch after the dedication')
@@ -587,7 +612,10 @@ def smoke(apk, update_apk, output, evidence):
         click_text('Home')
         open_settings_from_home(click_text)
         click_text('View dedication', scroll=True)
-        require_screen('A test dedication')
+        if bundled_public_gift:
+            require_public_note_without_signature()
+        else:
+            require_screen('A test dedication')
         command(['exec-out', 'screencap', '-p'], save='dedication-settings-replay.png')
         click_text('Continue', scroll=True)
         require_screen('Journey & magic library')
@@ -618,7 +646,10 @@ def smoke(apk, update_apk, output, evidence):
         click_text('Home')
         open_settings_from_home(click_text)
         click_text('View dedication', scroll=True)
-        require_screen('A test dedication')
+        if bundled_public_gift:
+            require_public_note_without_signature()
+        else:
+            require_screen('A test dedication')
         click_text('Continue', scroll=True)
         require_screen('Journey & magic library')
         crashes = command(['logcat', '-d', '-b', 'crash', '-v', 'threadtime'], save='crash-log.txt')
@@ -636,6 +667,7 @@ def smoke(apk, update_apk, output, evidence):
                       opening_with_motion_and_reduced_motion=True,
                       ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'first-cast.png', 'first-cast-rehearsal.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
+                      bundled_gift_without_handwriting=bundled_public_gift,
                       wrapped_gift_first_open_passed=True,
                       private_dedication_first_open_passed=True, private_dedication_replay_passed=True,
                       private_dedication_preserved_after_upgrade=True,

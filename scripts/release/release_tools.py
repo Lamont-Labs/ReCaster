@@ -303,8 +303,24 @@ def regression_results():
     return results
 
 
+def public_gift_apk(apk, version_code, output):
+    from public_gift import GIFT_VERSION, GIFT_ARCHIVE, add_public_gift
+    if version_code != GIFT_VERSION:
+        return apk
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='recaster-gift-proof-', dir=output.parent) as temp:
+        packed = Path(temp) / 'checked-gift.apk'
+        add_public_gift(Path(apk), Path(__file__).with_name('fixtures') / GIFT_ARCHIVE, packed)
+        shutil.copyfile(packed, output)
+    return output
+
+
 def prepare(apk, destination):
     version = source_version()
+    destination = Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    output = destination / version['apk_name']
+    apk = public_gift_apk(apk, version['version_code'], output)
     metadata, signature, badging = inspect_apk(apk, version)
     metadata['checks'] = regression_results()
     metadata['source_commit'] = run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD']).strip()
@@ -317,9 +333,6 @@ def prepare(apk, destination):
         run(['git', '-C', str(ROOT), 'diff', '--quiet'])
         run(['git', '-C', str(ROOT), 'diff', '--cached', '--quiet'])
         metadata['workflow_run'] = f"https://github.com/{REPOSITORY}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
-    destination = Path(destination)
-    destination.mkdir(parents=True, exist_ok=True)
-    output = destination / version['apk_name']
     if Path(apk).resolve() != output.resolve():
         shutil.copyfile(apk, output)
     (destination / (version['apk_name'] + '.sha256')).write_text(f"{metadata['apk_sha256']}  {version['apk_name']}\n")
@@ -331,6 +344,10 @@ def prepare(apk, destination):
 
 def verify_upgrade_evidence(smoke, metadata, version):
     require(smoke.get('passed') is True, 'Fresh-install and future-update acceptance is missing')
+    from public_gift import GIFT_VERSION
+    if version['version_code'] == GIFT_VERSION:
+        require(smoke.get('bundled_gift_without_handwriting') is True,
+                'The packaged gift was not verified to open without a handwritten signature')
     require(smoke.get('release_apk_sha256') == metadata['apk_sha256'],
             'Fresh-install evidence belongs to a different release APK')
     require(smoke.get('release_version_code') == version['version_code'],

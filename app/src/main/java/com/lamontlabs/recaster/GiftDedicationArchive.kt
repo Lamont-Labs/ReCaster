@@ -10,7 +10,7 @@ internal data class GiftWrapTag(val recipient:String, val sender:String)
 
 internal data class GiftDedicationArchive(
     val id: String, val title: String, val body: String, val signOff: String,
-    val hall: ByteArray, val signature: ByteArray, val control: ByteArray, val wrap:GiftWrapTag?
+    val hall: ByteArray, val signature: ByteArray?, val control: ByteArray, val wrap:GiftWrapTag?
 ) {
     companion object {
         const val MAX_PACK_BYTES = 5 * 1024 * 1024
@@ -30,7 +30,7 @@ internal data class GiftDedicationArchive(
                     zip.closeEntry()
                 }
             }
-            require(files.keys == limits.keys)
+            require(files.keys == limits.keys || files.keys == limits.keys - "signature.png")
             val note = JSONObject(files.getValue("note.json").decodeToString(throwOnInvalidSequence = true))
             val fields=setOf("version", "title", "body", "signOff")
             require(note.get("version") == 1 && note.keys().asSequence().toSet().let{
@@ -50,14 +50,14 @@ internal data class GiftDedicationArchive(
                 GiftWrapTag(text("to",40,1,tag),text("from",40,1,tag))
             } else null
             val digest = MessageDigest.getInstance("SHA-256")
-            for (key in limits.keys) {
+            for (key in limits.keys.filter { it in files }) {
                 digest.update(key.encodeToByteArray())
                 digest.update(MessageDigest.getInstance("SHA-256").digest(files.getValue(key)))
             }
             return GiftDedicationArchive(
                 digest.digest().joinToString("") { "%02x".format(it) },
                 text("title", 90, 3), text("body", 280, 6), text("signOff", 70, 2),
-                files.getValue("hall.jpg"), files.getValue("signature.png"), files.getValue("control.png"), wrap
+                files.getValue("hall.jpg"), files["signature.png"], files.getValue("control.png"), wrap
             )
         }
     }

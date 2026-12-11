@@ -39,7 +39,7 @@ import java.io.InputStream
 
 internal data class InstalledGiftDedication(
     val id: String, val title: String, val body: String, val signOff: String,
-    val hall: ImageBitmap, val signature: ImageBitmap, val control: ImageBitmap, val wrap:GiftWrapTag?
+    val hall: ImageBitmap, val signature: ImageBitmap?, val control: ImageBitmap, val wrap:GiftWrapTag?
 )
 
 internal class LocalGiftDedication(context: Context) {
@@ -89,7 +89,7 @@ internal class LocalGiftDedication(context: Context) {
         }
         return InstalledGiftDedication(pack.id, pack.title, pack.body, pack.signOff,
             bitmap(pack.hall, "image/jpeg", 1080, 2160, .48f, .52f),
-            bitmap(pack.signature, "image/png", 1200, 480, 2f, 5f),
+            pack.signature?.let { bitmap(it, "image/png", 1200, 480, 2f, 5f) },
             bitmap(pack.control, "image/png", 1024, 470, 2.4f, 4.7f), pack.wrap)
     }
 }
@@ -134,8 +134,10 @@ internal fun GiftDedicationScreen(gift: InstalledGiftDedication, onContinue: () 
                 Spacer(Modifier.height(if (airy) 23.dp else 15.dp))
                 Text(gift.signOff,color=DedicationBlue,textAlign=TextAlign.Center,
                     style=TextStyle(fontFamily=FontFamily.Serif,fontStyle=FontStyle.Italic,fontSize=16.sp,lineHeight=22.sp))
-                Spacer(Modifier.height(3.dp))
-                Image(gift.signature,"Handwritten signature",Modifier.widthIn(max=248.dp).fillMaxWidth().height(68.dp),contentScale=ContentScale.Fit)
+                gift.signature?.let { signature ->
+                    Spacer(Modifier.height(3.dp))
+                    Image(signature,"Handwritten signature",Modifier.widthIn(max=248.dp).fillMaxWidth().height(68.dp),contentScale=ContentScale.Fit)
+                }
                 Spacer(Modifier.height(if (airy) fullHeight *.067f else 18.dp))
                 val controlHeight = maxOf(90.dp, (fontScale*51).dp)
                 Box(Modifier.widthIn(max=338.dp).fillMaxWidth().height(controlHeight)

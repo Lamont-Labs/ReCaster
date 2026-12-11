@@ -58,6 +58,11 @@ def build(output):
             raise RuntimeError('Private future-update APK build failed:\n' + tail)
 
         test_apk = source / 'app/build/outputs/apk/release/app-release.apk'
+        from public_gift import GIFT_VERSION, GIFT_ARCHIVE, add_public_gift
+        if version['version_code'] == GIFT_VERSION:
+            packed = private / 'future-update-gift.apk'
+            add_public_gift(test_apk, Path(__file__).with_name('fixtures') / GIFT_ARCHIVE, packed)
+            test_apk = packed
         checked, _, _ = inspect_apk(test_apk, test_version)
         shutil.copyfile(test_apk, output)
         report = {

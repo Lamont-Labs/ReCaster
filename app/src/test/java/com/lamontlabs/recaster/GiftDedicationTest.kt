@@ -48,6 +48,14 @@ class GiftDedicationTest {
         }
     }
 
+    @Test fun readsDedicationsWithoutAHandwrittenSignature() {
+        val note = GiftDedicationArchive.read(pack(*assets.filterNot { it.first == "signature.png" }.toTypedArray()).inputStream())
+        assertNull(note.signature)
+        assertEquals("A private note", note.title)
+        assertArrayEquals(byteArrayOf(1,2), note.hall)
+        assertArrayEquals(byteArrayOf(5,6), note.control)
+    }
+
     @Test fun rejectsUnknownPathsAndMissingEntries() {
         val rejected=listOf(assets.dropLast(1), assets+("../signature.png" to byteArrayOf(1)),
             assets+("other.png" to byteArrayOf(1)), assets.map{if(it.first=="signature.png")it.first to byteArrayOf() else it})
