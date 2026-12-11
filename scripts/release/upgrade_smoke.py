@@ -367,7 +367,11 @@ def smoke(apk, update_apk, output, evidence):
         tree, _ = ui()
         labels = {node.attrib.get('text', '').strip() for node in tree.iter('node')}
         command(['exec-out', 'screencap', '-p'], save='welcome.png')
-        complete_first_run_if_present(labels, click_text)
+        shell('settings', 'put', 'global', 'animator_duration_scale', '1')
+        try:
+            complete_first_run_if_present(labels, click_text)
+        finally:
+            shell('settings', 'put', 'global', 'animator_duration_scale', '0')
         click_text('Spells')
         require_screen('Spellbook')
         command(['exec-out', 'screencap', '-p'], save='spellbook.png')
@@ -395,8 +399,18 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('Choose your Hogwarts House')
         command(['exec-out', 'screencap', '-p'], save='house-chooser.png')
         click_text('Close')
-        click_text('Choose Patronus', scroll=True)
+        shell('settings', 'put', 'global', 'animator_duration_scale', '1')
+        try:
+            click_text('Choose Patronus', scroll=True)
+            require_screen('Find an animal')
+        finally:
+            shell('settings', 'put', 'global', 'animator_duration_scale', '0')
         require_screen('Choose your Patronus')
+        movie_log = command(['logcat', '-d', '-v', 'brief', 'JourneyCinematic:D', '*:S'],
+                            save='journey-cinematic-frames.txt')
+        for name in ('sorting_hat_v1','ollivanders_v1','patronus_v1'):
+            require(f'first_frame:{name}'.encode() in movie_log,
+                    f'The offline journey scene did not render a first frame: {name}')
         require_screen('Find an animal')
         require_screen('Wolf')
         require_screen('Arctic Fox')
@@ -549,6 +563,18 @@ def smoke(apk, update_apk, output, evidence):
         shell('restorecon', gift_target)
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity',
                 timeout=240), 'The gift fixture did not launch')
+        wrap = None
+        for _ in range(8):
+            wrapped_ui, _ = ui()
+            wrap = next((n for n in wrapped_ui.iter('node')
+                         if 'Tap to unwrap' in (n.get('text') or '')
+                         or 'Tap to unwrap' in (n.get('content-desc') or '')), None)
+            if wrap is not None:
+                break
+        require(wrap is not None and bounds(wrap), 'The gift wrapping did not open')
+        command(['exec-out', 'screencap', '-p'], save='gift-wrapping-first-open.png')
+        box = bounds(wrap)
+        shell('input', 'tap', str((box[0]+box[2])//2), str((box[1]+box[3])//2))
         require_screen('A test dedication')
         require_screen('Continue')
         command(['exec-out', 'screencap', '-p'], save='dedication-first-open.png')
@@ -613,6 +639,7 @@ def smoke(apk, update_apk, output, evidence):
                       opening_with_motion_and_reduced_motion=True,
                       ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'first-cast.png', 'first-cast-rehearsal.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
+                      three_journey_cinematics_first_frame_passed=True, wrapped_gift_first_open_passed=True,
                       private_dedication_first_open_passed=True, private_dedication_replay_passed=True,
                       private_dedication_preserved_after_upgrade=True,
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],

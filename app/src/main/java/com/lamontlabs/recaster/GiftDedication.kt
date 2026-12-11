@@ -39,7 +39,7 @@ import java.io.InputStream
 
 internal data class InstalledGiftDedication(
     val id: String, val title: String, val body: String, val signOff: String,
-    val hall: ImageBitmap, val signature: ImageBitmap, val control: ImageBitmap
+    val hall: ImageBitmap, val signature: ImageBitmap, val control: ImageBitmap, val wrap:GiftWrapTag?
 )
 
 internal class LocalGiftDedication(context: Context) {
@@ -80,7 +80,7 @@ internal class LocalGiftDedication(context: Context) {
         return InstalledGiftDedication(pack.id, pack.title, pack.body, pack.signOff,
             bitmap(pack.hall, "image/jpeg", 1080, 2160, .48f, .52f),
             bitmap(pack.signature, "image/png", 1200, 480, 2f, 5f),
-            bitmap(pack.control, "image/png", 1024, 470, 2.4f, 4.7f))
+            bitmap(pack.control, "image/png", 1024, 470, 2.4f, 4.7f), pack.wrap)
     }
 }
 
@@ -104,6 +104,7 @@ internal fun GiftDedicationScreen(gift: InstalledGiftDedication, onContinue: () 
                 .0f to DedicationInk.copy(alpha=.12f), .23f to DedicationInk.copy(alpha=.02f),
                 .34f to DedicationInk.copy(alpha=.34f), .47f to DedicationInk.copy(alpha=.82f),
                 .76f to DedicationInk.copy(alpha=.86f), 1f to Color(0xFA080F20))))
+            DedicationSnow(airy, Modifier.matchParentSize())
             Box(Modifier.matchParentSize().safeDrawingPadding().padding(horizontal=14.dp, vertical=5.dp)
                 .border(1.dp,Brush.verticalGradient(listOf(Color(0x80C2D9F5),Color(0x4F7D95B5))),RoundedCornerShape(18.dp)))
             Column(

@@ -91,9 +91,20 @@ changing its once-only status. Import the pack without selecting View dedication
 to preserve the surprise. A same-signer app update keeps the local dedication.
 The dedication is not uploaded, synced, backed up, or bundled in the APK.
 
+An optional private tag shows a wrapped gift before the first reading. Settings replay goes directly to the note, not the wrapping.
 The optional offline pack is a ZIP file with extension `.recaster-gift`, at most
 5 MiB. Its root contains four named files: `note.json` (version 1, `title`,
-`body`, and `signOff` strings), `hall.jpg` (1:2 art),
+`body`, and `signOff` strings, and optionally `giftTag` with single-line `to` and `from` strings), `hall.jpg` (1:2 art),
 `signature.png` (transparent decorative image), and `control.png`
 (transparent ornamental frame without lettering). ReCaster renders the note
 and the accessible Continue control as native UI, not text baked into imagery.
+
+### Cinematic choices
+
+The three silent, original journey scenes play on the first visit to their
+corresponding choice. The Sorting Hat precedes choosing a House; the camera
+enters Ollivanders before choosing a wand; a Patronus scene leads to the animal
+gallery without selecting anything. **Skip scene** is available immediately.
+The selection still opens if playback fails or system animations are off.
+The dedication's snow is rendered locally below the note and is disabled by
+the system motion setting. All films are bundled; no network connection is used.

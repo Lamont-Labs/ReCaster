@@ -28,8 +28,24 @@ class GiftDedicationTest {
         assertEquals("With love,", a.signOff)
         assertArrayEquals(byteArrayOf(3,4), a.signature)
         assertEquals(a.id,b.id)
+        assertNull(a.wrap)
         val c=GiftDedicationArchive.read(pack(*(assets.dropLast(1)+("control.png" to byteArrayOf(7))).toTypedArray()).inputStream())
         assertNotEquals(a.id,c.id)
+    }
+
+    @Test fun wrappingTagIsPrivateOptionalDataAndChangesTheSavedIdentity() {
+        fun read(note: String)=GiftDedicationArchive.read(
+            pack(*(listOf("note.json" to note.toByteArray())+assets.drop(1)).toTypedArray()).inputStream())
+        val original=privateNote.decodeToString()
+        val tagged=read(original.dropLast(1)+""","giftTag":{"to":"Recipient","from":"Sender ❤️"}}""")
+        assertEquals(GiftWrapTag("Recipient","Sender ❤️"),tagged.wrap)
+        assertNotEquals(read(original).id,tagged.id)
+        assertThrows(Exception::class.java){
+            read(original.dropLast(1)+""","giftTag":{"to":"Recipient","from":"Sender","extra":"ignored"}}""")
+        }
+        assertThrows(Exception::class.java){
+            read(original.dropLast(1)+""","giftTag":{"to":"Recipient\nOther","from":"Sender"}}""")
+        }
     }
 
     @Test fun rejectsUnknownPathsAndMissingEntries() {

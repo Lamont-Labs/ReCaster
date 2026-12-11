@@ -6,9 +6,11 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 import org.json.JSONObject
 
+internal data class GiftWrapTag(val recipient:String, val sender:String)
+
 internal data class GiftDedicationArchive(
     val id: String, val title: String, val body: String, val signOff: String,
-    val hall: ByteArray, val signature: ByteArray, val control: ByteArray
+    val hall: ByteArray, val signature: ByteArray, val control: ByteArray, val wrap:GiftWrapTag?
 ) {
     companion object {
         const val MAX_PACK_BYTES = 5 * 1024 * 1024
@@ -30,10 +32,12 @@ internal data class GiftDedicationArchive(
             }
             require(files.keys == limits.keys)
             val note = JSONObject(files.getValue("note.json").decodeToString(throwOnInvalidSequence = true))
-            require(note.keys().asSequence().toSet() == setOf("version", "title", "body", "signOff"))
-            require(note.get("version") == 1)
-            fun text(key: String, limit: Int, lines: Int): String {
-                val value = note.get(key) as? String ?: throw IllegalArgumentException("Expected gift text")
+            val fields=setOf("version", "title", "body", "signOff")
+            require(note.get("version") == 1 && note.keys().asSequence().toSet().let{
+                it==fields || it==fields+"giftTag"
+            })
+            fun text(key: String, limit: Int, lines: Int, source:JSONObject=note): String {
+                val value = source.get(key) as? String ?: throw IllegalArgumentException("Expected gift text")
                 require(value.isNotBlank() && value.length <= limit && value.count { it == '\n' } < lines)
                 require(value.none {
                     (it.isISOControl() && it != '\n') ||
@@ -41,6 +45,10 @@ internal data class GiftDedicationArchive(
                 })
                 return value
             }
+            val wrap = if(note.has("giftTag")) note.getJSONObject("giftTag").let { tag ->
+                require(tag.keys().asSequence().toSet()==setOf("to","from"))
+                GiftWrapTag(text("to",40,1,tag),text("from",40,1,tag))
+            } else null
             val digest = MessageDigest.getInstance("SHA-256")
             for (key in limits.keys) {
                 digest.update(key.encodeToByteArray())
@@ -49,7 +57,7 @@ internal data class GiftDedicationArchive(
             return GiftDedicationArchive(
                 digest.digest().joinToString("") { "%02x".format(it) },
                 text("title", 90, 3), text("body", 280, 6), text("signOff", 70, 2),
-                files.getValue("hall.jpg"), files.getValue("signature.png"), files.getValue("control.png")
+                files.getValue("hall.jpg"), files.getValue("signature.png"), files.getValue("control.png"), wrap
             )
         }
     }
