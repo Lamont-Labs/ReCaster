@@ -80,3 +80,20 @@ Set up your Hue lights on an updated, HTTPS/API v2-capable Hue Bridge in the Phi
 Lumos, Lumos Maxima, Nox, Colovaria, Orchideous, Scourgify, and Ventus use the built-in room scenes. Color-capable lights get color changes; white lights use the available power and brightness controls. Bluetooth-only Hue bulbs aren’t supported. Only one room-lighting integration (Hue, LIFX, or Home Assistant) is armed at a time. Reconnect and select your lights again after leaving the app or changing Wi-Fi. The local Bridge application key is encrypted on this phone; forgetting the pairing removes the local copy, and you can revoke ReCaster’s access on the Hue side. No Hue cloud calls are made. Live Bridge/wand behavior still needs a hardware test.
 
 Bridge HTTPS uses only the Philips Hue / Signify Hue manufacturer roots and the bridge ID in the leaf certificate. Root lineage: [Hue HTTPS guidance](https://developers.meethue.com/develop/application-design-guidance/using-https/) and the [public root bundle used by hb-hue-tools](https://github.com/ebaauw/hb-hue-tools/blob/7d7e8f67ad399cb7882eacb0ec3837d19c74519d/lib/HueClient.js#L83-L115). No cleartext or self-signed-trust fallback.
+
+## Private gift dedications
+
+In **Settings → Journey & magic library → Import dedication**, select a ReCaster
+dedication pack from this device. ReCaster shows a newly imported dedication
+before its regular opening the next time you open the app. **Continue** dismisses
+it; **Settings → View dedication** replays it without restarting onboarding or
+changing its once-only status. Import the pack without selecting View dedication
+to preserve the surprise. A same-signer app update keeps the local dedication.
+The dedication is not uploaded, synced, backed up, or bundled in the APK.
+
+The optional offline pack is a ZIP file with extension `.recaster-gift`, at most
+5 MiB. Its root contains four named files: `note.json` (version 1, `title`,
+`body`, and `signOff` strings), `hall.jpg` (1:2 art),
+`signature.png` (transparent decorative image), and `control.png`
+(transparent ornamental frame without lettering). ReCaster renders the note
+and the accessible Continue control as native UI, not text baked into imagery.

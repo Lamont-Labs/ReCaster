@@ -82,6 +82,29 @@ private fun ArcaneBackdrop(){
 
 class MainActivity : ComponentActivity() {
  private var showLauncherOpening by mutableStateOf(true)
+ private val localDedication by lazy { LocalGiftDedication(this) }
+ private var dedication by mutableStateOf<InstalledGiftDedication?>(null)
+ private var dedicationSeen by mutableStateOf(emptySet<String>())
+ private var dedicationBusy by mutableStateOf(false)
+ private var dedicationStatus by mutableStateOf("")
+ private val dedicationPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null&&!dedicationBusy){
+   dedicationBusy=true;dedicationStatus="Importing dedication"
+   mediaWorker.execute {
+    val result=runCatching {
+     requireNotNull(contentResolver.openInputStream(uri)).use { localDedication.install(it) }
+    }
+    runOnUiThread { if(!isDestroyed){
+     dedicationBusy=false
+     result.onSuccess {
+      dedication=it
+      dedicationStatus=if(it.id in dedicationSeen) "Dedication saved on this phone."
+       else "Ready to show the next time you open ReCaster."
+     }.onFailure { dedicationStatus="Couldn’t import that file. Choose a ReCaster dedication pack." }
+    } }
+   }
+  }
+ }
  private var discoveryRecovery=DiscoveryRecovery()
 
  override fun onNewIntent(intent: Intent) {
@@ -1127,6 +1150,8 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   showLauncherOpening = savedInstanceState?.getBoolean("launcher_opening_visible", true) ?: true
+  dedication=localDedication.load()
+  dedicationSeen=localDedication.seenIds
   discoveryRecovery=DiscoveryRecovery(savedInstanceState?.getBoolean("discovery_explicit_scan_required") ?: false)
   discoveryBluetoothWaiting=savedInstanceState?.getBoolean("discovery_bluetooth_waiting") ?: false
   discoveryPermissionDenied=discoveryRecovery.explicitScanRequired&&!discoveryBluetoothWaiting
@@ -1190,7 +1215,18 @@ class MainActivity : ComponentActivity() {
      // Keep saveable screen state while the opening temporarily replaces its composition.
      // Remembered effects (e.g. exercise timers) still stop when the screen leaves.
      val routeStates = rememberSaveableStateHolder()
-     if(showLauncherOpening || onboarding==0) GrimoireOpening(onEnter={
+     var replayDedication by rememberSaveable { mutableStateOf(false) }
+     val activeDedication=dedication
+     val pendingDedication=shouldOpenDedication(showLauncherOpening,activeDedication?.id,dedicationSeen)
+     if(activeDedication!=null && (replayDedication || pendingDedication)) {
+      BackHandler { if(replayDedication) replayDedication=false else finish() }
+      GiftDedicationScreen(activeDedication,onContinue={
+       if(replayDedication) replayDedication=false else {
+        localDedication.markSeen(activeDedication.id)
+        dedicationSeen=dedicationSeen+activeDedication.id
+       }
+      })
+     } else if(showLauncherOpening || onboarding==0) GrimoireOpening(onEnter={
       showLauncherOpening=false
       if(onboarding==0) onboarding=1
      })
@@ -1740,6 +1776,13 @@ class MainActivity : ComponentActivity() {
         }
         item(key="preferences-library") {
          ReferencePreferencesGroup("Journey & magic library") {
+          if(dedication!=null) RitualAction("View dedication","Read the dedication again.",onClick={replayDedication=true})
+          RitualAction(if(dedication==null) "Import dedication" else "Replace dedication",
+           "Choose a private dedication pack from this phone.",onClick={
+            if(!dedicationBusy) runCatching{dedicationPicker.launch(arrayOf("*/*"))}
+             .onFailure{dedicationStatus="Couldn’t open this phone’s file picker."}
+           })
+          if(dedicationStatus.isNotBlank()) Text(dedicationStatus,style=MaterialTheme.typography.bodySmall,color=LilacMist)
           RitualAction("Replay welcome journey","Open the grimoire and replay the wand shop introduction.",onClick={onboarding=0})
           RitualAction("Manage magic library","Open optional sounds, scenes, and gesture references.",onClick={page="Restore"})
          }

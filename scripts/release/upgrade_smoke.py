@@ -536,12 +536,45 @@ def smoke(apk, update_apk, output, evidence):
                 shell('settings', 'delete', 'system', 'font_scale')
             else:
                 shell('settings', 'put', 'system', 'font_scale', original_scale)
+        # Synthetic imagery only. No actual gift assets ever enter the release runner.
+        fixture = Path(__file__).with_name('fixtures') / 'dedication-smoke.recaster-gift'
+        app_data = f'/data/user/0/{APPLICATION_ID}'
+        gift_target = f'{app_data}/no_backup/gift-dedication.recaster-gift'
+        command(['push', str(fixture), '/data/local/tmp/recaster-gift-smoke'])
+        owner = shell('stat', '-c', '%u:%g', app_data).decode().strip()
+        require(re.fullmatch(r'[0-9]+:[0-9]+', owner) is not None, 'Could not read emulator app UID')
+        shell('cp', '/data/local/tmp/recaster-gift-smoke', gift_target)
+        shell('chown', owner, gift_target)
+        shell('chmod', '600', gift_target)
+        shell('restorecon', gift_target)
+        require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity',
+                timeout=240), 'The gift fixture did not launch')
+        require_screen('A test dedication')
+        require_screen('Continue')
+        command(['exec-out', 'screencap', '-p'], save='dedication-first-open.png')
+        click_text('Continue', scroll=True)
+        require_screen('Enter')
+        click_text('Enter')
+        require_screen('Spellbook')
+        shell('am', 'force-stop', APPLICATION_ID)
+        require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity',
+                timeout=240), 'ReCaster did not relaunch after the dedication')
+        require_screen('Enter')
+        click_text('Enter')
+        click_text('Home')
+        open_settings_from_home(click_text)
+        click_text('View dedication', scroll=True)
+        require_screen('A test dedication')
+        command(['exec-out', 'screencap', '-p'], save='dedication-settings-replay.png')
+        click_text('Continue', scroll=True)
+        require_screen('Settings')
         before = {}
         for filename in ['spell_progress_v1.xml', 'recaster_settings_v1.xml']:
             data = shell('cat', f'/data/user/0/{APPLICATION_ID}/shared_prefs/{filename}', save='before-' + filename)
             before[filename] = preferences(data)
         require_lumos_simulated_record(before['spell_progress_v1.xml'])
         require(before['recaster_settings_v1.xml'].get('auto_video', (None, None))[1] == 'true', 'Baseline preference was not saved')
+        shell('am', 'force-stop', APPLICATION_ID)
         require(b'Success' in command(['install', '-r', '--no-streaming', str(update_apk)], save='future-update-install.txt', timeout=240),
                 'The same-signer future update did not install in place')
         require(b'Status: ok' in shell('am', 'start', '-W', '-n', APPLICATION_ID + '/.MainActivity', save='future-update-launch.txt', timeout=240),
@@ -559,6 +592,12 @@ def smoke(apk, update_apk, output, evidence):
             after = preferences(data)
             preserved[filename] = all(after.get(key) == value for key, value in before[filename].items())
         require(all(preserved.values()), 'Existing application data changed or disappeared during update')
+        click_text('Home')
+        open_settings_from_home(click_text)
+        click_text('View dedication', scroll=True)
+        require_screen('A test dedication')
+        click_text('Continue', scroll=True)
+        require_screen('Settings')
         crashes = command(['logcat', '-d', '-b', 'crash', '-v', 'threadtime'], save='crash-log.txt')
         require(APPLICATION_ID.encode() not in crashes, 'ReCaster crashed during the installation acceptance test')
         (evidence / 'premium-launch.png').write_bytes(command(['exec-out', 'screencap', '-p']))
@@ -574,6 +613,8 @@ def smoke(apk, update_apk, output, evidence):
                       opening_with_motion_and_reduced_motion=True,
                       ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'first-cast.png', 'first-cast-rehearsal.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
+                      private_dedication_first_open_passed=True, private_dedication_replay_passed=True,
+                      private_dedication_preserved_after_upgrade=True,
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],
                       preferences_preserved=preserved['recaster_settings_v1.xml'],
                       application_id=APPLICATION_ID, duration_seconds=round(time.monotonic() - started, 1))
