@@ -50,6 +50,22 @@ internal class LocalGiftDedication(context: Context) {
     @Synchronized fun load(): InstalledGiftDedication? =
         runCatching { archive.openRead().use { decode(GiftDedicationArchive.read(it)) } }.getOrNull()
 
+    /**
+     * The hash of the approved archive, not its content, is part of the signed app.
+     * An absent or damaged extension must not disturb a previously imported gift.
+     */
+    @Synchronized fun loadBundled(apk: File): InstalledGiftDedication? {
+        val digest = "93d011119405984e13e55dcdb377b9c5bef9a79fc24e308bc44bbb55bb278ea4"
+            .chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val bytes = BundledGiftPayload.read(apk, digest) ?: return null
+        return runCatching {
+            val gift = decode(GiftDedicationArchive.read(bytes.inputStream()))
+            require(gift.wrap != null)
+            // First opening of the gift edition is independent of a previous manual preview.
+            gift.copy(id = "bundled:" + gift.id)
+        }.getOrNull()
+    }
+
     @Synchronized fun install(input: InputStream): InstalledGiftDedication {
         val raw = input.readBounded(GiftDedicationArchive.MAX_PACK_BYTES)
         val result = decode(GiftDedicationArchive.read(raw.inputStream()))

@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
  private var showLauncherOpening by mutableStateOf(true)
  private val localDedication by lazy { LocalGiftDedication(this) }
  private var dedication by mutableStateOf<InstalledGiftDedication?>(null)
+ private var packagedDedication=false
  private var dedicationSeen by mutableStateOf(emptySet<String>())
  private var dedicationBusy by mutableStateOf(false)
  private var dedicationStatus by mutableStateOf("")
@@ -1150,7 +1151,9 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   showLauncherOpening = savedInstanceState?.getBoolean("launcher_opening_visible", true) ?: true
-  dedication=localDedication.load()
+  val packagedGift=localDedication.loadBundled(java.io.File(applicationInfo.sourceDir))
+  packagedDedication=packagedGift!=null
+  dedication=packagedGift ?: localDedication.load()
   dedicationSeen=localDedication.seenIds
   discoveryRecovery=DiscoveryRecovery(savedInstanceState?.getBoolean("discovery_explicit_scan_required") ?: false)
   discoveryBluetoothWaiting=savedInstanceState?.getBoolean("discovery_bluetooth_waiting") ?: false
@@ -1781,7 +1784,7 @@ class MainActivity : ComponentActivity() {
         item(key="preferences-library") {
          ReferencePreferencesGroup("Journey & magic library") {
           if(dedication!=null) RitualAction("View dedication","Read the dedication again.",onClick={replayDedication=true})
-          RitualAction(if(dedication==null) "Import dedication" else "Replace dedication",
+          if(!packagedDedication) RitualAction(if(dedication==null) "Import dedication" else "Replace dedication",
            "Choose a private dedication pack from this phone.",onClick={
             if(!dedicationBusy) runCatching{dedicationPicker.launch(arrayOf("*/*"))}
              .onFailure{dedicationStatus="Couldn’t open this phone’s file picker."}

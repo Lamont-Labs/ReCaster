@@ -128,7 +128,7 @@ jobs:
 
   publish:
     needs: [plan, build]
-    if: needs.plan.outputs.required == 'true' && github.ref == 'refs/heads/main'
+    if: needs.plan.outputs.required == 'true' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[artifact-only]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

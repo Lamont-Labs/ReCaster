@@ -19,7 +19,7 @@ android {
  }
  namespace = "com.lamontlabs.recaster"
  compileSdk = 35
- defaultConfig { applicationId = "com.lamontlabs.recaster"; minSdk = 26; targetSdk = 35; versionCode = 42; versionName = "0.5.10" }
+ defaultConfig { applicationId = "com.lamontlabs.recaster"; minSdk = 26; targetSdk = 35; versionCode = 43; versionName = "0.5.11" }
  buildFeatures { compose = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
