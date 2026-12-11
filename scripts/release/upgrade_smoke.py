@@ -367,11 +367,7 @@ def smoke(apk, update_apk, output, evidence):
         tree, _ = ui()
         labels = {node.attrib.get('text', '').strip() for node in tree.iter('node')}
         command(['exec-out', 'screencap', '-p'], save='welcome.png')
-        shell('settings', 'put', 'global', 'animator_duration_scale', '1')
-        try:
-            complete_first_run_if_present(labels, click_text)
-        finally:
-            shell('settings', 'put', 'global', 'animator_duration_scale', '0')
+        complete_first_run_if_present(labels, click_text)
         click_text('Spells')
         require_screen('Spellbook')
         command(['exec-out', 'screencap', '-p'], save='spellbook.png')
@@ -399,18 +395,8 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('Choose your Hogwarts House')
         command(['exec-out', 'screencap', '-p'], save='house-chooser.png')
         click_text('Close')
-        shell('settings', 'put', 'global', 'animator_duration_scale', '1')
-        try:
-            click_text('Choose Patronus', scroll=True)
-            require_screen('Find an animal')
-        finally:
-            shell('settings', 'put', 'global', 'animator_duration_scale', '0')
+        click_text('Choose Patronus', scroll=True)
         require_screen('Choose your Patronus')
-        movie_log = command(['logcat', '-d', '-v', 'brief', 'JourneyCinematic:D', '*:S'],
-                            save='journey-cinematic-frames.txt')
-        for name in ('sorting_hat_v1','ollivanders_v1','patronus_v1'):
-            require(f'first_frame:{name}'.encode() in movie_log,
-                    f'The offline journey scene did not render a first frame: {name}')
         require_screen('Find an animal')
         require_screen('Wolf')
         require_screen('Arctic Fox')
@@ -593,7 +579,7 @@ def smoke(apk, update_apk, output, evidence):
         require_screen('A test dedication')
         command(['exec-out', 'screencap', '-p'], save='dedication-settings-replay.png')
         click_text('Continue', scroll=True)
-        require_screen('Settings')
+        require_screen('Journey & magic library')
         before = {}
         for filename in ['spell_progress_v1.xml', 'recaster_settings_v1.xml']:
             data = shell('cat', f'/data/user/0/{APPLICATION_ID}/shared_prefs/{filename}', save='before-' + filename)
@@ -623,7 +609,7 @@ def smoke(apk, update_apk, output, evidence):
         click_text('View dedication', scroll=True)
         require_screen('A test dedication')
         click_text('Continue', scroll=True)
-        require_screen('Settings')
+        require_screen('Journey & magic library')
         crashes = command(['logcat', '-d', '-b', 'crash', '-v', 'threadtime'], save='crash-log.txt')
         require(APPLICATION_ID.encode() not in crashes, 'ReCaster crashed during the installation acceptance test')
         (evidence / 'premium-launch.png').write_bytes(command(['exec-out', 'screencap', '-p']))
@@ -639,7 +625,7 @@ def smoke(apk, update_apk, output, evidence):
                       opening_with_motion_and_reduced_motion=True,
                       ui_screenshots=['installed-launcher-icon.png', 'welcome.png', 'warm-launch-opening.png', 'opening-large-type.png', 'spellbook-large-type.png', 'spellbook.png', 'wizard-profile.png', 'house-chooser.png', 'patronus-chooser.png', 'patronus-preview.png', 'patronus-large-type.png', 'patronus-preview-large-type.png', 'devices.png', 'device-speaker-icons.png', 'muggle-lights.png', 'lumos-lesson.png', 'first-cast.png', 'first-cast-rehearsal.png', 'tv-companion.png', 'lifx.png', 'hue.png', 'duel.png', 'wifi-duel.png', 'home-chapters.png', 'casting-chamber.png', 'spell-detail.png', 'movement-study.png', 'expelliarmus-hd.png'],
                       android_api=30, large_type_font_scale=1.35, large_type_patronus_passed=True, acceleration='KVM' if accelerated else 'software TCG',
-                      three_journey_cinematics_first_frame_passed=True, wrapped_gift_first_open_passed=True,
+                      wrapped_gift_first_open_passed=True,
                       private_dedication_first_open_passed=True, private_dedication_replay_passed=True,
                       private_dedication_preserved_after_upgrade=True,
                       practice_created_through_ui=True, practice_preserved=preserved['spell_progress_v1.xml'],

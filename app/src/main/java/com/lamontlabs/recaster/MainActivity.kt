@@ -1210,16 +1210,6 @@ class MainActivity : ComponentActivity() {
    ReCasterVisualTheme {
     Surface(Modifier.fillMaxSize()) {
      val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
-     val cinematicPrefs=remember{getSharedPreferences("journey_cinematics",MODE_PRIVATE)}
-     var seenCinematics by remember { mutableStateOf(cinematicPrefs.all
-      .filterValues { it==true }.keys.toSet()) }
-     fun markCinematicSeen(scene:JourneyCinematic){
-      seenCinematics=seenCinematics+scene.key
-      cinematicPrefs.edit().putBoolean(scene.key,true).apply()
-     }
-     fun canPlayCinematic(scene:JourneyCinematic?)=JourneyCinematicPolicy.shouldPlay(
-      scene,seenCinematics,android.animation.ValueAnimator.areAnimatorsEnabled())
-
      var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
      var page by rememberSaveable { mutableStateOf("Spells") }
      // Keep saveable screen state while the opening temporarily replaces its composition.
@@ -1249,8 +1239,6 @@ class MainActivity : ComponentActivity() {
      ArcaneBackdrop()
      Column(Modifier.align(Alignment.TopCenter).widthIn(max=620.dp).fillMaxWidth().fillMaxHeight().safeDrawingPadding().padding(horizontal=16.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
       if(onboarding>=0){
-       val intro=JourneyCinematicPolicy.forStage(onboarding)
-       if(intro!=null&&canPlayCinematic(intro)) JourneyCinematicDialog(intro) { markCinematicSeen(intro) }
        val welcomeList = rememberLazyListState()
        LaunchedEffect(onboarding) { welcomeList.scrollToItem(0) }
        LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=welcomeList,verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally){
@@ -1717,9 +1705,7 @@ class MainActivity : ComponentActivity() {
          }},
          confirmButton={TextButton(onClick={showHousePicker=false}){Text("Close")}}
         )
-        if(animalPickerOpen&&canPlayCinematic(JourneyCinematic.PATRONUS)){
-         JourneyCinematicDialog(JourneyCinematic.PATRONUS) { markCinematicSeen(JourneyCinematic.PATRONUS) }
-        } else if(animalPickerOpen){
+        if(animalPickerOpen){
          AtlasPatronusPicker(
           search=animalSearch,onQuery={animalSearch=it.take(60)},candidate=SpiritFormCatalog.find(patronusCandidate),
           onPick={patronusCandidate=it.name},onBack={patronusCandidate=""},

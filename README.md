@@ -99,12 +99,4 @@ The optional offline pack is a ZIP file with extension `.recaster-gift`, at most
 (transparent ornamental frame without lettering). ReCaster renders the note
 and the accessible Continue control as native UI, not text baked into imagery.
 
-### Cinematic choices
-
-The three silent, original journey scenes play on the first visit to their
-corresponding choice. The Sorting Hat precedes choosing a House; the camera
-enters Ollivanders before choosing a wand; a Patronus scene leads to the animal
-gallery without selecting anything. **Skip scene** is available immediately.
-The selection still opens if playback fails or system animations are off.
-The dedication's snow is rendered locally below the note and is disabled by
-the system motion setting. All films are bundled; no network connection is used.
+The dedication snowfall is rendered behind the note and stops when system animations are off.
