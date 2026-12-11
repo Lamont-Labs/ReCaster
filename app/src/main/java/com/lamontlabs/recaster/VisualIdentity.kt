@@ -30,28 +30,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lamontlabs.recaster.spell.WizardHouse
 
-internal val NightInk = Color(0xFF0E121A)
+internal val NightInk = Color(0xFF0A1124)
+internal val SpellIce = Color(0xFFA9E8FF)
+internal val SpellSilver = Color(0xFFDFEDFA)
+internal val SpellBlueSlate = Color(0xFF142742)
 internal val EmberGold = Color(0xFFE7C892)
 internal val Ivory = Color(0xFFF9F0E9)
 internal val LilacMist = Color(0xFFCCC6CE)
 
 private fun serif(size: Int, height: Int) = TextStyle(
-    fontFamily = ArcaneDisplay, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = height.sp, letterSpacing = .16.sp
+    fontFamily = ArcaneDisplay, fontWeight = FontWeight.Normal, fontSize = size.sp, lineHeight = height.sp, letterSpacing = .16.sp
 )
 
 @Composable
 internal fun ReCasterVisualTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = EmberGold, onPrimary = Color(0xFF281A0D),
-            primaryContainer = Color(0xFF362717), onPrimaryContainer = Color(0xFFFFE8BD),
+            primary = SpellIce, onPrimary = Color(0xFF091C2E),
+            primaryContainer = Color(0xFF193654), onPrimaryContainer = SpellSilver,
             secondary = LilacMist, onSecondary = NightInk,
             secondaryContainer = Color(0xFF382B4B), onSecondaryContainer = Ivory,
             tertiary = EmberGold, background = NightInk, onBackground = Ivory,
-            surface = MoonlitInk, onSurface = Ivory,
-            surfaceVariant = Color(0xFF272831), onSurfaceVariant = LilacMist,
-            surfaceContainer = Color(0xFF1B1F2A), surfaceContainerHigh = Color(0xFF252833),
-            outline = Color(0xFFA09AA7), outlineVariant = Color(0xFF45434D),
+            surface = NightInk, onSurface = Ivory,
+            surfaceVariant = SpellBlueSlate, onSurfaceVariant = LilacMist,
+            surfaceContainer = Color(0xFF111E34), surfaceContainerHigh = SpellBlueSlate,
+            outline = Color(0xFFA09AA7), outlineVariant = Color(0xFF304566),
             error = Color(0xFFFFB8AD), onError = Color(0xFF480F0A)
         ),
         typography = Typography(
@@ -149,8 +152,8 @@ internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(15.dp)).background(Brush.verticalGradient(
-                0f to Color(0xFF1F2934), .4f to Color(0xFF111821), 1f to Color(0xFF0C121A)))
-            .border(1.dp, Brush.verticalGradient(0f to Color(0xFF5B5144), 1f to Color(0xFF282E35)),
+                0f to Color(0xFF192F4E), .4f to Color(0xFF101E36), 1f to Color(0xFF090F22)))
+            .border(1.dp, Brush.verticalGradient(0f to Color(0xFF527296), 1f to Color(0xFF263858)),
                 RoundedCornerShape(15.dp))
             .selectableGroup().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
@@ -169,7 +172,7 @@ internal fun ArcaneDock(active: String, onPage: (String) -> Unit) {
                     .offset(y = (-1).dp), subdued = !selected)
                 if (selected) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     .size(width = 16.dp, height = 2.dp).background(
-                        Brush.horizontalGradient(listOf(item.enamel, Ivory, item.enamel)), CircleShape))
+                        Brush.horizontalGradient(listOf(Color(0xFF548BCE), SpellIce, Color(0xFF548BCE))), CircleShape))
             }
         }
     }

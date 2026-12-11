@@ -43,8 +43,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val OpeningInk = Color(0xFF0A1015)
-private val OpeningBrass = Color(0xFFF0CA8E)
+private val OpeningInk = Color(0xFF090F21)
+private val OpeningIce = Color(0xFFA9E8FF)
 
 @Composable
 internal fun GrimoireOpening(onEnter: () -> Unit) {
@@ -70,36 +70,36 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
             contentScale = ContentScale.Crop,
             alignment = Alignment.Center
         )
-        if (motion) OpeningAtmosphere(Modifier.matchParentSize(), { ambient.value }, { reveal.value })
+        OpeningAtmosphere(Modifier.matchParentSize(), motion, { ambient.value }, { reveal.value })
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            0f to Color(0xB0091016), .20f to Color(0x38091016),
+            0f to Color(0xB0081028), .20f to Color(0x47091329),
             .41f to Color.Transparent, .68f to Color.Transparent,
-            .87f to Color(0xB8070C10), 1f to Color(0xF5070C10)
+            .87f to Color(0xC8070C20), 1f to Color(0xF5070C20)
         )))
 
         val compact = maxWidth < 350.dp || maxHeight < 520.dp
         val short = maxHeight < 410.dp
         val fontScale = LocalDensity.current.fontScale
-        val headingSize = minOf(if (compact) 57f else 75f, (maxWidth.value * .23f) / fontScale)
+        val headingSize = minOf(if (compact) 48f else 58f, ((maxWidth.value - 48f) / 5.65f) / fontScale)
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp)) {
             Column(
                 Modifier.align(Alignment.TopCenter).padding(top = if (short) 4.dp else if (compact) 18.dp else 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (short) 0.dp else 6.dp)
             ) {
-                if (!short) ReCasterIcon(Insignia.APERTURE, OpeningBrass, Modifier.size(if (compact) 29.dp else 40.dp), accent = Ivory)
+                if (!short) ReCasterBrandMark(Modifier.size(if (compact) 42.dp else 53.dp))
                 Text(
                     "ReCaster", Modifier.semantics { heading() },
-                    fontFamily = ArcaneDisplay, fontSize = headingSize.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    lineHeight = (headingSize * .97f).sp, textAlign = TextAlign.Center, color = Ivory,
+                    fontFamily = ReCasterWordmark, fontSize = headingSize.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    lineHeight = (headingSize * 1.13f).sp, textAlign = TextAlign.Center, color = Ivory,
                     style = androidx.compose.ui.text.TextStyle(shadow = Shadow(
                         Color(0xE4060C11), Offset(0f, 3f), 13f))
                 )
                 if (!short && fontScale <= 1.6f) Text(
                     "A  W A N D ’ S  C O M P A N I O N",
                     fontFamily = ArcaneReading, fontSize = 11.sp, lineHeight = 16.sp,
-                    color = OpeningBrass, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = OpeningIce, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                     textAlign = TextAlign.Center
                 )
             }
@@ -107,7 +107,7 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = if (short) 9.dp else if (compact) 22.dp else 34.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!short) RitualFolioRule(OpeningBrass, Modifier.size(63.dp, 7.dp))
+                if (!short) RitualFolioRule(OpeningIce, Modifier.size(63.dp, 7.dp))
                 Button(
                     onClick = {
                         if (!entering) {
@@ -120,14 +120,14 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
                         }
                     },
                     modifier = Modifier.widthIn(max = 274.dp).fillMaxWidth(.92f).heightIn(min = 56.dp)
-                        .border(1.dp, OpeningBrass, shape),
+                        .border(1.dp, OpeningIce, shape),
                     enabled = !entering, shape = shape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFE9C791), contentColor = Color(0xFF261B11),
-                        disabledContainerColor = Color(0xFFF3D9AB), disabledContentColor = Color(0xFF261B11)
+                        containerColor = Color(0xFFB9E7FA), contentColor = Color(0xFF0B2035),
+                        disabledContainerColor = Color(0xFFD9EFFF), disabledContentColor = Color(0xFF0B2035)
                     )
                 ) {
-                    Text("Enter", fontFamily = ArcaneDisplay, fontSize = 26.sp, lineHeight = 30.sp,
+                    Text("Enter", fontFamily = ArcaneReading, fontSize = 20.sp, lineHeight = 26.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }
             }
@@ -136,7 +136,7 @@ internal fun GrimoireOpening(onEnter: () -> Unit) {
 }
 
 @Composable
-private fun OpeningAtmosphere(modifier: Modifier, ambient: () -> Float, reveal: () -> Float) {
+private fun OpeningAtmosphere(modifier: Modifier, motion: Boolean, ambient: () -> Float, reveal: () -> Float) {
     Canvas(modifier) {
         val t = ambient()
         val entry = reveal()
@@ -144,8 +144,21 @@ private fun OpeningAtmosphere(modifier: Modifier, ambient: () -> Float, reveal: 
         val h = size.height
         val settling = 1f - t
         val origin = Offset(w * .49f, h * .56f)
-        repeat(19) { i ->
-            val phase = (i * 11 % 19) / 19f
+        val atmosphere = Brush.radialGradient(
+            0f to Color(0x4261AFFF), .48f to Color(0x25325FCC), 1f to Color.Transparent,
+            center = origin + Offset(w * .10f, -h * .04f), radius = (w * .76f).coerceAtLeast(1f)
+        )
+        drawRect(atmosphere)
+        if (!motion) return@Canvas
+        // The light travels across the art once; the interface itself never moves.
+        val beam = Offset(w * (.20f + t * .60f), h * (.61f - t * .19f))
+        val sheen = Brush.radialGradient(
+            listOf(Color(0x536ECAFF), Color.Transparent), center = beam,
+            radius = (w * .29f).coerceAtLeast(1f)
+        )
+        drawRect(sheen, alpha = sin(Math.PI * t).toFloat().coerceIn(0f, 1f) * .48f)
+        repeat(11) { i ->
+            val phase = (i * 7 % 11) / 11f
             val angle = i * 2.39996 + (t * .9f + entry * 1.4f)
             val drift = phase * .62f + t * .26f + entry * .56f
             val point = origin + Offset(
@@ -154,12 +167,12 @@ private fun OpeningAtmosphere(modifier: Modifier, ambient: () -> Float, reveal: 
             )
             val flicker = .35f + .65f * sin((phase + t) * Math.PI).toFloat().let { it * it }
             val light = (settling * flicker + entry * .65f).coerceIn(0f, 1f)
-            val spark = (.6f + (i % 4) * .32f).dp.toPx()
-            drawCircle(OpeningBrass.copy(alpha = light * .085f), spark * 4, point)
-            drawCircle(Ivory.copy(alpha = light * .62f), spark, point)
+            val spark = (.50f + (i % 4) * .24f).dp.toPx()
+            drawCircle(OpeningIce.copy(alpha = light * .085f), spark * 4, point)
+            drawCircle(Ivory.copy(alpha = light * .45f), spark, point)
         }
         if (entry > 0f) {
-            val halo = Brush.radialGradient(listOf(Color(0xFFF5BC72), Color.Transparent),
+            val halo = Brush.radialGradient(listOf(Color(0xFF63BEFF), Color.Transparent),
                 center = origin, radius = w * (.27f + entry * .60f))
             drawRect(halo, alpha = .50f * sin(entry * Math.PI * .64).toFloat())
         }

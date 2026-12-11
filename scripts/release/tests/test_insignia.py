@@ -55,6 +55,7 @@ class InsigniaContractTest(unittest.TestCase):
     def test_compact_utility_roles_remain_legible_vector_controls(self):
         registry = (SRC / 'Insignia.kt').read_text()
         shapes = re.findall(r'^    ([A-Z_]+)\("([^"]*)"(?:,\s*"([^"]*)")?', registry, re.M)
-        self.assertEqual(len(shapes), 15)
+        # The opening now uses the full brand mark instead of APERTURE.
+        self.assertEqual(len(shapes), 14)
         self.assertEqual(len(shapes), len({(outline, accent) for _, outline, accent in shapes}))
         self.assertEqual({name for name, _, _ in shapes}, self.used_roles('Insignia'))

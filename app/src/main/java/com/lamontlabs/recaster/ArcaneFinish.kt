@@ -22,21 +22,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-@OptIn(ExperimentalTextApi::class)
-internal val ArcaneDisplay = FontFamily(
-    Font(R.font.cormorant_garamond, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.cormorant_garamond, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.cormorant_garamond, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
-)
+internal val ReCasterWordmark = FontFamily(Font(R.font.cinzel_decorative_bold, FontWeight.Bold))
+internal val ArcaneDisplay = FontFamily(Font(R.font.marcellus_regular, FontWeight.Normal))
 internal val ArcaneReading = FontFamily(
     Font(R.font.recaster_reading_regular, FontWeight.Normal),
     Font(R.font.recaster_reading_medium, FontWeight.Medium),

@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -96,7 +97,11 @@ internal fun BrassMasthead(wandState: WandBadgeState, onHome: () -> Unit, onProf
             TextButton(onClick = onHome) { Text("Home") }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("RECASTER", style = MaterialTheme.typography.labelMedium, color = EmberGold, textAlign = TextAlign.Center)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    ReCasterBrandMark(Modifier.size(24.dp))
+                    if (LocalDensity.current.fontScale <= 1.4f) Text("ReCaster", style = MaterialTheme.typography.titleMedium,
+                        fontFamily = ArcaneDisplay, color = SpellSilver, textAlign = TextAlign.Center)
+                }
                 WandStatusBadge(wandState)
             }
             TextButton(onClick = onProfile) { Text("Wizard") }

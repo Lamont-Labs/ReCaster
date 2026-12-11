@@ -73,9 +73,9 @@ private fun ArcaneSigil(modifier:Modifier=Modifier){
 @Composable
 private fun ArcaneBackdrop(){
  Canvas(Modifier.fillMaxSize()){
-  drawRect(Brush.verticalGradient(0f to Color(0xFF171B25), .50f to NightInk, 1f to Color(0xFF080B11)))
-  val light=Offset(size.width*.18f,size.height*.14f)
-  drawCircle(Brush.radialGradient(listOf(Color(0x204B688A),Color.Transparent),
+  drawRect(Brush.verticalGradient(0f to Color(0xFF131F3C), .50f to NightInk, 1f to Color(0xFF080C19)))
+  val light=Offset(size.width*.26f,size.height*.20f)
+  drawCircle(Brush.radialGradient(listOf(Color(0x324B84C9),Color.Transparent),
    center=light,radius=size.width.coerceAtLeast(1f)),radius=size.width,center=light)
  }
 }
@@ -1267,6 +1267,7 @@ class MainActivity : ComponentActivity() {
       if(page!="Spells" && page!="Profile") BrassMasthead(wandBadgeState,onHome={leaveLessonNavigation();page="Home"},onProfile={leaveLessonNavigation();page="Profile"})
       else Box(Modifier.fillMaxWidth().padding(top=3.dp, bottom=2.dp),contentAlignment=Alignment.CenterEnd) {
        WandStatusBadge(wandBadgeState)
+       ReCasterBrandMark(Modifier.align(Alignment.CenterStart).size(24.dp))
       }
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
       val duel=remember(difficulty){Duel(difficulty)}
@@ -1745,7 +1746,10 @@ class MainActivity : ComponentActivity() {
         }
         item(key="preferences-about") {
          ReferencePreferencesGroup("About ReCaster",appVersion?.let { "Version " + it }) {
-         Text("An unofficial companion for the Magic Caster Wand. Wizard profiles and spell progress stay on this phone.",style=MaterialTheme.typography.bodyMedium,color=LilacMist)
+         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+          ReCasterBrandMark(Modifier.size(48.dp))
+          Text("An unofficial companion for the Magic Caster Wand. Wizard profiles and spell progress stay on this phone.",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=LilacMist)
+         }
          OutlinedButton(enabled=!gatewayBusy&&!hueBusy,onClick={confirmPreferencesReset=true}){Text("Reset preferences and gateway")}
          }
         }
