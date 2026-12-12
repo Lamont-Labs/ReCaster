@@ -19,6 +19,20 @@ class ReleasePolicyTests(unittest.TestCase):
     def published(self, code=3, draft=False):
         return {'draft': draft, 'assets': [{'name': f'ReCaster-0.2.1-v{code}-permanent-signed.apk'}]}
 
+    def test_sorting_emblem_must_be_centered_and_below_the_hat_brim(self):
+        hall = 'Great Hall with the Sorting Hat on its stool'
+        emblem = 'Gryffindor house emblem'
+        for rect, succeeds in (('[245,610][475,840]', True), ('[94,610][325,840]', False),
+                               ('[245,500][475,730]', False)):
+            tree = ET.fromstring(
+                f'<hierarchy><node content-desc="{hall}" bounds="[0,0][720,1280]"/>'
+                f'<node content-desc="{emblem}" bounds="{rect}"/></hierarchy>')
+            if succeeds:
+                smoke_tools.require_centered_sorting_emblem(tree, emblem)
+            else:
+                with self.assertRaises(tools.ReleaseError):
+                    smoke_tools.require_centered_sorting_emblem(tree, emblem)
+
     def test_clean_install_smoke_completes_first_run_onboarding(self):
         clicks = []
         completed = smoke_tools.complete_first_run_if_present(

@@ -42,18 +42,6 @@ internal data class CeremonyStageMetrics(val wandHeight:Int,val crestHeight:Int,
 internal fun ceremonyStageMetrics(heightDp:Int):CeremonyStageMetrics =
     if(heightDp<650) CeremonyStageMetrics(306,156,204) else CeremonyStageMetrics(348,176,224)
 
-/**
- * The approved portrait has the entire hat and stool painted into its right side.
- * Right-anchored Crop keeps the brim on narrow phones. Leave a gutter before the
- * hat's leftmost edge, including the scene body's 26 dp side inset and system bars.
- */
-internal fun sortingHallCrestRail(widthDp: Int, heightDp: Int): Int {
-    val paintedWidth = maxOf(widthDp.toFloat(), (heightDp + 36) * 899f / 1749f)
-    val hatEdge = widthDp - paintedWidth * .42f
-    val centeredColumnInset = ((widthDp - 620) / 2).coerceAtLeast(0)
-    return (hatEdge - centeredColumnInset - 34).toInt().coerceAtLeast(0)
-}
-
 @Composable
 internal fun SortingHallBackdrop(modifier: Modifier) {
     CeremonyBackdrop(null, R.drawable.ceremony_sorting_great_hall, modifier,

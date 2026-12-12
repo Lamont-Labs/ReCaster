@@ -122,6 +122,21 @@ def require_centered_label(tree, label):
             for rect in matches), f'Onboarding label is off-center or clipped: {label}')
 
 
+def require_centered_sorting_emblem(tree, description):
+    """The emblem aligns with the house label, below the visible brim of the embedded hat."""
+    nodes = {node.get('content-desc'): bounds(node) for node in tree.iter('node')}
+    frame = nodes.get('Great Hall with the Sorting Hat on its stool')
+    emblem = nodes.get(description)
+    require(frame and emblem and emblem[2] > emblem[0] and emblem[3] > emblem[1],
+            'Great Hall scene or emblem has invalid bounds')
+    require(abs((emblem[0] + emblem[2]) - (frame[0] + frame[2])) <= 8,
+            f'House emblem is not centered: {description}')
+    height = frame[3] - frame[1]
+    drawn_height = max(height, (frame[2] - frame[0]) * 1749 / 899)
+    brim_bottom = frame[1] + (height - drawn_height) / 2 + drawn_height * .46
+    require(emblem[1] >= brim_bottom, f'House emblem covers the Sorting Hat: {description}')
+
+
 def visible_tap_point(tree, node):
     """Use the actual app viewport, including valid edge-to-edge dock bounds."""
     root = next(tree.iter('node'), None)
@@ -437,16 +452,12 @@ def smoke(apk, update_apk, output, evidence):
                 require_screen('Great Hall with the Sorting Hat on its stool')
                 require_screen('Gryffindor house emblem')
                 tree, _ = ui()
-                backdrop = next(n for n in tree.iter('node')
-                    if n.get('content-desc') == 'Great Hall with the Sorting Hat on its stool')
-                crest = next(n for n in tree.iter('node') if n.get('content-desc') == 'Gryffindor house emblem')
-                frame, emblem = bounds(backdrop), bounds(crest)
-                require(frame and emblem and emblem[2] > emblem[0], 'Great Hall scene or crest has invalid bounds')
-                drawn_width = max(frame[2] - frame[0], (frame[3] - frame[1]) * 899 / 1749)
-                require(emblem[2] < frame[2] - .42 * drawn_width, 'House crest obstructs the Sorting Hat')
+                require_centered_sorting_emblem(tree, 'Gryffindor house emblem')
                 click_text('Next', scroll=True)
                 require_screen('Hufflepuff house emblem')
                 require_screen('2 of 4')
+                next_house, _ = ui()
+                require_centered_sorting_emblem(next_house, 'Hufflepuff house emblem')
                 click_text('Previous', scroll=True)
                 require_screen('Gryffindor house emblem')
                 require_screen('1 of 4')

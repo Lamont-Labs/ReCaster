@@ -1320,16 +1320,16 @@ class MainActivity : ComponentActivity() {
              0 -> Text("A wand, a spellbook, and a little magic await.",Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
              1 -> {
               val houses=WizardHouse.entries.filter{it!=WizardHouse.NONE}
-              val rail=sortingHallCrestRail(ceremonyConfiguration.screenWidthDp,screenHeight)
-              val crest=minOf(metrics.crestHeight,(rail-4).coerceAtLeast(1))
-              val stageHeight=(screenHeight*.42f).coerceIn(120f,370f).dp
+              val crest=(ceremonyConfiguration.screenWidthDp*.32f).coerceAtMost(minOf(metrics.crestHeight,134).toFloat()).dp
+              val stageHeight=(screenHeight*.44f).coerceIn(120f,375f).dp
               CeremonyCarousel(houses.map{CeremonyOption(it.name,ceremonyTitle(it.name))},wizard.house.name,
                "Choose this house",stageHeight=stageHeight,compactNavigation=true,onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
                val house=WizardHouse.valueOf(it.id)
-               Box(Modifier.fillMaxSize(),contentAlignment=Alignment.CenterStart){
-                Box(Modifier.width(rail.dp).semantics { contentDescription=ceremonyTitle(house.name)+" house emblem" },
-                 contentAlignment=Alignment.Center) {
-                 HouseShield(house,crest.dp)
+               // The lower aisle clears the hat's brim and puts the shield, house name,
+               // and Continue on the same centerline.
+               Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
+                Box(Modifier.semantics { contentDescription=ceremonyTitle(house.name)+" house emblem" }) {
+                 HouseShield(house,crest)
                 }
                }
               }
