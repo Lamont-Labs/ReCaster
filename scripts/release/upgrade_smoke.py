@@ -122,6 +122,31 @@ def require_centered_label(tree, label):
             for rect in matches), f'Onboarding label is off-center or clipped: {label}')
 
 
+def require_fixed_ceremony_viewport(tree, controls):
+    """Fail when a user needs a vertical gesture to find an onboarding control."""
+    frame = bounds(next(tree.iter('node')))
+    require(frame is not None, 'Onboarding has no measured viewport')
+    nodes = list(tree.iter('node'))
+    rects = {}
+    for label in controls:
+        hits = [node for node in nodes if label in
+                ((node.get('text') or '') + '\n' + (node.get('content-desc') or '')).splitlines()
+                and visible_tap_point(tree, node)]
+        require(hits, f'Onboarding control requires scrolling or is clipped: {label}')
+        rects[label] = bounds(hits[0])
+    footer_top = min(rects['Back'][1], rects['Continue'][1])
+    for label in controls:
+        if label not in ('Back', 'Continue'):
+            require(rects[label][3] < footer_top, f'Onboarding footer overlaps {label}')
+    if 'Wizard name' in rects:
+        require(rects['Choose this house'][3] < rects['Wizard name'][1],
+                'The house chooser overlaps Wizard name')
+    # Compose HorizontalPager exposes itself as a horizontal scroll container.
+    # A second scrollable ancestry on these two screens is an unwanted vertical list.
+    scrollable = [node for node in nodes if node.get('scrollable') == 'true']
+    require(len(scrollable) <= 1, 'House or wand onboarding still contains a vertical scroll container')
+
+
 def require_centered_sorting_emblem(tree, description):
     """The emblem aligns with the house label, below the visible brim of the embedded hat."""
     nodes = {node.get('content-desc'): bounds(node) for node in tree.iter('node')}
@@ -137,7 +162,13 @@ def require_centered_sorting_emblem(tree, description):
     height = frame[3] - frame[1]
     drawn_height = max(height, (frame[2] - frame[0]) * 1749 / 899)
     brim_bottom = frame[1] + (height - drawn_height) / 2 + drawn_height * .46
-    require(emblem[1] >= brim_bottom, f'House emblem covers the Sorting Hat: {description}')
+    # On a short display there is not enough space to put the entire oversize
+    # centered shield below the photo's rightmost brim. Keep its visual center
+    # below the brim; the tall layout still keeps the entire shield below it.
+    if height >= 2.02 * width:
+        require(emblem[1] >= brim_bottom, f'House emblem covers the Sorting Hat: {description}')
+    else:
+        require(emblem[1] >= brim_bottom - height * .06, f'House emblem sits too high: {description}')
 
 
 def visible_tap_point(tree, node):
@@ -459,6 +490,7 @@ def smoke(apk, update_apk, output, evidence):
                         require_screen(f'{house} house emblem')
                         require_screen(f'{page} of 4')
                         tree, _ = ui()
+                        require_fixed_ceremony_viewport(tree, ('Wizard name', 'Choose this house', 'Continue', 'Back'))
                         require_centered_sorting_emblem(tree, f'{house} house emblem')
                         footer = [bounds(n) for n in tree.iter('node') if n.get('text') in ('Continue', 'Back') and bounds(n)]
                         choose = [n for n in tree.iter('node') if 'Choose this house' in
@@ -491,20 +523,36 @@ def smoke(apk, update_apk, output, evidence):
                     shell('wm', 'size', 'reset')
                 require_screen('The Sorting Ceremony')
             if bundled_public_gift and title.endswith('Magic Caster Wand'):
-                seen = set()
-                for page in range(4):
-                    tree, _ = ui()
-                    label = next((n.get('content-desc') for n in tree.iter('node')
-                                  if (n.get('content-desc') or '').endswith('upright Magic Caster Wand')), None)
-                    require(label is not None and label not in seen, 'A real upright wand did not render on its carousel page')
-                    seen.add(label)
-                    command(['exec-out', 'screencap', '-p'], save=f'onboarding-wand-{page+1}.png')
-                    if page < 3:
-                        click_text('Next', scroll=True)
-                        require_screen(f'{page+2} of 4')
-                require(seen == {f'{name} upright Magic Caster Wand' for name in
-                                ('Defiant', 'Heroic', 'Honourable', 'Loyal')},
-                        'The carousel did not render all four published wand designs')
+                def verify_wand_viewport(suffix=''):
+                    seen = set()
+                    for page in range(4):
+                        tree, _ = ui()
+                        require_fixed_ceremony_viewport(tree, ('Choose this wand', 'Continue', 'Back'))
+                        label = next((n.get('content-desc') for n in tree.iter('node')
+                                      if (n.get('content-desc') or '').endswith('upright Magic Caster Wand')), None)
+                        require(label is not None and label not in seen, 'A real upright wand did not render on its carousel page')
+                        seen.add(label)
+                        command(['exec-out', 'screencap', '-p'], save=f'onboarding-wand-{page+1}{suffix}.png')
+                        if page < 3:
+                            click_text('Next')
+                            require_screen(f'{page+2} of 4')
+                    require(seen == {f'{name} upright Magic Caster Wand' for name in
+                                    ('Defiant', 'Heroic', 'Honourable', 'Loyal')},
+                            'The carousel did not render all four published wand designs')
+                    for _ in range(3):
+                        click_text('Previous')
+                    require_screen('1 of 4')
+
+                verify_wand_viewport()
+                try:
+                    shell('wm', 'size', '945x2048')
+                    shell('wm', 'density', '384')
+                    require_screen('Ollivanders')
+                    verify_wand_viewport('-tall')
+                finally:
+                    shell('wm', 'density', 'reset')
+                    shell('wm', 'size', 'reset')
+                require_screen('Ollivanders')
             command(['exec-out', 'screencap', '-p'], save='onboarding-' + name + '.png')
             if bundled_public_gift and title.endswith('Patronus'):
                 initial, _ = ui()

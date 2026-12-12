@@ -3,6 +3,16 @@ package com.lamontlabs.recaster
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -95,37 +105,95 @@ internal fun CeremonyBackdrop(art:ImageBitmap?, @DrawableRes fallback:Int, modif
 }
 
 @Composable
-internal fun CeremonyHeader(step:Int,title:String,subtitle:String?) {
-    Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=4.dp),
+internal fun CeremonyHeader(step:Int,title:String,subtitle:String?,compact:Boolean=false) {
+    Column(Modifier.fillMaxWidth().padding(top=if(compact) 2.dp else 10.dp,bottom=2.dp),
         horizontalAlignment=Alignment.CenterHorizontally,
         verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Text("THE WIZARD’S JOURNEY · $step OF 3",Modifier.fillMaxWidth(),
             style=MaterialTheme.typography.labelMedium,color=CeremonyGold,textAlign=TextAlign.Center)
-        Text(title,Modifier.fillMaxWidth().semantics { heading() },style=MaterialTheme.typography.headlineLarge,
+        Text(title,Modifier.fillMaxWidth().semantics { heading() },style=if(compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
             fontFamily=ArcaneDisplay,color=Color(0xFFFFF3DE),textAlign=TextAlign.Center)
         if(subtitle!=null) Text(subtitle,Modifier.fillMaxWidth().padding(horizontal=8.dp),
-            style=MaterialTheme.typography.titleLarge,fontFamily=ArcaneDisplay,color=CeremonyGold,textAlign=TextAlign.Center)
+            style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,fontFamily=ArcaneDisplay,color=CeremonyGold,textAlign=TextAlign.Center)
+    }
+}
+
+@Composable
+private fun EngravedControl(
+    onClick:()->Unit, modifier:Modifier=Modifier, primary:Boolean=false,
+    content:@Composable BoxScope.()->Unit
+){
+    val shape=RoundedCornerShape(topStart=13.dp,topEnd=13.dp,bottomStart=13.dp,bottomEnd=13.dp)
+    val fill=if(primary) listOf(Color(0xFF763735),Color(0xFF4E2024),Color(0xFF281316))
+        else listOf(Color(0xFF362625),Color(0xFF1D1519),Color(0xFF140E14))
+    Box(modifier.clip(shape).background(Brush.verticalGradient(fill))
+        .border(1.dp,Brush.verticalGradient(listOf(Color(0xFFF5DAA0),Color(0xFF9E6F3A),Color(0xFFCAA46B))),shape)
+        .clickable(role=Role.Button,onClick=onClick),contentAlignment=Alignment.Center){
+        Canvas(Modifier.matchParentSize()){
+            val d=4.dp.toPx()
+            val cut=5.dp.toPx()
+            val fine=Color(0xFFDAB37B).copy(alpha=if(primary) .7f else .43f)
+            val inner=Path().apply {
+                moveTo(d+cut,d);lineTo(size.width-d-cut,d);lineTo(size.width-d,d+cut)
+                lineTo(size.width-d,size.height-d-cut);lineTo(size.width-d-cut,size.height-d)
+                lineTo(d+cut,size.height-d);lineTo(d,size.height-d-cut);lineTo(d,d+cut);close()
+            }
+            drawPath(inner,fine,style=androidx.compose.ui.graphics.drawscope.Stroke(.65.dp.toPx()))
+            if(primary) for(x in listOf(12.dp.toPx(),size.width-12.dp.toPx())){
+                val r=2.6.dp.toPx()
+                val lozenge=Path().apply{
+                    moveTo(x,center.y-r);lineTo(x+r*.65f,center.y);lineTo(x,center.y+r)
+                    lineTo(x-r*.65f,center.y);close()
+                }
+                drawPath(lozenge,CeremonyGold)
+            }
+        }
+        content()
     }
 }
 
 @Composable
 internal fun CeremonyFooter(onBack:()->Unit,onContinue:()->Unit) {
     BoxWithConstraints(
-        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x11261719),Color(0xEE211416))))
-            .padding(horizontal=6.dp,vertical=3.dp)
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x05261719),Color(0xDA211416))))
+            .padding(horizontal=2.dp,vertical=2.dp)
     ){
-        val rail=(maxWidth*.22f).coerceAtMost(78.dp)
-        OutlinedButton(onClick=onBack,modifier=Modifier.align(Alignment.CenterStart).width(rail).heightIn(min=48.dp),
-            shape=CeremonyButtonShape,
-            colors=ButtonDefaults.outlinedButtonColors(containerColor=CeremonyDark,contentColor=CeremonyIvory),
-            border=BorderStroke(1.dp,CeremonyBrass.copy(alpha=.76f)),
-            contentPadding=PaddingValues(horizontal=1.dp)) { Text("Back",textAlign=TextAlign.Center) }
-        Button(onClick=onContinue,
-            modifier=Modifier.align(Alignment.Center).padding(horizontal=rail).fillMaxWidth().heightIn(min=48.dp),
-            shape=CeremonyButtonShape,border=BorderStroke(1.dp,CeremonyBrass),
-            colors=ButtonDefaults.buttonColors(containerColor=CeremonyOxblood,contentColor=CeremonyIvory),
-            contentPadding=PaddingValues(horizontal=5.dp,vertical=10.dp)) { Text("Continue",textAlign=TextAlign.Center) }
+        val rail=(maxWidth*.205f).coerceIn(61.dp,78.dp)
+        EngravedControl(onBack,Modifier.align(Alignment.CenterStart).width(rail-4.dp).heightIn(min=48.dp)){
+            Text("Back",Modifier.padding(horizontal=6.dp,vertical=8.dp),fontFamily=ArcaneDisplay,
+                fontWeight=FontWeight.SemiBold,color=CeremonyIvory,textAlign=TextAlign.Center)
+        }
+        EngravedControl(onContinue,Modifier.align(Alignment.Center).padding(horizontal=rail).fillMaxWidth().heightIn(min=50.dp),primary=true){
+            Text("Continue",Modifier.padding(horizontal=17.dp,vertical=8.dp),fontFamily=ArcaneDisplay,
+                style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,
+                letterSpacing=.45.sp,color=CeremonyIvory,textAlign=TextAlign.Center)
+        }
     }
+}
+
+@Composable
+internal fun CeremonyNameField(name:String,onName:(String)->Unit){
+    val focus=LocalFocusManager.current
+    OutlinedTextField(name,onName,singleLine=true,modifier=Modifier.fillMaxWidth(),
+        shape=CeremonyButtonShape,colors=ceremonyFieldColors(),
+        textStyle=MaterialTheme.typography.bodyLarge.copy(fontFamily=ArcaneDisplay,color=CeremonyIvory),
+        label={ Text("Wizard name",fontFamily=ArcaneDisplay,fontWeight=FontWeight.SemiBold) },
+        leadingIcon={
+            Canvas(Modifier.size(23.dp)){
+                val nib=Path().apply {
+                    moveTo(size.width*.20f,size.height*.84f)
+                    quadraticTo(size.width*.11f,size.height*.39f,size.width*.83f,size.height*.13f)
+                    quadraticTo(size.width*.79f,size.height*.65f,size.width*.20f,size.height*.84f)
+                }
+                drawPath(nib,CeremonyBrass.copy(alpha=.88f))
+                drawLine(CeremonyDark,Offset(size.width*.26f,size.height*.75f),
+                    Offset(size.width*.66f,size.height*.30f),1.dp.toPx(),StrokeCap.Round)
+                drawLine(CeremonyBrass,Offset(size.width*.14f,size.height*.91f),
+                    Offset(size.width*.33f,size.height*.67f),1.2.dp.toPx(),StrokeCap.Round)
+            }
+        },
+        keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Words,imeAction=ImeAction.Done),
+        keyboardActions=KeyboardActions(onDone={focus.clearFocus()}))
 }
 
 @Composable
@@ -144,10 +212,10 @@ internal fun CeremonyCarousel(
     options: List<CeremonyOption>,
     selected: String?,
     action: String,
-    stageHeight: Dp,
+    stageHeight: Dp?,
     onChoose: (String) -> Unit,
     compactNavigation: Boolean = false,
-    stageModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
     portrait: @Composable (CeremonyOption) -> Unit
 ) {
     if(options.isEmpty())return
@@ -156,9 +224,10 @@ internal fun CeremonyCarousel(
     val scope=rememberCoroutineScope()
     val page=pager.settledPage.coerceIn(options.indices)
     val chosen=selected==options[page].id
-    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
-        verticalArrangement=Arrangement.spacedBy(7.dp)) {
-        HorizontalPager(state=pager,modifier=stageModifier.fillMaxWidth().height(stageHeight)) { i ->
+    Column(modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
+        verticalArrangement=Arrangement.spacedBy(if(stageHeight==null) 3.dp else 7.dp)) {
+        val stage=if(stageHeight==null) Modifier.weight(1f) else Modifier.height(stageHeight)
+        HorizontalPager(state=pager,modifier=stage.fillMaxWidth()) { i ->
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
                 portrait(options[i])
             }
@@ -172,16 +241,16 @@ internal fun CeremonyCarousel(
                 else Text("Previous",textAlign=TextAlign.Center)
             }
             if(compactNavigation) {
-                // The house name and Choose share a center stack, leaving room for
-                // the full portrait on compact phones without burying its controls.
-                OutlinedButton(onClick={onChoose(options[page].id)},modifier=Modifier.weight(3f).heightIn(min=54.dp),
-                    shape=CeremonyButtonShape,border=BorderStroke(1.dp,CeremonyBrass),
-                    colors=ButtonDefaults.outlinedButtonColors(containerColor=if(chosen) CeremonyOxblood else CeremonyDark,
-                        contentColor=CeremonyIvory),contentPadding=PaddingValues(horizontal=6.dp,vertical=3.dp)) {
-                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(options[page].label,style=MaterialTheme.typography.titleMedium,fontFamily=ArcaneDisplay,textAlign=TextAlign.Center)
-                        Text(if(chosen) "Selected" else action,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center)
+                EngravedControl(onClick={onChoose(options[page].id)},
+                    modifier=Modifier.weight(4f).heightIn(min=57.dp),primary=chosen) {
+                    Column(Modifier.padding(horizontal=9.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text(options[page].label,style=MaterialTheme.typography.titleMedium,fontFamily=ArcaneDisplay,
+                            fontWeight=FontWeight.SemiBold,color=CeremonyIvory,textAlign=TextAlign.Center)
+                        Text(if(chosen) "Selected" else action,style=MaterialTheme.typography.labelMedium,
+                            color=CeremonyIvory,textAlign=TextAlign.Center)
                         Text("${page+1} of ${options.size}",color=CeremonyGold,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
+                        if(options[page].caption.isNotBlank()) Text(options[page].caption,
+                            color=CeremonyGold.copy(alpha=.92f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
                     }
                 }
             } else Column(Modifier.weight(2f),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -196,7 +265,7 @@ internal fun CeremonyCarousel(
                 else Text("Next",textAlign=TextAlign.Center)
             }
         }
-        if(options[page].caption.isNotBlank()) Text(options[page].caption,Modifier.fillMaxWidth(),color=Color(0xFFE8DDEB),textAlign=TextAlign.Center)
+        if(!compactNavigation&&options[page].caption.isNotBlank()) Text(options[page].caption,Modifier.fillMaxWidth(),color=Color(0xFFE8DDEB),textAlign=TextAlign.Center)
         if(!compactNavigation) OutlinedButton(onClick={onChoose(options[page].id)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),
             shape=CeremonyButtonShape,border=BorderStroke(1.dp,CeremonyBrass),
             colors=ButtonDefaults.outlinedButtonColors(containerColor=if(chosen) CeremonyOxblood else CeremonyDark,

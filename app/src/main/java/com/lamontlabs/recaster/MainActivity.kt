@@ -33,10 +33,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -1303,6 +1300,41 @@ class MainActivity : ComponentActivity() {
         else if(onboarding<4){wizardStatus="";onboarding++}
         else finishOnboarding("Devices")
        }
+       if(onboarding in 1..2){
+        Column(Modifier.weight(1f).fillMaxWidth().imePadding(),
+         verticalArrangement=Arrangement.spacedBy(6.dp),horizontalAlignment=Alignment.CenterHorizontally){
+         CeremonyHeader(onboarding,chapterName,subtitle,compact=screenHeight<720)
+         key(onboarding){
+          if(onboarding==1){
+           val houses=WizardHouse.entries.filter{it!=WizardHouse.NONE}
+           CeremonyCarousel(houses.map{CeremonyOption(it.name,ceremonyTitle(it.name))},wizard.house.name,
+            "Choose this house",stageHeight=null,compactNavigation=true,modifier=Modifier.weight(1f),
+            onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
+            val house=WizardHouse.valueOf(it.id)
+            BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
+             val crest=minOf(maxWidth*.52f,228.dp,maxHeight)
+             if(crest>0.dp) Box(Modifier.semantics { contentDescription=ceremonyTitle(house.name)+" house emblem" }) {
+              HouseShield(house,crest)
+             }
+            }
+           }
+           CeremonyNameField(wizard.name){wizard=wizard.copy(name=it.filterNot(Char::isISOControl).take(40))}
+          }else{
+           CeremonyCarousel(WandDesign.entries.map{
+            CeremonyOption(it.name,ceremonyTitle(it.name),if(it==WandDesign.HEROIC) "Limited edition" else it.description)
+           },wizard.wandDesign?.name,"Choose this wand",stageHeight=null,compactNavigation=true,modifier=Modifier.weight(1f),
+            onChoose={wizard=wizard.copy(wandDesign=WandDesign.valueOf(it))}){
+            val design=WandDesign.valueOf(it.id)
+            val artifact=rememberCeremonyImage(privateGiftEdition,onboardingWandKey(design))
+            if(artifact!=null) FloatingCeremonyWand(artifact,design,it.label+" upright Magic Caster Wand")
+            else Text(it.label,color=ArcaneGold,style=MaterialTheme.typography.headlineLarge,fontFamily=ArcaneDisplay)
+           }
+          }
+         }
+         if(wizardStatus.isNotEmpty())Text(wizardStatus,Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
+         CeremonyFooter(onBack={onboarding--},onContinue=advanceWelcome)
+        }
+       }else{
        if(pinCeremonyHeader) CeremonyHeader(onboarding,chapterName,subtitle)
        LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=welcomeList,
         verticalArrangement=Arrangement.spacedBy(if(inCeremony) 6.dp else 16.dp),
@@ -1321,48 +1353,6 @@ class MainActivity : ComponentActivity() {
              fontFamily=ArcaneDisplay,color=ArcaneGold,textAlign=TextAlign.Center)
             when(onboarding) {
              0 -> Text("A wand, a spellbook, and a little magic await.",Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
-             1 -> {
-              val houses=WizardHouse.entries.filter{it!=WizardHouse.NONE}
-              val sortingMetrics=sortingStageMetrics(ceremonyConfiguration.screenWidthDp,screenHeight)
-              val crest=sortingMetrics.crestSize.dp
-              val window=LocalView.current
-              val sortingDensity=LocalDensity.current
-              var measuredStageHeight by remember(ceremonyConfiguration.screenWidthDp,screenHeight,ceremonyConfiguration.fontScale) {
-               mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
-              }
-              val positionStage=Modifier.onGloballyPositioned { layout ->
-               if(welcomeList.firstVisibleItemIndex==0 && welcomeList.firstVisibleItemScrollOffset==0 &&
-                  window.width>0 && window.height>0) with(sortingDensity) {
-                measuredStageHeight=sortingStageHeightInAisle(window.width.toDp().value,window.height.toDp().value,
-                 layout.positionInRoot().y.toDp().value,sortingMetrics.crestSize).dp
-               }
-              }
-              CeremonyCarousel(houses.map{CeremonyOption(it.name,ceremonyTitle(it.name))},wizard.house.name,
-               "Choose this house",stageHeight=measuredStageHeight?:sortingMetrics.stageHeight.dp,compactNavigation=true,
-               stageModifier=positionStage,onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
-               val house=WizardHouse.valueOf(it.id)
-               // The lower aisle clears the hat's brim and puts the shield, house name,
-               // and Continue on the same centerline.
-               Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
-                Box(Modifier.semantics { contentDescription=ceremonyTitle(house.name)+" house emblem" }) {
-                 HouseShield(house,crest)
-                }
-               }
-              }
-              OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},
-               label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth(),colors=ceremonyFieldColors())
-             }
-             2 -> {
-              CeremonyCarousel(WandDesign.entries.map{
-               CeremonyOption(it.name,ceremonyTitle(it.name),if(it==WandDesign.HEROIC) "Limited edition" else it.description)
-              },wizard.wandDesign?.name,"Choose this wand",stageHeight=metrics.wandHeight.dp,onChoose={wizard=wizard.copy(wandDesign=WandDesign.valueOf(it))}){
-               val design=WandDesign.valueOf(it.id)
-               val artifact=rememberCeremonyImage(privateGiftEdition,onboardingWandKey(design))
-               if(artifact!=null) FloatingCeremonyWand(artifact,design,it.label+" upright Magic Caster Wand")
-               else Text(it.label,color=ArcaneGold,style=MaterialTheme.typography.headlineLarge,fontFamily=ArcaneDisplay)
-
-              }
-             }
              3 -> {
               val highlighted=listOf("Deer","Otter","Hare","Wolf","House Cat","Owl","Horse","Swan","Fox")
               val forms=remember{highlighted.mapNotNull(SpiritFormCatalog::find)+SpiritFormCatalog.all.filter{it.name !in highlighted}}
@@ -1404,6 +1394,7 @@ class MainActivity : ComponentActivity() {
         }
        }
        if(inCeremony) CeremonyFooter(onBack={onboarding--},onContinue=advanceWelcome)
+       }
       }else{
       val wandBadgeState = WandBadgeState.from(wandReady, status, badgeGrip)
       var lessonOriginSpell by rememberSaveable { mutableStateOf("") }

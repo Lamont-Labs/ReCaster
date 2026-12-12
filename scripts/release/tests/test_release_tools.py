@@ -33,6 +33,23 @@ class ReleasePolicyTests(unittest.TestCase):
                 with self.assertRaises(tools.ReleaseError):
                     smoke_tools.require_centered_sorting_emblem(tree, emblem)
 
+    def test_fixed_ceremony_rejects_hidden_name_and_vertical_scroller(self):
+        def viewport(name=True, extra_scroll=False):
+            name_node = '<node text="Wizard name" bounds="[20,976][700,1088]"/>' if name else ''
+            extra = '<node scrollable="true" bounds="[20,200][700,1000]"/>' if extra_scroll else ''
+            return ET.fromstring('<hierarchy><node bounds="[0,0][720,1280]">'
+                '<node scrollable="true" bounds="[24,208][696,808]"/>'
+                '<node text="Choose this house" bounds="[175,860][545,904]"/>'
+                '<node text="Back" bounds="[32,1120][150,1190]"/>'
+                '<node text="Continue" bounds="[160,1120][560,1190]"/>'
+                + name_node + extra + '</node></hierarchy>')
+        labels = ('Wizard name', 'Choose this house', 'Back', 'Continue')
+        smoke_tools.require_fixed_ceremony_viewport(viewport(), labels)
+        with self.assertRaisesRegex(tools.ReleaseError, 'clipped: Wizard name'):
+            smoke_tools.require_fixed_ceremony_viewport(viewport(name=False), labels)
+        with self.assertRaisesRegex(tools.ReleaseError, 'vertical scroll container'):
+            smoke_tools.require_fixed_ceremony_viewport(viewport(extra_scroll=True), labels)
+
     def test_clean_install_smoke_completes_first_run_onboarding(self):
         clicks = []
         completed = smoke_tools.complete_first_run_if_present(
