@@ -35,6 +35,7 @@ internal val SpellIce = Color(0xFFA9E8FF)
 internal val SpellSilver = Color(0xFFDFEDFA)
 internal val SpellBlueSlate = Color(0xFF142742)
 internal val EmberGold = Color(0xFFE7C892)
+internal val ReCasterBrass = Color(0xFFDCB478)
 internal val Ivory = Color(0xFFF9F0E9)
 internal val LilacMist = Color(0xFFCCC6CE)
 
@@ -46,15 +47,15 @@ private fun serif(size: Int, height: Int) = TextStyle(
 internal fun ReCasterVisualTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = SpellIce, onPrimary = Color(0xFF091C2E),
-            primaryContainer = Color(0xFF193654), onPrimaryContainer = SpellSilver,
+            primary = ReCasterBrass, onPrimary = Color(0xFF26191B),
+            primaryContainer = Color(0xFF4A272B), onPrimaryContainer = Ivory,
             secondary = LilacMist, onSecondary = NightInk,
             secondaryContainer = Color(0xFF382B4B), onSecondaryContainer = Ivory,
             tertiary = EmberGold, background = NightInk, onBackground = Ivory,
             surface = NightInk, onSurface = Ivory,
             surfaceVariant = SpellBlueSlate, onSurfaceVariant = LilacMist,
             surfaceContainer = Color(0xFF111E34), surfaceContainerHigh = SpellBlueSlate,
-            outline = Color(0xFFA09AA7), outlineVariant = Color(0xFF304566),
+            outline = Color(0xFFB39D88), outlineVariant = Color(0xFF465064),
             error = Color(0xFFFFB8AD), onError = Color(0xFF480F0A)
         ),
         typography = Typography(

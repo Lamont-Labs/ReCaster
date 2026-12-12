@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
@@ -48,11 +51,11 @@ import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.spell.*
 import kotlinx.coroutines.launch
 
-private val CeremonyGold=Color(0xFFECC683)
-private val CeremonyBrass=Color(0xFFDCB478)
+private val CeremonyGold=EmberGold
+private val CeremonyBrass=ReCasterBrass
 private val CeremonyOxblood=Color(0xFF512526)
 private val CeremonyDark=Color(0xFF261719)
-private val CeremonyIvory=Color(0xFFFFEBD1)
+private val CeremonyIvory=Ivory
 private val CeremonyButtonShape=RoundedCornerShape(14.dp)
 
 internal data class SortingStageMetrics(val crestSize:Float,val stageHeight:Float)
@@ -85,15 +88,19 @@ internal fun ceremonyStageMetrics(heightDp:Int):CeremonyStageMetrics =
 @Composable
 internal fun SortingHallBackdrop(modifier: Modifier) {
     CeremonyBackdrop(null, R.drawable.ceremony_sorting_great_hall, modifier,
-        alignment = Alignment.CenterEnd,
+        alignment = Alignment.CenterEnd, framing = SortingHallFraming,
         description = "Great Hall with the Sorting Hat on its stool")
 }
 
 @Composable
 internal fun CeremonyBackdrop(art:ImageBitmap?, @DrawableRes fallback:Int, modifier:Modifier = Modifier, quiet:Boolean=false,
-    alignment:Alignment=Alignment.Center, description:String?=null) {
-    Box(modifier) {
+    alignment:Alignment=Alignment.Center, description:String?=null, framing:CeremonyFraming?=null) {
+    Box(modifier.clipToBounds()) {
         val backdrop=Modifier.matchParentSize().then(if(quiet) Modifier.blur(5.dp,BlurredEdgeTreatment.Rectangle) else Modifier)
+            .then(if(framing==null) Modifier else Modifier.graphicsLayer {
+                scaleX=framing.zoom; scaleY=framing.zoom
+                translationX=size.width*framing.shiftX; translationY=size.height*framing.shiftY
+            })
         if(art==null) Image(painterResource(fallback),description,backdrop,alignment=alignment,contentScale=ContentScale.Crop)
         else Image(art,description,backdrop,alignment=alignment,contentScale=ContentScale.Crop)
         val wash=if(quiet) Brush.verticalGradient(
@@ -121,18 +128,24 @@ internal fun CeremonyHeader(step:Int,title:String,subtitle:String?,compact:Boole
 @Composable
 private fun EngravedControl(
     onClick:()->Unit, modifier:Modifier=Modifier, primary:Boolean=false,
+    plate:SortingPlate?=null, isSelection:Boolean?=null,
     content:@Composable BoxScope.()->Unit
 ){
     val shape=RoundedCornerShape(topStart=13.dp,topEnd=13.dp,bottomStart=13.dp,bottomEnd=13.dp)
-    val fill=if(primary) listOf(Color(0xFF763735),Color(0xFF4E2024),Color(0xFF281316))
+    val metal=plate?.let{Color(it.trim)}?:CeremonyGold
+    val deepMetal=plate?.let{Color(it.shadow)}?:Color(0xFF9E6F3A)
+    val fill=if(plate!=null) listOf(Color(plate.top),Color(plate.middle),Color(plate.depth))
+        else if(primary) listOf(Color(0xFF763735),Color(0xFF4E2024),Color(0xFF281316))
         else listOf(Color(0xFF362625),Color(0xFF1D1519),Color(0xFF140E14))
     Box(modifier.clip(shape).background(Brush.verticalGradient(fill))
-        .border(1.dp,Brush.verticalGradient(listOf(Color(0xFFF5DAA0),Color(0xFF9E6F3A),Color(0xFFCAA46B))),shape)
-        .clickable(role=Role.Button,onClick=onClick),contentAlignment=Alignment.Center){
+        .border(1.dp,Brush.verticalGradient(listOf(metal,deepMetal,metal.copy(alpha=.82f))),shape)
+        .clickable(role=Role.Button,onClick=onClick)
+        .then(if(isSelection==null) Modifier else Modifier.semantics { selected=isSelection }),
+        contentAlignment=Alignment.Center){
         Canvas(Modifier.matchParentSize()){
             val d=4.dp.toPx()
             val cut=5.dp.toPx()
-            val fine=Color(0xFFDAB37B).copy(alpha=if(primary) .7f else .43f)
+            val fine=metal.copy(alpha=if(primary) .73f else .42f)
             val inner=Path().apply {
                 moveTo(d+cut,d);lineTo(size.width-d-cut,d);lineTo(size.width-d,d+cut)
                 lineTo(size.width-d,size.height-d-cut);lineTo(size.width-d-cut,size.height-d)
@@ -145,7 +158,7 @@ private fun EngravedControl(
                     moveTo(x,center.y-r);lineTo(x+r*.65f,center.y);lineTo(x,center.y+r)
                     lineTo(x-r*.65f,center.y);close()
                 }
-                drawPath(lozenge,CeremonyGold)
+                drawPath(lozenge,metal)
             }
         }
         content()
@@ -155,12 +168,13 @@ private fun EngravedControl(
 @Composable
 internal fun CeremonyFooter(onBack:()->Unit,onContinue:()->Unit) {
     BoxWithConstraints(
-        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x05261719),Color(0xDA211416))))
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,NightInk.copy(alpha=.70f))))
             .padding(horizontal=2.dp,vertical=2.dp)
     ){
         val rail=(maxWidth*.205f).coerceIn(61.dp,78.dp)
-        EngravedControl(onBack,Modifier.align(Alignment.CenterStart).width(rail-4.dp).heightIn(min=48.dp)){
-            Text("Back",Modifier.padding(horizontal=6.dp,vertical=8.dp),fontFamily=ArcaneDisplay,
+        TextButton(onClick=onBack,modifier=Modifier.align(Alignment.CenterStart).width(rail-4.dp).heightIn(min=48.dp),
+            colors=ceremonyTextButtonColors(),contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)){
+            Text("Back",fontFamily=ArcaneDisplay,
                 fontWeight=FontWeight.SemiBold,color=CeremonyIvory,textAlign=TextAlign.Center)
         }
         EngravedControl(onContinue,Modifier.align(Alignment.Center).padding(horizontal=rail).fillMaxWidth().heightIn(min=50.dp),primary=true){
@@ -215,6 +229,7 @@ internal fun CeremonyCarousel(
     stageHeight: Dp?,
     onChoose: (String) -> Unit,
     compactNavigation: Boolean = false,
+    paletteFor: (String)->SortingPlate? = { null },
     modifier: Modifier = Modifier,
     portrait: @Composable (CeremonyOption) -> Unit
 ) {
@@ -224,6 +239,7 @@ internal fun CeremonyCarousel(
     val scope=rememberCoroutineScope()
     val page=pager.settledPage.coerceIn(options.indices)
     val chosen=selected==options[page].id
+    val plate=paletteFor(options[page].id)
     Column(modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
         verticalArrangement=Arrangement.spacedBy(if(stageHeight==null) 3.dp else 7.dp)) {
         val stage=if(stageHeight==null) Modifier.weight(1f) else Modifier.height(stageHeight)
@@ -242,13 +258,13 @@ internal fun CeremonyCarousel(
             }
             if(compactNavigation) {
                 EngravedControl(onClick={onChoose(options[page].id)},
-                    modifier=Modifier.weight(4f).heightIn(min=57.dp),primary=chosen) {
+                    modifier=Modifier.weight(4f).heightIn(min=57.dp),primary=chosen,plate=plate,isSelection=chosen) {
                     Column(Modifier.padding(horizontal=9.dp,vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                         Text(options[page].label,style=MaterialTheme.typography.titleMedium,fontFamily=ArcaneDisplay,
                             fontWeight=FontWeight.SemiBold,color=CeremonyIvory,textAlign=TextAlign.Center)
                         Text(if(chosen) "Selected" else action,style=MaterialTheme.typography.labelMedium,
                             color=CeremonyIvory,textAlign=TextAlign.Center)
-                        Text("${page+1} of ${options.size}",color=CeremonyGold,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
+                        Text("${page+1} of ${options.size}",color=plate?.let{Color(it.trim)}?:CeremonyGold,style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
                         if(options[page].caption.isNotBlank()) Text(options[page].caption,
                             color=CeremonyGold.copy(alpha=.92f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
                     }

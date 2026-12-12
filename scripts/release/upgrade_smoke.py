@@ -142,9 +142,9 @@ def require_fixed_ceremony_viewport(tree, controls):
         require(rects['Choose this house'][3] < rects['Wizard name'][1],
                 'The house chooser overlaps Wizard name')
     # Compose HorizontalPager exposes itself as a horizontal scroll container.
-    # A second scrollable ancestry on these two screens is an unwanted vertical list.
+    # A second scrollable ancestry is an unwanted vertical list.
     scrollable = [node for node in nodes if node.get('scrollable') == 'true']
-    require(len(scrollable) <= 1, 'House or wand onboarding still contains a vertical scroll container')
+    require(len(scrollable) <= 1, 'Ceremony onboarding still contains a vertical scroll container')
 
 
 def require_centered_sorting_emblem(tree, description):
@@ -161,7 +161,7 @@ def require_centered_sorting_emblem(tree, description):
             f'House emblem is too small or clipped: {description}')
     height = frame[3] - frame[1]
     drawn_height = max(height, (frame[2] - frame[0]) * 1749 / 899)
-    brim_bottom = frame[1] + (height - drawn_height) / 2 + drawn_height * .46
+    brim_bottom = frame[1] + height * (.5 - .027) + drawn_height * ((.46 - .5) * 1.085)
     # On a short display there is not enough space to put the entire oversize
     # centered shield below the photo's rightmost brim. Keep its visual center
     # below the brim; the tall layout still keeps the entire shield below it.
@@ -438,24 +438,31 @@ def smoke(apk, update_apk, output, evidence):
                     'The unsigned gift rendered an unexpected handwritten signature')
             require_screen('Continue')
         def cut_gift_ribbon(check_layout=False):
-            require_screen('Tap to unwrap')
+            require_screen('Cut ribbon to open gift')
             tree, _ = ui()
             nodes = list(tree.iter('node'))
-            wrap = next((n for n in nodes if (n.get('content-desc') or '') == 'Tap to unwrap'), None)
+            wrap = next((n for n in nodes if (n.get('content-desc') or '') == 'Cut ribbon to open gift'), None)
             require(wrap is not None and bounds(wrap), 'Scissors are missing from the wrapped gift')
             box = bounds(wrap)
             if check_layout:
                 frame = bounds(next(tree.iter('node')))
-                require(frame is not None and box[2]-box[0] >= (frame[2]-frame[0])*.44,
+                require(frame is not None and box[2]-box[0] >= (frame[2]-frame[0])*.58,
                         'Gift scissors did not scale up across the center ribbon')
-                recipient = next((n for n in nodes if (n.get('text') or '').startswith('To ')), None)
-                sender = next((n for n in nodes if (n.get('text') or '').startswith('From ')), None)
+                recipient = next((n for n in nodes if (n.get('text') or '').replace('\u00a0', ' ').startswith('To ')), None)
+                sender = next((n for n in nodes if (n.get('text') or '').replace('\u00a0', ' ').startswith('From ')), None)
                 require(recipient is not None and sender is not None and bounds(recipient) and bounds(sender),
                         'Gift address is missing or offscreen')
                 address = bounds(recipient)
+                send_bounds = bounds(sender)
+                require(not any((n.get('text') or '').strip().lower() == 'tap' for n in nodes),
+                        'The gift-wrap screen still displays a generic Tap prompt')
+                if 'Mister' in (sender.get('text') or ''):
+                    require(re.search(r'Mister\s*♥$', sender.get('text'))
+                            and send_bounds[3] - address[1] <= (frame[3] - frame[1]) * .14,
+                            'Gift tag is not compact or the heart is not inline after Mister')
                 require(address[2] <= box[2] and address[3] < box[1], 'Gift tag did not sit in the upper-left above the scissors')
                 shell('input', 'tap', str((address[0]+address[2])//2), str((address[1]+address[3])//2))
-                require_screen('Tap to unwrap')
+                require_screen('Cut ribbon to open gift')
                 command(['exec-out', 'screencap', '-p'], save='gift-wrapping-first-open.png')
             shell('input', 'tap', str((box[0]+box[2])//2), str((box[1]+box[3])//2))
         if bundled_public_gift:
@@ -556,12 +563,23 @@ def smoke(apk, update_apk, output, evidence):
             command(['exec-out', 'screencap', '-p'], save='onboarding-' + name + '.png')
             if bundled_public_gift and title.endswith('Patronus'):
                 initial, _ = ui()
+                require_fixed_ceremony_viewport(initial, ('Choose this Patronus', 'Find an animal', 'Random Patronus', 'Continue', 'Back'))
                 require(not any(n.get('text') == 'Search animals' for n in initial.iter('node')),
                         'Patronus search appeared before being requested')
                 click_text('Find an animal', scroll=True)
                 require_screen('Search animals')
-                click_text('Hide search', scroll=True)
+                click_text('Hide search')
                 require_screen('Continue')
+                try:
+                    shell('wm', 'size', '945x2048')
+                    shell('wm', 'density', '384')
+                    require_screen('Choose your Patronus')
+                    tall, _ = ui()
+                    require_fixed_ceremony_viewport(tall, ('Choose this Patronus', 'Find an animal', 'Random Patronus', 'Continue', 'Back'))
+                    command(['exec-out', 'screencap', '-p'], save='onboarding-patronus-tall.png')
+                finally:
+                    shell('wm', 'density', 'reset')
+                    shell('wm', 'size', 'reset')
 
         complete_first_run_if_present(labels, click_text, ceremony_check=capture_intro_ceremony)
         click_text('Spells')
@@ -750,8 +768,8 @@ def smoke(apk, update_apk, output, evidence):
             for _ in range(8):
                 wrapped_ui, _ = ui()
                 wrap = next((n for n in wrapped_ui.iter('node')
-                             if 'Tap to unwrap' in (n.get('text') or '')
-                             or 'Tap to unwrap' in (n.get('content-desc') or '')), None)
+                             if 'Cut ribbon to open gift' in (n.get('text') or '')
+                             or 'Cut ribbon to open gift' in (n.get('content-desc') or '')), None)
                 if wrap is not None:
                     break
             require(wrap is not None and bounds(wrap), 'The gift wrapping did not open')
@@ -782,7 +800,7 @@ def smoke(apk, update_apk, output, evidence):
         if bundled_public_gift:
             require_screen('Journey & magic library')
             click_text('Replay gift wrapping', scroll=True)
-            require_screen('Tap to unwrap')
+            require_screen('Cut ribbon to open gift')
             command(['exec-out', 'screencap', '-p'], save='gift-wrapping-settings-replay.png')
             cut_gift_ribbon()
             require_public_note_without_signature()

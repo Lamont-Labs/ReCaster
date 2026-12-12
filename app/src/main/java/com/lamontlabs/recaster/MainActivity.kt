@@ -1274,7 +1274,7 @@ class MainActivity : ComponentActivity() {
      when(onboarding){
       1 -> SortingHallBackdrop(Modifier.matchParentSize())
       2 -> CeremonyBackdrop(rememberCeremonyImage(privateGiftEdition,"ceremony_shop"),PaintedScene.SHOP.asset, Modifier.matchParentSize())
-      3 -> CeremonyBackdrop(rememberCeremonyImage(privateGiftEdition,"ceremony_moonlit_lake"),PaintedScene.PATRONUS.asset, Modifier.matchParentSize(),quiet=true)
+      3 -> PatronusCeremonyBackdrop(Modifier.matchParentSize())
       else -> ArcaneBackdrop()
      }
      Column(Modifier.align(Alignment.TopCenter).widthIn(max=620.dp).fillMaxWidth().fillMaxHeight().safeDrawingPadding().padding(horizontal=16.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -1283,8 +1283,6 @@ class MainActivity : ComponentActivity() {
        val inCeremony=onboarding in 1..3
        val ceremonyConfiguration=androidx.compose.ui.platform.LocalConfiguration.current
        val screenHeight=ceremonyConfiguration.screenHeightDp
-       val pinCeremonyHeader=inCeremony && screenHeight>=465
-       val metrics=ceremonyStageMetrics(screenHeight)
        val chapterName=when(onboarding){
         1 -> "The Sorting Ceremony"
         2 -> "Ollivanders"
@@ -1300,7 +1298,7 @@ class MainActivity : ComponentActivity() {
         else if(onboarding<4){wizardStatus="";onboarding++}
         else finishOnboarding("Devices")
        }
-       if(onboarding in 1..2){
+       if(inCeremony){
         Column(Modifier.weight(1f).fillMaxWidth().imePadding(),
          verticalArrangement=Arrangement.spacedBy(6.dp),horizontalAlignment=Alignment.CenterHorizontally){
          CeremonyHeader(onboarding,chapterName,subtitle,compact=screenHeight<720)
@@ -1309,9 +1307,10 @@ class MainActivity : ComponentActivity() {
            val houses=WizardHouse.entries.filter{it!=WizardHouse.NONE}
            CeremonyCarousel(houses.map{CeremonyOption(it.name,ceremonyTitle(it.name))},wizard.house.name,
             "Choose this house",stageHeight=null,compactNavigation=true,modifier=Modifier.weight(1f),
+            paletteFor={sortingPlate(WizardHouse.valueOf(it))},
             onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
             val house=WizardHouse.valueOf(it.id)
-            BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
+            BoxWithConstraints(Modifier.fillMaxSize().padding(bottom=3.dp),contentAlignment=Alignment.BottomCenter){
              val crest=minOf(maxWidth*.52f,228.dp,maxHeight)
              if(crest>0.dp) Box(Modifier.semantics { contentDescription=ceremonyTitle(house.name)+" house emblem" }) {
               HouseShield(house,crest)
@@ -1319,7 +1318,7 @@ class MainActivity : ComponentActivity() {
             }
            }
            CeremonyNameField(wizard.name){wizard=wizard.copy(name=it.filterNot(Char::isISOControl).take(40))}
-          }else{
+          }else if(onboarding==2){
            CeremonyCarousel(WandDesign.entries.map{
             CeremonyOption(it.name,ceremonyTitle(it.name),if(it==WandDesign.HEROIC) "Limited edition" else it.description)
            },wizard.wandDesign?.name,"Choose this wand",stageHeight=null,compactNavigation=true,modifier=Modifier.weight(1f),
@@ -1329,71 +1328,37 @@ class MainActivity : ComponentActivity() {
             if(artifact!=null) FloatingCeremonyWand(artifact,design,it.label+" upright Magic Caster Wand")
             else Text(it.label,color=ArcaneGold,style=MaterialTheme.typography.headlineLarge,fontFamily=ArcaneDisplay)
            }
-          }
+          }else PatronusCeremonyControls(wizard.patronus,{wizard=wizard.copy(patronus=it)},Modifier.weight(1f))
          }
          if(wizardStatus.isNotEmpty())Text(wizardStatus,Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
          CeremonyFooter(onBack={onboarding--},onContinue=advanceWelcome)
         }
        }else{
-       if(pinCeremonyHeader) CeremonyHeader(onboarding,chapterName,subtitle)
-       LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=welcomeList,
-        verticalArrangement=Arrangement.spacedBy(if(inCeremony) 6.dp else 16.dp),
-        horizontalAlignment=Alignment.CenterHorizontally){
-        if(inCeremony&&!pinCeremonyHeader) item{ CeremonyHeader(onboarding,chapterName,subtitle) }
-        if(!inCeremony) item{
-         if(onboarding==0) PaintedTitle(PaintedScene.WELCOME,"CHAPTER 1","ReCaster",height=185.dp)
-         else PaintedTitle(PaintedScene.DEVICES,"FINAL STEP","Bring It to Life",height=185.dp)
-        }
-        item{
-          Surface(Modifier.fillMaxWidth(), color=if(onboarding in 1..3) Color.Transparent else NightInk.copy(alpha=.72f),
-           shape=if(onboarding in 1..3) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(10.dp)){
-           Column(Modifier.fillMaxWidth().padding(horizontal=if(onboarding in 1..3) 10.dp else 16.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)){
-            if(!inCeremony) Text(if(onboarding==0) "Enter the wand shop" else "Ready when you are",
-             Modifier.fillMaxWidth(),style=MaterialTheme.typography.headlineSmall,
-             fontFamily=ArcaneDisplay,color=ArcaneGold,textAlign=TextAlign.Center)
-            when(onboarding) {
-             0 -> Text("A wand, a spellbook, and a little magic await.",Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
-             3 -> {
-              val highlighted=listOf("Deer","Otter","Hare","Wolf","House Cat","Owl","Horse","Swan","Fox")
-              val forms=remember{highlighted.mapNotNull(SpiritFormCatalog::find)+SpiritFormCatalog.all.filter{it.name !in highlighted}}
-              var query by rememberSaveable{mutableStateOf("")}
-              var showAnimalSearch by rememberSaveable{mutableStateOf(false)}
-              val matching=forms.filter{it.name.contains(query.trim(),ignoreCase=true)}
-              if(matching.isEmpty())Text("No matching forms.",Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
-              else key(query.trim().lowercase()){
-               CeremonyCarousel(matching.map{CeremonyOption(it.name,it.name)},wizard.patronus,"Choose this Patronus",
-                stageHeight=metrics.spiritHeight.dp,onChoose={wizard=wizard.copy(patronus=it)}){
-                SpiritFormCatalog.find(it.id)?.let{candidate->
-                 SpiritFormArtwork(candidate,Modifier.fillMaxSize().padding(9.dp),animate=false,cutout=true)
-                }
-               }
-              }
-              Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-               TextButton(onClick={showAnimalSearch=!showAnimalSearch;if(!showAnimalSearch)query=""},colors=ceremonyTextButtonColors(),
-                modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)){
-                Text(if(showAnimalSearch) "Hide search" else "Find an animal",textAlign=TextAlign.Center)
-               }
-               TextButton(onClick={wizard=wizard.copy(patronus="Random")},colors=ceremonyTextButtonColors(),
-                modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)){
-                Text(if(wizard.patronus=="Random") "Random selected" else "Random Patronus",textAlign=TextAlign.Center)
-               }
-              }
-              if(showAnimalSearch) OutlinedTextField(value=query,onValueChange={query=it.take(40)},label={Text("Search animals")},
-               singleLine=true,modifier=Modifier.fillMaxWidth(),colors=ceremonyFieldColors())
-             }
-             4 -> Text("Connect your Magic Caster Wand when you’re ready, or begin exploring the spellbook now.",Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
-            }
-            if(!inCeremony) Button(modifier=Modifier.fillMaxWidth(),onClick=advanceWelcome){
-             Text(if(onboarding==0) "Enter" else "Connect my wand")
-            }
-            if(onboarding==4)OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={finishOnboarding("Spells")}){Text("Explore without a wand")}
-          if(wizardStatus.isNotEmpty())Text(wizardStatus,Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
-          if(onboarding>0&&!inCeremony)TextButton(onClick={onboarding--}){Text("Back")}
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=welcomeList,verticalArrangement=Arrangement.spacedBy(16.dp),
+         horizontalAlignment=Alignment.CenterHorizontally){
+         item {
+          if(onboarding==0) PaintedTitle(PaintedScene.WELCOME,"CHAPTER 1","ReCaster",height=185.dp)
+          else PaintedTitle(PaintedScene.DEVICES,"FINAL STEP","Bring It to Life",height=185.dp)
          }
+         item {
+          Surface(Modifier.fillMaxWidth(),color=NightInk.copy(alpha=.72f),shape=MaterialTheme.shapes.medium){
+           Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text(if(onboarding==0) "Enter the wand shop" else "Ready when you are",Modifier.fillMaxWidth(),
+             style=MaterialTheme.typography.headlineSmall,fontFamily=ArcaneDisplay,color=ArcaneGold,textAlign=TextAlign.Center)
+            Text(if(onboarding==0) "A wand, a spellbook, and a little magic await."
+             else "Connect your Magic Caster Wand when you’re ready, or begin exploring the spellbook now.",
+             Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
+            Button(modifier=Modifier.fillMaxWidth(),onClick=advanceWelcome){Text(if(onboarding==0) "Enter" else "Connect my wand")}
+            if(onboarding==4)OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={finishOnboarding("Spells")}){
+             Text("Explore without a wand")
+            }
+            if(wizardStatus.isNotEmpty())Text(wizardStatus,Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
+            if(onboarding>0)TextButton(onClick={onboarding--}){Text("Back")}
+           }
           }
+         }
         }
-       }
-       if(inCeremony) CeremonyFooter(onBack={onboarding--},onContinue=advanceWelcome)
        }
       }else{
       val wandBadgeState = WandBadgeState.from(wandReady, status, badgeGrip)
