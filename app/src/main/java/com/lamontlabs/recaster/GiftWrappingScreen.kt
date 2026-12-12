@@ -50,7 +50,7 @@ internal fun giftWrapLayout(width:Float,height:Float):GiftWrapLayout {
     val w=width.coerceAtLeast(100f)
     val h=height.coerceAtLeast(100f)
     return GiftWrapLayout((w*.064f).coerceIn(14f,28f),(h*.089f).coerceIn(16f,66f),
-        (w*.60f).coerceAtMost(226f),w*.5f,h*.5f,h*.5f,120f)
+        (w*.60f).coerceAtMost(226f),w*.5f,h*.5f,h*.5f,(w*.48f).coerceAtMost(200f))
 }
 
 @Composable
@@ -93,8 +93,9 @@ internal fun GiftWrappingScreen(tag:GiftWrapTag,onUnwrap:()->Unit) {
                     }
                 }.semantics { contentDescription="Tap to unwrap" },
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                RibbonScissors(Modifier.size(width=110.dp,height=64.dp),reveal.value)
-                Text("Tap",color=Color(0xFFFFF4D7),fontSize=15.sp,fontWeight=FontWeight.SemiBold,
+                RibbonScissors(Modifier.fillMaxWidth().aspectRatio(600f/398f),reveal.value)
+                Text("Tap",color=Color(0xFFFFF4D7),fontSize=16.sp,fontWeight=FontWeight.SemiBold,
+                    style=androidx.compose.ui.text.TextStyle(shadow=androidx.compose.ui.graphics.Shadow(Color(0xDD290D1B),Offset(0f,1f),4f)),
                     lineHeight=20.sp,textAlign=TextAlign.Center)
             }
         }

@@ -113,6 +113,15 @@ def bounds(node):
     return tuple(map(int, values)) if len(values) == 4 else None
 
 
+def require_centered_label(tree, label):
+    """Measure the accessible Compose object against the phone's centerline."""
+    frame = bounds(next(tree.iter('node')))
+    matches = [bounds(node) for node in tree.iter('node') if node.get('text') == label]
+    require(frame is not None and any(rect is not None and
+            abs((rect[0]+rect[2])-(frame[0]+frame[2])) <= 8 and rect[3] > rect[1]
+            for rect in matches), f'Onboarding label is off-center or clipped: {label}')
+
+
 def visible_tap_point(tree, node):
     """Use the actual app viewport, including valid edge-to-edge dock bounds."""
     root = next(tree.iter('node'), None)
@@ -387,6 +396,9 @@ def smoke(apk, update_apk, output, evidence):
             require(wrap is not None and bounds(wrap), 'Scissors are missing from the wrapped gift')
             box = bounds(wrap)
             if check_layout:
+                frame = bounds(next(tree.iter('node')))
+                require(frame is not None and box[2]-box[0] >= (frame[2]-frame[0])*.44,
+                        'Gift scissors did not scale up across the center ribbon')
                 recipient = next((n for n in nodes if (n.get('text') or '').startswith('To ')), None)
                 sender = next((n for n in nodes if (n.get('text') or '').startswith('From ')), None)
                 require(recipient is not None and sender is not None and bounds(recipient) and bounds(sender),
@@ -410,6 +422,17 @@ def smoke(apk, update_apk, output, evidence):
             require_screen(title)
             require_screen('Continue')
             name = title.split()[-1].lower()
+            if bundled_public_gift:
+                heading, counter = {
+                    'house': ('The Sorting Ceremony', '1 of 4'),
+                    'wand': ('Ollivanders', '1 of 4'),
+                    'patronus': ('Choose your Patronus', '1 of 75')
+                }[name]
+                require_screen(heading)
+                require_screen(counter)
+                current, _ = ui()
+                for label in (heading, title, counter, 'Continue'):
+                    require_centered_label(current, label)
             if bundled_public_gift and title.endswith('Hogwarts House'):
                 require_screen('The complete Sorting Hat')
                 require_screen('Gryffindor house emblem')

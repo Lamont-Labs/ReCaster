@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.ContentScale
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.lamontlabs.recaster.spell.*
 import kotlinx.coroutines.launch
 
+private val CeremonyGold=Color(0xFFECC683)
 internal data class CeremonyOption(val id:String,val label:String,val caption:String = "")
 internal data class CeremonyStageMetrics(val wandHeight:Int,val crestHeight:Int,val hatHeight:Int,val spiritHeight:Int)
 internal fun ceremonyStageMetrics(heightDp:Int):CeremonyStageMetrics =
@@ -51,6 +53,35 @@ internal fun CeremonyBackdrop(art:ImageBitmap?, @DrawableRes fallback:Int, modif
         else Brush.verticalGradient(
             0f to Color(0x73050913), .24f to Color(0x33050913), .47f to Color(0x23050812), .68f to Color(0x9E060B15), 1f to Color(0xF2060B15))
         Box(Modifier.matchParentSize().background(wash))
+    }
+}
+
+@Composable
+internal fun CeremonyHeader(step:Int,title:String,subtitle:String?) {
+    Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=4.dp),
+        horizontalAlignment=Alignment.CenterHorizontally,
+        verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text("THE WIZARD’S JOURNEY · $step OF 3",Modifier.fillMaxWidth(),
+            style=MaterialTheme.typography.labelMedium,color=CeremonyGold,textAlign=TextAlign.Center)
+        Text(title,Modifier.fillMaxWidth().semantics { heading() },style=MaterialTheme.typography.headlineLarge,
+            fontFamily=ArcaneDisplay,color=Color(0xFFFFF3DE),textAlign=TextAlign.Center)
+        if(subtitle!=null) Text(subtitle,Modifier.fillMaxWidth().padding(horizontal=8.dp),
+            style=MaterialTheme.typography.titleLarge,fontFamily=ArcaneDisplay,color=CeremonyGold,textAlign=TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun CeremonyFooter(onBack:()->Unit,onContinue:()->Unit) {
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x11061019),Color(0xDE061019))))
+            .padding(horizontal=6.dp,vertical=3.dp)
+    ){
+        val rail=(maxWidth*.22f).coerceAtMost(78.dp)
+        TextButton(onClick=onBack,modifier=Modifier.align(Alignment.CenterStart).width(rail).heightIn(min=48.dp),
+            contentPadding=PaddingValues(horizontal=1.dp)) { Text("Back",textAlign=TextAlign.Center) }
+        Button(onClick=onContinue,
+            modifier=Modifier.align(Alignment.Center).padding(horizontal=rail).fillMaxWidth().heightIn(min=48.dp),
+            contentPadding=PaddingValues(horizontal=5.dp,vertical=10.dp)) { Text("Continue",textAlign=TextAlign.Center) }
     }
 }
 
@@ -78,16 +109,20 @@ internal fun CeremonyCarousel(
         Row(Modifier.fillMaxWidth().semantics { liveRegion=LiveRegionMode.Polite },
             verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick={scope.launch{pager.animateScrollToPage(page-1)}},enabled=page>0,
-                modifier=Modifier.heightIn(min=48.dp)) { Text("Previous") }
-            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
+                modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=0.dp,vertical=8.dp)) {
+                Text("Previous",textAlign=TextAlign.Center)
+            }
+            Column(Modifier.weight(2f),horizontalAlignment=Alignment.CenterHorizontally) {
                 Text(options[page].label,color=Color(0xFFF9EEE1),style=MaterialTheme.typography.titleLarge,
                     fontFamily=ArcaneDisplay,textAlign=TextAlign.Center)
-                Text("${page+1} of ${options.size}",color=Color(0xFFCDC6D9),style=MaterialTheme.typography.labelMedium)
+                Text("${page+1} of ${options.size}",color=Color(0xFFCDC6D9),style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center)
             }
             TextButton(onClick={scope.launch{pager.animateScrollToPage(page+1)}},enabled=page<options.lastIndex,
-                modifier=Modifier.heightIn(min=48.dp)) { Text("Next") }
+                modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=0.dp,vertical=8.dp)) {
+                Text("Next",textAlign=TextAlign.Center)
+            }
         }
-        if(options[page].caption.isNotBlank()) Text(options[page].caption,color=Color(0xFFE8DDEB),textAlign=TextAlign.Center)
+        if(options[page].caption.isNotBlank()) Text(options[page].caption,Modifier.fillMaxWidth(),color=Color(0xFFE8DDEB),textAlign=TextAlign.Center)
         val chosen=selected==options[page].id
         OutlinedButton(onClick={onChoose(options[page].id)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
             Text(if(chosen) "Selected: ${options[page].label}" else action, textAlign=TextAlign.Center)
