@@ -52,8 +52,19 @@ internal fun sortingStageMetrics(widthDp:Int,heightDp:Int):SortingStageMetrics {
     // while the fixed footer remains available.
     val portraitHeight=maxOf(heightDp.toFloat(),widthDp*(1749f/899f))
     val scaledBrim=heightDp*.5f-portraitHeight*.04f
-    val stage=maxOf(heightDp*.53f,scaledBrim+crest-113f)
+    // The heading and system bars already occupy the upper part of the
+    // portrait. Reclaim that space on 16:9 phones so the selector clears the footer.
+    val stage=maxOf(heightDp*.47f,scaledBrim+crest-167f)
     return SortingStageMetrics(crest,stage)
+}
+
+internal fun sortingStageHeightInAisle(width:Float,height:Float,top:Float,crest:Float):Float {
+    val portraitHeight=maxOf(height,width*(1749f/899f))
+    val brim=height*.5f-portraitHeight*.04f
+    // A compact phone gets a narrow gap. A tall one leaves more of the
+    // embedded stool visible while retaining plenty of room for selection.
+    val gap=((height-650f)*.4f).coerceIn(8f,65f)
+    return maxOf(crest+4f,brim+gap+crest-top)
 }
 
 internal data class CeremonyOption(val id:String,val label:String,val caption:String = "")
@@ -136,6 +147,7 @@ internal fun CeremonyCarousel(
     stageHeight: Dp,
     onChoose: (String) -> Unit,
     compactNavigation: Boolean = false,
+    stageModifier: Modifier = Modifier,
     portrait: @Composable (CeremonyOption) -> Unit
 ) {
     if(options.isEmpty())return
@@ -146,7 +158,7 @@ internal fun CeremonyCarousel(
     val chosen=selected==options[page].id
     Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
         verticalArrangement=Arrangement.spacedBy(7.dp)) {
-        HorizontalPager(state=pager,modifier=Modifier.fillMaxWidth().height(stageHeight)) { i ->
+        HorizontalPager(state=pager,modifier=stageModifier.fillMaxWidth().height(stageHeight)) { i ->
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
                 portrait(options[i])
             }

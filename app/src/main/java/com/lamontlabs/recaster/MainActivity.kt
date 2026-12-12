@@ -33,7 +33,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -1322,9 +1325,21 @@ class MainActivity : ComponentActivity() {
               val houses=WizardHouse.entries.filter{it!=WizardHouse.NONE}
               val sortingMetrics=sortingStageMetrics(ceremonyConfiguration.screenWidthDp,screenHeight)
               val crest=sortingMetrics.crestSize.dp
-              val stageHeight=sortingMetrics.stageHeight.dp
+              val window=LocalView.current
+              val sortingDensity=LocalDensity.current
+              var measuredStageHeight by remember(ceremonyConfiguration.screenWidthDp,screenHeight,ceremonyConfiguration.fontScale) {
+               mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
+              }
+              val positionStage=Modifier.onGloballyPositioned { layout ->
+               if(welcomeList.firstVisibleItemIndex==0 && welcomeList.firstVisibleItemScrollOffset==0 &&
+                  window.width>0 && window.height>0) with(sortingDensity) {
+                measuredStageHeight=sortingStageHeightInAisle(window.width.toDp().value,window.height.toDp().value,
+                 layout.positionInRoot().y.toDp().value,sortingMetrics.crestSize).dp
+               }
+              }
               CeremonyCarousel(houses.map{CeremonyOption(it.name,ceremonyTitle(it.name))},wizard.house.name,
-               "Choose this house",stageHeight=stageHeight,compactNavigation=true,onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
+               "Choose this house",stageHeight=measuredStageHeight?:sortingMetrics.stageHeight.dp,compactNavigation=true,
+               stageModifier=positionStage,onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
                val house=WizardHouse.valueOf(it.id)
                // The lower aisle clears the hat's brim and puts the shield, house name,
                // and Continue on the same centerline.

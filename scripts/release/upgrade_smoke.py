@@ -453,19 +453,43 @@ def smoke(apk, update_apk, output, evidence):
                     require_centered_label(current, label)
             if bundled_public_gift and title.endswith('Hogwarts House'):
                 require_screen('Great Hall with the Sorting Hat on its stool')
-                houses = ('Gryffindor', 'Hufflepuff', 'Ravenclaw', 'Slytherin')
-                for page, house in enumerate(houses, 1):
-                    require_screen(f'{house} house emblem')
-                    require_screen(f'{page} of 4')
-                    tree, _ = ui()
-                    require_centered_sorting_emblem(tree, f'{house} house emblem')
-                    command(['exec-out', 'screencap', '-p'], save=f'onboarding-house-{house.lower()}.png')
-                    if page < len(houses):
-                        click_text('Next', scroll=True)
-                for house in reversed(houses[:-1]):
-                    click_text('Previous', scroll=True)
-                    require_screen(f'{house} house emblem')
-                require_screen('1 of 4')
+                def verify_house_viewport(suffix=''):
+                    houses = ('Gryffindor', 'Hufflepuff', 'Ravenclaw', 'Slytherin')
+                    for page, house in enumerate(houses, 1):
+                        require_screen(f'{house} house emblem')
+                        require_screen(f'{page} of 4')
+                        tree, _ = ui()
+                        require_centered_sorting_emblem(tree, f'{house} house emblem')
+                        footer = [bounds(n) for n in tree.iter('node') if n.get('text') in ('Continue', 'Back') and bounds(n)]
+                        choose = [n for n in tree.iter('node') if 'Choose this house' in
+                                  ((n.get('text') or '') + '\n' + (n.get('content-desc') or '')).splitlines()
+                                  and visible_tap_point(tree, n) is not None and bounds(n)]
+                        require(len(footer) >= 2 and any(bounds(n)[3] < min(f[1] for f in footer) for n in choose),
+                                f'Chooser or fixed footer is clipped for {house}{suffix}')
+                        command(['exec-out', 'screencap', '-p'], save=f'onboarding-house-{house.lower()}{suffix}.png')
+                        if page < len(houses):
+                            click_text('Next')
+                    for house in reversed(houses[:-1]):
+                        click_text('Previous')
+                        require_screen(f'{house} house emblem')
+                    require_screen('1 of 4')
+
+                verify_house_viewport()
+                # Also replicate the proportions of the owner's taller Android
+                # screenshot, then return to the unmodified upgrade fixture.
+                try:
+                    shell('wm', 'size', '945x2048')
+                    shell('wm', 'density', '384')
+                    require_screen('The Sorting Ceremony')
+                    tall, _ = ui()
+                    frame = bounds(next(tall.iter('node')))
+                    require(frame and frame[3] - frame[1] >= (frame[2] - frame[0]) * 2,
+                            'Tall Android viewport override was not applied')
+                    verify_house_viewport('-tall')
+                finally:
+                    shell('wm', 'density', 'reset')
+                    shell('wm', 'size', 'reset')
+                require_screen('The Sorting Ceremony')
             if bundled_public_gift and title.endswith('Magic Caster Wand'):
                 seen = set()
                 for page in range(4):
