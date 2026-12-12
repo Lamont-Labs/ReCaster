@@ -1,7 +1,7 @@
 """Package the owner-approved release gift, with no handwritten signature bytes."""
 import hashlib, io, struct, zipfile
 
-GIFT_VERSION = 54
+GIFT_VERSION = 56
 GIFT_ARCHIVE = 'christmas-2026-gift.zip'
 
 def add_public_gift(src, payload_path, dest):

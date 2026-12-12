@@ -19,6 +19,13 @@ class ReleasePolicyTests(unittest.TestCase):
     def published(self, code=3, draft=False):
         return {'draft': draft, 'assets': [{'name': f'ReCaster-0.2.1-v{code}-permanent-signed.apk'}]}
 
+    def test_nina_gift_remains_on_the_current_main_build(self):
+        from public_gift import GIFT_ARCHIVE, GIFT_VERSION
+        root = Path(__file__).resolve().parents[3]
+        build = tools.source_version((root / 'app' / 'build.gradle.kts').read_text())
+        self.assertEqual(build['version_code'], GIFT_VERSION)
+        self.assertTrue((root / 'scripts' / 'release' / 'fixtures' / GIFT_ARCHIVE).is_file())
+
     def test_sorting_emblem_must_be_centered_and_below_the_hat_brim(self):
         hall = 'Great Hall with the Sorting Hat on its stool'
         emblem = 'Gryffindor house emblem'

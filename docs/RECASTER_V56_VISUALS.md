@@ -1,4 +1,4 @@
-# ReCaster 0.5.23 — gift and ceremony finish
+# ReCaster 0.5.24 — gift and ceremony finish
 
 - The Sorting plate takes its enamel and metal from the crest being browsed, before selection. A stronger inner line, ornaments, text and selection semantics distinguish a confirmed choice.
 - The approved Great Hall photograph is framed 8.5% closer, slightly higher and left. The centerpiece and controls remain aligned; Back is text-only with a 48 dp touch target.
