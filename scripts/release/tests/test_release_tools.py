@@ -22,8 +22,8 @@ class ReleasePolicyTests(unittest.TestCase):
     def test_sorting_emblem_must_be_centered_and_below_the_hat_brim(self):
         hall = 'Great Hall with the Sorting Hat on its stool'
         emblem = 'Gryffindor house emblem'
-        for rect, succeeds in (('[245,610][475,840]', True), ('[94,610][325,840]', False),
-                               ('[245,500][475,730]', False)):
+        for rect, succeeds in (('[175,610][545,980]', True), ('[94,610][464,980]', False),
+                               ('[175,500][545,870]', False), ('[245,610][475,840]', False)):
             tree = ET.fromstring(
                 f'<hierarchy><node content-desc="{hall}" bounds="[0,0][720,1280]"/>'
                 f'<node content-desc="{emblem}" bounds="{rect}"/></hierarchy>')

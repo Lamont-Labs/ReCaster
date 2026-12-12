@@ -1320,8 +1320,9 @@ class MainActivity : ComponentActivity() {
              0 -> Text("A wand, a spellbook, and a little magic await.",Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
              1 -> {
               val houses=WizardHouse.entries.filter{it!=WizardHouse.NONE}
-              val crest=(ceremonyConfiguration.screenWidthDp*.32f).coerceAtMost(minOf(metrics.crestHeight,134).toFloat()).dp
-              val stageHeight=(screenHeight*.44f).coerceIn(120f,375f).dp
+              val sortingMetrics=sortingStageMetrics(ceremonyConfiguration.screenWidthDp,screenHeight)
+              val crest=sortingMetrics.crestSize.dp
+              val stageHeight=sortingMetrics.stageHeight.dp
               CeremonyCarousel(houses.map{CeremonyOption(it.name,ceremonyTitle(it.name))},wizard.house.name,
                "Choose this house",stageHeight=stageHeight,compactNavigation=true,onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
                val house=WizardHouse.valueOf(it.id)
@@ -1334,7 +1335,7 @@ class MainActivity : ComponentActivity() {
                }
               }
               OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},
-               label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+               label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth(),colors=ceremonyFieldColors())
              }
              2 -> {
               CeremonyCarousel(WandDesign.entries.map{
@@ -1363,17 +1364,17 @@ class MainActivity : ComponentActivity() {
                }
               }
               Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-               TextButton(onClick={showAnimalSearch=!showAnimalSearch;if(!showAnimalSearch)query=""},
+               TextButton(onClick={showAnimalSearch=!showAnimalSearch;if(!showAnimalSearch)query=""},colors=ceremonyTextButtonColors(),
                 modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)){
                 Text(if(showAnimalSearch) "Hide search" else "Find an animal",textAlign=TextAlign.Center)
                }
-               TextButton(onClick={wizard=wizard.copy(patronus="Random")},
+               TextButton(onClick={wizard=wizard.copy(patronus="Random")},colors=ceremonyTextButtonColors(),
                 modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)){
                 Text(if(wizard.patronus=="Random") "Random selected" else "Random Patronus",textAlign=TextAlign.Center)
                }
               }
               if(showAnimalSearch) OutlinedTextField(value=query,onValueChange={query=it.take(40)},label={Text("Search animals")},
-               singleLine=true,modifier=Modifier.fillMaxWidth())
+               singleLine=true,modifier=Modifier.fillMaxWidth(),colors=ceremonyFieldColors())
              }
              4 -> Text("Connect your Magic Caster Wand when you’re ready, or begin exploring the spellbook now.",Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
             }

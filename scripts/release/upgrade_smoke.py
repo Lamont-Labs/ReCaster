@@ -131,6 +131,9 @@ def require_centered_sorting_emblem(tree, description):
             'Great Hall scene or emblem has invalid bounds')
     require(abs((emblem[0] + emblem[2]) - (frame[0] + frame[2])) <= 8,
             f'House emblem is not centered: {description}')
+    width = frame[2] - frame[0]
+    require(emblem[2] - emblem[0] >= width * .46 and emblem[3] - emblem[1] >= width * .46,
+            f'House emblem is too small or clipped: {description}')
     height = frame[3] - frame[1]
     drawn_height = max(height, (frame[2] - frame[0]) * 1749 / 899)
     brim_bottom = frame[1] + (height - drawn_height) / 2 + drawn_height * .46
@@ -450,16 +453,18 @@ def smoke(apk, update_apk, output, evidence):
                     require_centered_label(current, label)
             if bundled_public_gift and title.endswith('Hogwarts House'):
                 require_screen('Great Hall with the Sorting Hat on its stool')
-                require_screen('Gryffindor house emblem')
-                tree, _ = ui()
-                require_centered_sorting_emblem(tree, 'Gryffindor house emblem')
-                click_text('Next', scroll=True)
-                require_screen('Hufflepuff house emblem')
-                require_screen('2 of 4')
-                next_house, _ = ui()
-                require_centered_sorting_emblem(next_house, 'Hufflepuff house emblem')
-                click_text('Previous', scroll=True)
-                require_screen('Gryffindor house emblem')
+                houses = ('Gryffindor', 'Hufflepuff', 'Ravenclaw', 'Slytherin')
+                for page, house in enumerate(houses, 1):
+                    require_screen(f'{house} house emblem')
+                    require_screen(f'{page} of 4')
+                    tree, _ = ui()
+                    require_centered_sorting_emblem(tree, f'{house} house emblem')
+                    command(['exec-out', 'screencap', '-p'], save=f'onboarding-house-{house.lower()}.png')
+                    if page < len(houses):
+                        click_text('Next', scroll=True)
+                for house in reversed(houses[:-1]):
+                    click_text('Previous', scroll=True)
+                    require_screen(f'{house} house emblem')
                 require_screen('1 of 4')
             if bundled_public_gift and title.endswith('Magic Caster Wand'):
                 seen = set()
