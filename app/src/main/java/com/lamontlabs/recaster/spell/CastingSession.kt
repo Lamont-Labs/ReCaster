@@ -6,7 +6,19 @@ class CastingSession(private val matcher:DirectionalMatcher,private val onMatch:
  private var opened=0L
  private var expired=false
  private var earlyFirmware:WandEvent.Spell?=null
- fun timeout(){if(held&&!expired){accept(WandEvent.Touch(0));held=true;expired=true;flush()}}
+ // A timer is not a thumb lift. Cancel local inference and tracing, but
+ // keep an explicit firmware result that already arrived during this hold.
+ fun timeout(){
+  if(!held||expired)return
+  val firmware=earlyFirmware?.takeIf{!resolved&&!firmwareSeen&&clock()-opened>=500}
+  val incomplete=!resolved&&!firmwareSeen&&firmware==null
+  earlyFirmware=null;expired=true;resolved=true;touchCycle=true
+  capturing=false;pending=null;validUnmatched=false
+  projector.cancel();idle.clear()
+  onLiveTrace(emptyList());onCalibration(CalibrationQuality.WAITING,0)
+  if(firmware!=null)onMatch(SpellMatch(firmware.name,1.0,true))
+  else if(incomplete)onInvalidCapture()
+ }
  var onUnrecognized:()->Unit={}
  var onRecognitionReport:(RecognitionReport)->Unit={}
  var onCalibration:(CalibrationQuality,Int)->Unit={_,_->}

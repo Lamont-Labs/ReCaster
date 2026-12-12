@@ -25,7 +25,14 @@ class Training(private val store:ProgressStore) {
   if(name.equals(alreadyCredited,true))return false
   val before=stats(name,PracticeSource.PHYSICAL)
   val after=record(name,match,PracticeSource.PHYSICAL)
-  return !before.mastered&&after.mastered
+  return learningBadgeJustEarned(name,before,after)
+ }
+ // Use the exact same physical/eligible mastery view as the spellbook.
+ // At counts other than the threshold, there is no badge to celebrate.
+ internal fun learningBadgeJustEarned(name:String,before:PracticeStats,after:PracticeStats):Boolean {
+  val goal=ReferenceDifficulty.forSpell(name)?.successfulCasts?:return false
+  if(before.successes>=goal||after.successes!=goal)return false
+  return SpellbookJourney.from{stats(it,PracticeSource.PHYSICAL)}.status(name)?.mastered==true
  }
  fun stats(target:String,source:PracticeSource)=store.read(requireNotNull(SpellCatalog.find(target)).name,source)
 }

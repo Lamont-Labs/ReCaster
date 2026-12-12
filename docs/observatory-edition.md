@@ -1,0 +1,9 @@
+# ReCaster Observatory Edition
+
+Build 30 takes interior and launch art in separate directions: a cinematic entrance, followed by a restrained, legible instrument. It responds to five owner-provided Android captures: the prior closed/open book entrance, the Duelling Club, wand setup and wizard editing. Compare before/after at phone size rather than judging enlarged artwork by itself.
+
+- The launch scene is new original artwork, composed around a carved wand, an astronomical instrument, blue moonlight and warm brass. A live, vector aperture mark, wordmark and accessible Enter command sit above the painting. The first 7.8 seconds have a shallow camera push and settling dust; Enter is immediately usable. Enter adds a short activation cue instead of a loading screen. Android's disabled-animator setting bypasses those effects. Launcher and restored screen behavior are unchanged.
+- The main shell uses quieter slate instead of repeated violet glows. Aged brass is reserved for active commands and controls. Duelling uses a dedicated wide scene and separates network actions from local play and instructions. Device setup groups the physical equipment and scan command together. The wizard page gives separate visual structure to achievement counts and profile editing.
+- The observatory and duel paintings are generated original artwork, packed as offline WebP; neither contains baked-in labels or controls. Existing creature and spell art and the original-inspired feature layout remain. This release does not change wand protocol, physical compatibility, or network providers.
+
+Use the signed CI screenshots for the normal launch, 135%-type launch, Duelling Club, wand setup and wizard profile. The flow tests check Enter with Android motion both enabled and disabled, with the selector and hardware-independent navigation checks retained.

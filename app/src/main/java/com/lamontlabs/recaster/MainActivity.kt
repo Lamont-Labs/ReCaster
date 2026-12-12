@@ -1,6 +1,12 @@
 package com.lamontlabs.recaster
 
 import android.os.Bundle
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import android.content.Intent
 import android.media.AudioTrack
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -16,24 +22,37 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.alpha
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.lamontlabs.recaster.ble.*
+import com.lamontlabs.recaster.duel.WifiDuelController
+import com.lamontlabs.recaster.duel.WifiPhase
 import com.lamontlabs.recaster.spell.*
+import com.lamontlabs.recaster.room.*
+import com.lamontlabs.recaster.tv.TvReceiver
 
 private val ArcaneGold=Color(0xFFE9C77B)
 private val ArcaneInk=Color(0xFF100D19)
@@ -59,17 +78,55 @@ private fun ArcaneSigil(modifier:Modifier=Modifier){
 @Composable
 private fun ArcaneBackdrop(){
  Canvas(Modifier.fillMaxSize()){
-  drawRect(Brush.verticalGradient(listOf(Color(0xFF241831),ArcaneInk,Color(0xFF08070D))))
-  drawCircle(Brush.radialGradient(listOf(Color(0x443F286F),Color.Transparent),center=Offset(size.width*0.5f,size.height*0.24f),radius=size.width),radius=size.width,center=Offset(size.width*0.5f,size.height*0.24f))
-  for(i in 0 until 90){
-   val x=((i*137+19)%997)/997f*size.width
-   val y=((i*263+71)%991)/991f*size.height
-   drawCircle(ArcaneGold.copy(alpha=0.10f+(i%5)*0.035f),radius=(0.5f+i%3*0.35f).dp.toPx(),center=Offset(x,y))
-  }
+  drawRect(Brush.verticalGradient(0f to Color(0xFF131F3C), .50f to NightInk, 1f to Color(0xFF080C19)))
+  val light=Offset(size.width*.26f,size.height*.20f)
+  drawCircle(Brush.radialGradient(listOf(Color(0x324B84C9),Color.Transparent),
+   center=light,radius=size.width.coerceAtLeast(1f)),radius=size.width,center=light)
  }
 }
 
 class MainActivity : ComponentActivity() {
+ private var showLauncherOpening by mutableStateOf(true)
+ private val localDedication by lazy { LocalGiftDedication(this) }
+ private var dedication by mutableStateOf<InstalledGiftDedication?>(null)
+ private var packagedDedication=false
+ private var privateGiftEdition:PrivateGiftEdition?=null
+ private var dedicationSeen by mutableStateOf(emptySet<String>())
+ private var dedicationBusy by mutableStateOf(false)
+ private var dedicationStatus by mutableStateOf("")
+ private val dedicationPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null&&!dedicationBusy){
+   dedicationBusy=true;dedicationStatus="Importing dedication"
+   mediaWorker.execute {
+    val result=runCatching {
+     requireNotNull(contentResolver.openInputStream(uri)).use { localDedication.install(it) }
+    }
+    runOnUiThread { if(!isDestroyed){
+     dedicationBusy=false
+     result.onSuccess {
+      dedication=it
+      dedicationStatus=if(it.id in dedicationSeen) "Dedication saved on this phone."
+       else "Ready to show the next time you open ReCaster."
+     }.onFailure { dedicationStatus="Couldn’t import that file. Choose a ReCaster dedication pack." }
+    } }
+   }
+  }
+ }
+ private var discoveryRecovery=DiscoveryRecovery()
+
+ override fun onNewIntent(intent: Intent) {
+  super.onNewIntent(intent)
+  if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+   showLauncherOpening = true
+  }
+ }
+
+ override fun onSaveInstanceState(outState: Bundle) {
+  super.onSaveInstanceState(outState)
+  outState.putBoolean("launcher_opening_visible", showLauncherOpening)
+  outState.putBoolean("discovery_explicit_scan_required",discoveryRecovery.explicitScanRequired)
+  outState.putBoolean("discovery_bluetooth_waiting",discoveryBluetoothWaiting)
+ }
  private lateinit var secureLighting:SecureLightingStore
  private var wandColor by mutableStateOf(0x003060)
  private lateinit var settings:LocalSettings
@@ -105,18 +162,296 @@ class MainActivity : ComponentActivity() {
  private var gatewayBusy by mutableStateOf(false)
  private var gatewayVerified by mutableStateOf(false)
  private val gatewayWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
- private fun gatewayRequest(rule:LightingRule?=null){
-  if(gatewayBusy||rule!=null&&(!gatewayEnabled||!gatewayVerified))return
+ private fun gatewayRequest(rule:LightingRule?=null, done:(EffectSignal)->Unit={}){
+  if(gatewayBusy)return done(EffectSignal.BUSY)
+  if(rule!=null&&(!gatewayEnabled||!gatewayVerified))return done(EffectSignal.UNCONFIRMED)
   val gateway=runCatching{LightingGateway(gatewayEndpoint,gatewayEntity)}.getOrNull()
   val token=gatewayToken
-  if(gateway==null||token.isBlank()){lightingStatus="Enter valid HTTPS endpoint, light entity and token";return}
+  if(gateway==null||token.isBlank()){lightingStatus="Enter valid HTTPS endpoint, light entity and token";return done(EffectSignal.UNCONFIRMED)}
   gatewayBusy=true
   gatewayWorker.execute{
    val ok=runCatching{gateway.request(token,rule)}.getOrDefault(false)
-   handler.post{gatewayBusy=false;if(rule==null)gatewayVerified=ok;if(!ok){gatewayEnabled=false;gatewayVerified=false};lightingStatus=if(ok){if(rule==null)"Gateway connection verified" else "Lighting command accepted"}else "Gateway request failed"}
+   handler.post{gatewayBusy=false;if(rule==null)gatewayVerified=ok;if(!ok){gatewayEnabled=false;gatewayVerified=false};lightingStatus=if(ok){if(rule==null)"Gateway connection verified" else "Lighting command accepted"}else "Gateway request failed";done(if(ok) EffectSignal.ACCEPTED else EffectSignal.UNCONFIRMED)}
   }
  }
- private fun invalidateGateway(){gatewayEnabled=false;gatewayVerified=false}
+ private var roomLights by mutableStateOf("")
+ private var roomPlugs by mutableStateOf("")
+ private var roomPlugsEnabled by mutableStateOf(false)
+ private var roomEnabled by mutableStateOf(false)
+ private val roomGeneration = java.util.concurrent.atomic.AtomicLong()
+ private fun stopRoom(){roomGeneration.incrementAndGet();roomEnabled=false;roomPlugsEnabled=false}
+ private fun invalidateGateway(){stopRoom();gatewayEnabled=false;gatewayVerified=false}
+ private fun roomCast(name:String, done:(EffectSignal)->Unit={}){
+  if(gatewayBusy)return done(EffectSignal.BUSY)
+  if(!roomEnabled||!gatewayEnabled||!gatewayVerified)return done(EffectSignal.UNCONFIRMED)
+  val targets=runCatching{RoomTargets(
+   listOf(gatewayEntity)+roomLights.split(',').map(String::trim).filter(String::isNotEmpty),
+   roomPlugs.split(',').map(String::trim).filter(String::isNotEmpty),roomPlugsEnabled
+  )}.getOrElse{lightingStatus="Check your explicit light and plug entity IDs";return done(EffectSignal.UNCONFIRMED)}
+  val scene=RoomScenes.plan(displaySpellName(name),targets)
+  if(scene.isEmpty())return done(EffectSignal.NOT_MAPPED)
+  val bridge=runCatching{HomeAssistantRoomBridge(gatewayEndpoint)}.getOrElse{
+   lightingStatus="Enter a valid Home Assistant HTTPS origin";return done(EffectSignal.UNCONFIRMED)
+  }
+  val token=gatewayToken
+  val generation=roomGeneration.get()
+  gatewayBusy=true
+  gatewayWorker.execute {
+   val result=runCatching{bridge.play(token,scene){roomGeneration.get()==generation}}
+    .getOrDefault(RoomPlayback.GATEWAY_REJECTED)
+   handler.post {
+    gatewayBusy=false
+    done(if(roomGeneration.get()==generation&&result==RoomPlayback.SENT) EffectSignal.ACCEPTED else EffectSignal.UNCONFIRMED)
+    if(roomGeneration.get()==generation){
+     if(result==RoomPlayback.GATEWAY_REJECTED)invalidateGateway()
+     lightingStatus=if(result==RoomPlayback.SENT)"Gateway accepted the room scene" else "Room scene not completed"
+    }
+   }
+  }
+ }
+ private val lifxWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
+ private val lifxGeneration=java.util.concurrent.atomic.AtomicLong()
+ private var lifxAdapter:LifxLan?=null
+ private var lifxWifi:LocalWifi?=null
+ private var lifxBulbs by mutableStateOf(emptyList<LifxBulb>())
+ private var lifxChosen by mutableStateOf(emptySet<String>())
+ private var lifxBusy by mutableStateOf(false)
+ private var lifxEnabled by mutableStateOf(false)
+ private var lifxStatus by mutableStateOf("")
+ private fun stopLifx(clear:Boolean=false){
+  lifxGeneration.incrementAndGet();lifxEnabled=false
+  if(clear){lifxAdapter=null;lifxWifi=null;lifxBulbs=emptyList();lifxChosen=emptySet()}
+ }
+ private fun scanLifx(){
+  if(lifxBusy)return
+  val wifi=runCatching{localWifi(this)}.getOrNull()
+  if(wifi==null){lifxStatus="Connect to private Wi-Fi first";return}
+  stopLifx(true)
+  val device=runCatching{LifxLan(LifxSubnet(wifi.ip,wifi.prefix),bindNetwork={socket->wifi.network.bindSocket(socket)})}
+   .getOrElse{lifxStatus="This Wi-Fi subnet is not supported";return}
+  lifxStatus="Looking for compatible color bulbs…";lifxBusy=true
+  val generation=lifxGeneration.get()
+  lifxWorker.execute{
+   val result=runCatching{device.scan{lifxGeneration.get()==generation&&localWifi(this)==wifi}}
+   handler.post{
+    lifxBusy=false
+    if(lifxGeneration.get()==generation){
+     val bulbs=result.getOrDefault(emptyList())
+     lifxBulbs=bulbs
+     if(bulbs.isNotEmpty()){lifxAdapter=device;lifxWifi=wifi}
+     lifxStatus=when {
+      result.isFailure -> "LIFX search could not be completed"
+      bulbs.isEmpty() -> "No supported LIFX color bulbs found"
+      else -> "Choose the bulbs ReCaster is allowed to control"
+     }
+    }
+   }
+  }
+ }
+ private fun castLifx(name:String, done:(EffectSignal)->Unit={}){
+  if(lifxBusy)return done(EffectSignal.BUSY)
+  if(!lifxEnabled||lifxChosen.isEmpty())return done(EffectSignal.UNCONFIRMED)
+  val spell=displaySpellName(name)
+  val supported=setOf("Lumos","Lumos Maxima","Nox","Colovaria","Orchideous","Scourgify","Ventus")
+  if(spell !in supported)return done(EffectSignal.NOT_MAPPED)
+  val adapter=lifxAdapter?:return done(EffectSignal.UNCONFIRMED)
+  val wifi=lifxWifi?:return done(EffectSignal.UNCONFIRMED)
+  if(runCatching{localWifi(this)}.getOrNull()!=wifi){stopLifx(true);lifxStatus="Wi-Fi changed. Scan again.";return done(EffectSignal.UNCONFIRMED)}
+  val selected=lifxChosen.toSet()
+  val generation=lifxGeneration.get()
+  lifxBusy=true
+  lifxWorker.execute {
+   val result=runCatching{adapter.play(spell,selected,{
+    lifxGeneration.get()==generation&&localWifi(this)==wifi
+   })}
+   handler.post {
+    lifxBusy=false
+    val reply=result.getOrNull()
+    done(when {
+     lifxGeneration.get()!=generation || reply==null || reply.cancelled || reply.acknowledged.isEmpty() -> EffectSignal.UNCONFIRMED
+     reply.notAcknowledged.isNotEmpty() -> EffectSignal.PARTIAL
+     else -> EffectSignal.ACCEPTED
+    })
+    if(lifxGeneration.get()==generation)lifxStatus=result.fold(
+     onSuccess={when{
+      it.cancelled -> "Scene stopped"
+      it.acknowledged.isEmpty() -> "No bulb confirmed the command. Scan again if needed."
+      it.notAcknowledged.isNotEmpty() -> "${it.acknowledged.size} confirmed · ${it.notAcknowledged.size} did not reply"
+      else -> "${it.acknowledged.size} bulbs confirmed $spell"
+     }},
+     onFailure={ "Scene unavailable. Check Wi-Fi and scan again." }
+    )
+   }
+  }
+ }
+ private val hueWorker=java.util.concurrent.Executors.newSingleThreadExecutor()
+ private val hueGeneration=java.util.concurrent.atomic.AtomicLong()
+ private lateinit var hueStore:HueStore
+ private var hueSaved:HueCredential?=null
+ private var hueBridge:HueBridge?=null
+ private var hueBridgeId:String?=null
+ private var hueWifi:LocalWifi?=null
+ private var hueHost by mutableStateOf("")
+ private var hueLights by mutableStateOf(emptyList<HueLight>())
+ private var hueChosen by mutableStateOf(emptySet<String>())
+ private var hueBusy by mutableStateOf(false)
+ private var hueEnabled by mutableStateOf(false)
+ private var hueReadyToPair by mutableStateOf(false)
+ private var hueHasPairing by mutableStateOf(false)
+ private var hueStatus by mutableStateOf("")
+ private fun stopHue(clear:Boolean=false){
+  hueGeneration.incrementAndGet();hueEnabled=false
+  if(clear){
+   hueBridge=null;hueBridgeId=null;hueWifi=null;hueReadyToPair=false
+   hueLights=emptyList();hueChosen=emptySet()
+  }
+ }
+ private fun forgetHue(){
+  stopHue(true);hueSaved=null;hueHasPairing=false;hueHost=""
+  hueStatus=if(runCatching{hueStore.clear()}.isSuccess)"Hue pairing removed from this phone"
+   else "Could not completely remove the saved pairing"
+ }
+ private fun connectHue(pair:Boolean=false){
+  if(hueBusy)return
+  if(hueHasPairing&&hueSaved==null){hueStatus="Forget the unavailable Hue pairing before pairing again";return}
+  val wifi=runCatching{localWifi(this)}.getOrNull()
+  if(wifi==null){hueStatus="Connect to private Wi-Fi first";return}
+  val address=runCatching{hueAddress(hueHost,wifi.ip,wifi.prefix)}.getOrElse{
+   hueStatus="Enter the Bridge’s local IPv4 address on this Wi-Fi network";return
+  }
+  val ip=address.hostAddress?:return
+  val saved=hueSaved
+  val expectedPair=hueBridgeId
+  if(pair&&(!hueReadyToPair||expectedPair==null||hueWifi!=wifi||saved!=null))return
+  stopHue(true)
+  hueBusy=true;hueStatus=if(pair)"Waiting for your Hue Bridge…" else "Checking the Hue Bridge…"
+  val generation=hueGeneration.get()
+  hueWorker.execute {
+   val result=runCatching {
+    fun active()=hueGeneration.get()==generation&&localWifi(this)==wifi
+    check(active())
+    val ssl=hueRoots(resources.openRawResource(R.raw.hue_bridge_roots))
+    val bridge=HueBridge(HueHttpsTransport(address,ssl){url->
+     check(active())
+     wifi.network.openConnection(url,java.net.Proxy.NO_PROXY) as javax.net.ssl.HttpsURLConnection
+    })
+    val id=bridge.identify()
+    if(pair)check(id==expectedPair)
+    if(saved!=null)check(id==saved.bridgeId)
+    val auth=when {
+     pair -> bridge.pair(id,ip)
+     saved!=null -> HueCredential(id,ip,saved.key)
+     else -> null
+    }
+    val lights=auth?.let{bridge.lights(it)}.orEmpty()
+    Triple(bridge,id,auth to lights)
+   }
+   handler.post {
+    hueBusy=false
+    if(hueGeneration.get()==generation){
+     result.fold(onSuccess={ (bridge,id,connection)->
+      val (auth,lights)=connection
+      hueBridge=bridge;hueBridgeId=id;hueWifi=wifi;hueReadyToPair=auth==null
+      hueLights=lights
+      val savedOk=auth==null || saved?.address==ip || runCatching{hueStore.save(auth)}.isSuccess
+      if(auth!=null){hueSaved=auth;hueHasPairing=true}
+      hueStatus=when {
+       !savedOk -> "Connected for now, but this phone could not save the pairing"
+       auth==null -> "Bridge verified. Press the button on your Hue Bridge, then tap Pair."
+       lights.isEmpty() -> "Bridge connected. Add lights in the Philips Hue app first."
+       else -> "Choose which lights ReCaster can control"
+      }
+     },onFailure={ error->
+      if(error is HueLinkButtonRequired){hueBridgeId=expectedPair;hueWifi=wifi;hueReadyToPair=true}
+      hueStatus=when(error){
+       is HueLinkButtonRequired -> "Press your Hue Bridge’s link button, then tap Pair again."
+       is HueAuthorizationRejected -> "The Bridge rejected access. Forget this pairing and pair again."
+       else -> "Couldn’t verify the Hue Bridge. Check its IP, firmware and Wi-Fi."
+      }
+     })
+    }
+   }
+  }
+ }
+ private fun castHue(name:String, done:(EffectSignal)->Unit={}){
+  if(hueBusy)return done(EffectSignal.BUSY)
+  if(!hueEnabled||hueChosen.isEmpty())return done(EffectSignal.UNCONFIRMED)
+  val spell=displaySpellName(name)
+  if(RoomScenes.plan(spell,RoomTargets(listOf("light.hue"))).isEmpty())return done(EffectSignal.NOT_MAPPED)
+  val bridge=hueBridge?:return done(EffectSignal.UNCONFIRMED)
+  val auth=hueSaved?:return done(EffectSignal.UNCONFIRMED)
+  val wifi=hueWifi?:return done(EffectSignal.UNCONFIRMED)
+  if(runCatching{localWifi(this)}.getOrNull()!=wifi){
+   stopHue(true);hueStatus="Wi-Fi changed. Reconnect to your Hue Bridge.";return done(EffectSignal.UNCONFIRMED)
+  }
+  val selected=hueLights.filter{it.id in hueChosen}
+  val generation=hueGeneration.get()
+  hueBusy=true
+  hueWorker.execute {
+   val result=runCatching{bridge.play(auth,spell,selected){
+    hueGeneration.get()==generation&&localWifi(this)==wifi
+   }}
+   handler.post {
+    hueBusy=false
+    done(if(hueGeneration.get()==generation&&result.getOrDefault(false)) EffectSignal.ACCEPTED else EffectSignal.UNCONFIRMED)
+    if(hueGeneration.get()==generation){
+     if(result.getOrDefault(false))hueStatus="Hue Bridge accepted $spell"
+     else { stopHue();hueStatus=if(result.exceptionOrNull() is HueAuthorizationRejected)
+      "Hue pairing was rejected. Forget it and pair again."
+      else "Hue scene stopped. Check the Bridge and reconnect if needed." }
+    }
+   }
+  }
+ }
+ private var tvReceiver:TvReceiver?=null
+ private var tvWifi:LocalWifi?=null
+ private var tvLink by mutableStateOf("")
+ private var tvStatus by mutableStateOf("")
+ private val tvCheck=object:Runnable {
+  override fun run(){
+   val current=tvReceiver?:return
+   if(!current.active||tvWifi!=localWifi(this@MainActivity)){
+    stopTV("TV session ended or Wi-Fi changed")
+   }else handler.postDelayed(this,1000)
+  }
+ }
+ private fun startTV(){
+  if(tvReceiver!=null)return
+  val wifi=localWifi(this)?:run{tvStatus="Connect to a private Wi-Fi network to start";return}
+  val receiver=runCatching{TvReceiver.start(wifi.ip,wifi.prefix)}
+   .getOrElse{tvStatus="Could not open a local TV session";return}
+  tvReceiver=receiver
+  tvWifi=wifi
+  tvLink=receiver.link
+  tvStatus="TV session ready"
+  window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+  handler.post(tvCheck)
+ }
+ private fun stopTV(message:String="TV session closed"){
+  if(tvReceiver==null)return
+  handler.removeCallbacks(tvCheck)
+  tvReceiver?.close();tvReceiver=null;tvWifi=null;tvLink="";tvStatus=message
+  window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+ }
+ private fun castTV(name:String){
+  val current=tvReceiver?:return
+  if(tvWifi!=localWifi(this)||!current.active){stopTV("TV session ended or Wi-Fi changed");return}
+  current.cast(displaySpellName(name),wizard.patronus)
+ }
+ private fun copyTVLink(){
+  if(tvLink.isBlank())return
+  val clipboard=getSystemService(android.content.ClipboardManager::class.java)?:return
+  val clip=android.content.ClipData.newPlainText("Private ReCaster TV link",tvLink)
+  if(android.os.Build.VERSION.SDK_INT>=33)clip.description.extras=android.os.PersistableBundle().apply {
+   putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true)
+  }
+  clipboard.setPrimaryClip(clip)
+  tvStatus="Private link copied"
+ }
+ private fun openSpeakerSettings(){
+  runCatching{startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))}
+   .onFailure{status="Open Android Settings to pair a Bluetooth speaker"}
+ }
  private var lightingEnabled by mutableStateOf(false)
  private var lightingStatus by mutableStateOf("Preview only; no device connected")
  private var lightingPreview by mutableStateOf(false)
@@ -126,16 +461,16 @@ class MainActivity : ComponentActivity() {
   lightingStatus="Preview: "+action.spell+" → "+(if(action.on)"Lights on" else "Lights off")
  }
  private lateinit var transport: AndroidBleTransport
+ private val wifiDuel by lazy { WifiDuelController() }
+ private val closeBackgroundDuel = Runnable { wifiDuel.close("The Wi-Fi lobby closed while ReCaster was in the background.") }
  private var localDuel by mutableStateOf<LocalDuel?>(null)
  private var localPhysical by mutableStateOf(false)
- private var localRounds by mutableStateOf(0)
- private val localMatchFinished get()=localOne>=3||localTwo>=3||localRounds>=9
- private var localOne by mutableStateOf(0)
- private var localTwo by mutableStateOf(0)
+  private var duelingClubMatch by mutableStateOf(DuelingClubMatch())
+  private val localMatchFinished get()=duelingClubMatch.finished
  private fun localCast(player:WandPlayer,name:String?){
   val before=localDuel?:return
   val after=before.cast(player,name,challengeNow())
-  if(!before.finished&&after.finished){localRounds++;if(after.winner==WandPlayer.ONE)localOne++;if(after.winner==WandPlayer.TWO)localTwo++}
+   if(!before.finished&&after.finished)duelingClubMatch=duelingClubMatch.recordRound(after.winner)
   localDuel=after
  }
  private lateinit var secondTransport:AndroidBleTransport
@@ -152,6 +487,7 @@ class MainActivity : ComponentActivity() {
  private val secondFlush=Runnable{if(::secondGesture.isInitialized)secondGesture.flush()}
  private fun resetSecond(){if(::secondTransport.isInitialized)secondTransport.stopCastingGlow();handler.removeCallbacks(secondTimeout);secondHeld=false;handler.removeCallbacks(secondFlush);if(::secondGesture.isInitialized)secondGesture.reset();secondSequence.reset();secondPackets=0}
  private fun receiveSecond(event:WandEvent){
+  if(rehearsalVisible)return
   if(event is WandEvent.Motion){
    if(secondSequence.accept(event.sequence)==null)return
    secondPackets++
@@ -245,13 +581,16 @@ class MainActivity : ComponentActivity() {
   recognitionDetail="Awaiting cast";practiceStatus="Guided calibration started"
  }
  private var progressRevision by mutableStateOf(0)
+ private fun spellJourney() = SpellbookJourney.from { training.stats(it,PracticeSource.PHYSICAL) }
  private fun finishPractice(match:SpellMatch?){
   val result=physicalPractice.finish(match)
   val newlyMastered=match?.let{training.creditRecognized(it,result?.takeIf{r->r.success}?.target)}?:false
   if(match!=null||result!=null)progressRevision++
   if(result==null){if(newlyMastered)queueCelebration();return}
   practiceTarget=null
-  practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+" • mastery "+result.stats.successes.coerceAtMost(10)+"/10"
+  val mastery=spellJourney().status(result.target)
+  val progress=if(mastery?.unlocked==true) " • Learning mastery ${mastery.masteryCasts}/${mastery.goal}" else ""
+  practiceStatus=result.target+": "+(if(result.success)"Recognized" else "Not recognized as target")+progress
   guidedCalibration?.let{session->
    if(session.record(result)){
     if(session.state==CalibrationSessionState.ACTIVE){
@@ -267,12 +606,15 @@ class MainActivity : ComponentActivity() {
     }
    }
   }
-  if(newlyMastered||result.masteryAdvanced&&result.stats.mastered)queueCelebration()
+  if(newlyMastered||result.masteryAdvanced)queueCelebration()
   else if(match==null)playEvent(MagicEvent.MISHAP)
  }
  private lateinit var wizardStore:LocalWizardStore
  private var wizard by mutableStateOf(WizardProfile())
  private var wizardStatus by mutableStateOf("")
+ private var ceremonyStage by mutableStateOf(CeremonyStage.SHOP)
+ private var lessonResult by mutableStateOf(LessonResult.WAITING)
+ private var lessonActive = false
  private var audio: AudioTrack?=null
  private lateinit var mediaStore:LocalMediaStore
  private var mediaPlayer:android.media.MediaPlayer?=null
@@ -281,13 +623,23 @@ class MainActivity : ComponentActivity() {
  private var mediaStatus by mutableStateOf("")
  private var playbackRevision by mutableStateOf(0L)
  private var videoFile by mutableStateOf<String?>(null)
- private fun showPayoff(file:String?){playbackRevision++;videoFile=file}
+  private var roomPayoff by mutableStateOf<RoomPayoff?>(null)
+  private var builtInPayoffEvent by mutableStateOf<MagicEvent?>(null)
+  private val builtInPayoffTimeout=Runnable{builtInPayoffEvent=null}
+  private fun showPayoff(file:String?){handler.removeCallbacks(builtInPayoffTimeout);builtInPayoffEvent=null;playbackRevision++;videoFile=file}
+  private fun showBuiltInPayoff(event:MagicEvent){
+   if(!autoVideo)return
+   handler.removeCallbacks(builtInPayoffTimeout)
+   playbackRevision++;videoFile=null;builtInPayoffEvent=event
+   handler.postDelayed(builtInPayoffTimeout,2400)
+  }
  private val pendingPayoffs=ArrayDeque<String>()
- private fun closePayoff(){pendingPayoffs.clear();showPayoff(null)}
+  private fun closePayoff(){roomPayoff=null;handler.removeCallbacks(builtInPayoffTimeout);builtInPayoffEvent=null;pendingPayoffs.clear();showPayoff(null)}
  private fun advancePayoff(){showPayoff(pendingPayoffs.removeFirstOrNull())}
  private fun queueCelebration(){
   if(!autoVideo)return
-  val file=mediaStore.eventFile(MagicEvent.CELEBRATION)?.absolutePath?:return
+   val file=mediaStore.eventFile(MagicEvent.CELEBRATION)?.absolutePath
+   if(file==null){showBuiltInPayoff(MagicEvent.CELEBRATION);return}
   if(videoFile==null)showPayoff(file)
   else if(videoFile!=file&&file !in pendingPayoffs)pendingPayoffs.addLast(file)
  }
@@ -325,26 +677,40 @@ class MainActivity : ComponentActivity() {
   }
  }
  private var movementPlayer:android.media.MediaPlayer?=null
+  private var movementAudio:AudioTrack?=null
  private var castingTouch=false
  private var wandReady by mutableStateOf(false)
  private var secondReady by mutableStateOf(false)
- private fun stopMovement(){if(::transport.isInitialized)transport.stopCastingGlow();movementPlayer?.release();movementPlayer=null;castingTouch=false}
+  private fun stopMovement(){if(::transport.isInitialized)transport.stopCastingGlow();movementPlayer?.release();movementPlayer=null;movementAudio?.release();movementAudio=null;castingTouch=false}
+  private fun startMovementSynth(){
+   val samples=SpellFeedback.pcm(FeedbackCue(0xFF8DB9D8,92.0,110.0,1200))
+   try{
+    val track=AudioTrack.Builder()
+     .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+     .setAudioFormat(AudioFormat.Builder().setSampleRate(22050).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+     .setBufferSizeInBytes(samples.size*2).setTransferMode(AudioTrack.MODE_STATIC).build()
+    movementAudio=track
+    if(track.write(samples,0,samples.size)==samples.size&&track.setLoopPoints(0,samples.size-1,-1)==AudioTrack.SUCCESS)track.play()
+    else{track.release();movementAudio=null}
+   }catch(e:RuntimeException){movementAudio?.release();movementAudio=null}
+  }
  private fun startMovement(){
   if(castingTouch||!wandReady||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))return
   closePayoff()
   castingTouch=true
   if(hardwareEffects)transport.startCastingGlow()
-  val file=mediaStore.eventFile(MagicEvent.WAND_MOVEMENT)?:return
+   val file=mediaStore.eventFile(MagicEvent.WAND_MOVEMENT)
+   if(file==null){startMovementSynth();return}
   try{
    val player=android.media.MediaPlayer();movementPlayer=player
    player.setDataSource(file.absolutePath);player.isLooping=true
    player.setOnPreparedListener{if(movementPlayer===it&&castingTouch)it.start()}
    player.setOnErrorListener{p,_,_->if(movementPlayer===p){p.release();movementPlayer=null};true}
    player.prepareAsync()
-  }catch(e:Exception){movementPlayer?.release();movementPlayer=null}
+   }catch(e:Exception){movementPlayer?.release();movementPlayer=null;startMovementSynth()}
  }
  private fun wandStatus(value:String){
-  if(value.startsWith("Scan")||value=="Bluetooth permissions required"||value=="Bluetooth unavailable or disabled"){
+  if(DiscoveryPresentation.isDiscoveryEvent(value)){
    discoveryStatus=value
    return
   }
@@ -361,7 +727,11 @@ class MainActivity : ComponentActivity() {
   }
  }
  private fun playEvent(event:MagicEvent){
-  val file=mediaStore.eventFile(event)?:return
+   val file=mediaStore.eventFile(event)
+   if(file==null){
+    if(event.kind==SpellMediaKind.VIDEO)showBuiltInPayoff(event) else playSynth(event.name)
+    return
+   }
   if(event.kind==SpellMediaKind.VIDEO){if(autoVideo){closePayoff();showPayoff(file.absolutePath)};return}
   mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null
   try{
@@ -391,7 +761,7 @@ class MainActivity : ComponentActivity() {
   playSynth(name)
  }
  private fun playSynth(name:String){
-  audio?.release(); audio=null
+   mediaPlayer?.release();mediaPlayer=null;audio?.release(); audio=null
   val samples=SpellFeedback.pcm(SpellFeedback.cue(name))
   try {
    val track=AudioTrack.Builder()
@@ -405,16 +775,56 @@ class MainActivity : ComponentActivity() {
  private val devices = mutableStateListOf<DiscoveredDevice>()
  private var status by mutableStateOf("Ready to scan")
  private var discoveryStatus by mutableStateOf("")
+ private var discoveryPermissionDenied by mutableStateOf(false)
+ private var discoveryBluetoothWaiting by mutableStateOf(false)
+ private var discoveryBluetoothReady by mutableStateOf(false)
  private var battery by mutableStateOf<Int?>(null)
  private var motionPackets by mutableStateOf(0L)
  private var motionSamples by mutableStateOf(0L)
  private var missingPackets by mutableStateOf(0L)
  private val lastSequence=MotionSequenceGate()
  private var lastSpell by mutableStateOf("None")
+ private var castVisualResult by mutableStateOf<CastVisualResult?>(null)
+ private var castVisualPending by mutableStateOf(false)
+ private var castEffect by mutableStateOf<CastEffectReceipt?>(null)
+ private var rehearsalVisible=false
+ private fun routeCastLighting(name:String, paused:Boolean){
+  val revision=castVisualResult?.revision?:return
+  val gatewayReady=gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+  val provider=when {
+   hueEnabled -> "Hue Bridge"
+   lifxEnabled -> "LIFX"
+   gatewayReady -> "Home Assistant"
+   else -> null
+  }
+  castEffect=CastEffectReceipt(revision,provider,when {
+   paused -> EffectSignal.PAUSED
+   provider==null -> EffectSignal.NOT_ARMED
+   else -> EffectSignal.WAITING
+  })
+  if(paused||provider==null)return
+  val done:(EffectSignal)->Unit={result->castEffect=castEffect?.resolve(revision,result)}
+  when(provider){
+   "LIFX" -> castLifx(name,done)
+   "Hue Bridge" -> castHue(name,done)
+   else -> if(roomEnabled)roomCast(name,done) else {
+    val rule=LightingRules.defaults(true).action(name)
+    if(rule==null)done(EffectSignal.NOT_MAPPED) else gatewayRequest(rule,done)
+   }
+  }
+ }
+ private var castVisualRevision = 0L
+ private fun showCastResult(outcome: CastVisualOutcome, name: String? = null) {
+  castVisualPending=false
+  castEffect=null
+  badgeGrip=badgeGrip.finish()
+  castVisualResult=CastVisualResult(outcome, ++castVisualRevision, name)
+ }
  private var calibrationQuality by mutableStateOf(CalibrationQuality.WAITING)
  private var calibrationSamples by mutableStateOf(0)
  private var liveTrace by mutableStateOf<List<ReferencePoint>>(emptyList())
  private var touchMask by mutableStateOf(0)
+ private var badgeGrip by mutableStateOf(PrimaryGripBadge.IDLE)
  private lateinit var traceStore:LocalTraceStore
  private var traceLabel by mutableStateOf("Lumos")
  private var traceArmed by mutableStateOf(false)
@@ -432,9 +842,9 @@ class MainActivity : ComponentActivity() {
  private lateinit var references:LocalReferenceStore
  private lateinit var gesture:CastingSession
  private val handler=android.os.Handler(android.os.Looper.getMainLooper())
- private val castTimeout=Runnable{if(::gesture.isInitialized){stopMovement();gesture.timeout()}}
+ private val castTimeout=Runnable{if(::gesture.isInitialized){badgeGrip=badgeGrip.finish();stopMovement();gesture.timeout()}}
  private var primaryHeld=false
- private val flushCast=Runnable{gesture.flush()}
+ private val flushCast=Runnable{gesture.flush();castVisualPending=false}
  private lateinit var macroStore:LocalMacroStore
  private var macroFingerprint by mutableStateOf<String?>(null)
  private var macroStatus by mutableStateOf("")
@@ -460,7 +870,8 @@ class MainActivity : ComponentActivity() {
     val patronus=if(name.equals("Expecto Patronum",true))mediaStore.patronusVideo(wizard.patronus)?.absolutePath else null
     closePayoff()
     if(payoff!=null&&patronus!=null&&patronus!=payoff)pendingPayoffs.addLast(patronus)
-    showPayoff(payoff?:patronus)
+    if(payoff!=null||patronus!=null)showPayoff(payoff?:patronus)
+    else roomPayoff=RoomPayoff.forSpell(displaySpellName(name))
    }
  }
  private fun failedCastLight(target:AndroidBleTransport){
@@ -480,9 +891,27 @@ class MainActivity : ComponentActivity() {
   return if(BoxEffects.supports(box)&&boxTransport.playEffect(box))"queued" else "unavailable"
  }
  private var importedNames by mutableStateOf(setOf<String>())
+  private lateinit var firmwareSpellStore:LocalFirmwareSpellStore
+  private lateinit var secondFirmwareSpellStore:LocalFirmwareSpellStore
+  private var observedFirmwareSpellNames by mutableStateOf(emptyList<String>())
+  private var observedSecondFirmwareSpellNames by mutableStateOf(emptyList<String>())
  private var importStatus by mutableStateOf("")
  private var importTarget:String?=null
+  private fun recordFirmwareSpell(name:String,player:WandPlayer=WandPlayer.ONE){
+   val store=if(player==WandPlayer.ONE)firmwareSpellStore else secondFirmwareSpellStore
+   if(store.observe(name)){
+    if(player==WandPlayer.ONE)observedFirmwareSpellNames=store.names()
+    else observedSecondFirmwareSpellNames=store.names()
+   }
+  }
+  private fun physicalSpellPool():List<String> =
+   PhysicalSpellPool.available(observedFirmwareSpellNames)
+  private fun displaySpellName(name:String):String=SpellCatalog.find(name)?.name?:SpellNames.display(name)
+  private fun localDuelSpellPool():List<String> {
+   return PhysicalSpellPool.shared(observedFirmwareSpellNames,observedSecondFirmwareSpellNames)
+  }
  private fun reloadReferences(){
+  badgeGrip=badgeGrip.finish()
   handler.removeCallbacks(flushCast)
   if(::gesture.isInitialized)gesture.reset()
   resetSecond()
@@ -490,8 +919,10 @@ class MainActivity : ComponentActivity() {
   importedNames=records.map{it.name}.toSet()
   val library=GestureLibrary.load(records.associate{it.name to it.path})
   secondGesture=CastingSession(DirectionalMatcher(library)){match->
+   if(rehearsalVisible)return@CastingSession
+    if(match.firmware)recordFirmwareSpell(match.name,WandPlayer.TWO)
    secondTransport.stopCastingGlow()
-   secondSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
+    secondSpell=displaySpellName(match.name)+" ("+(if(match.firmware)"firmware" else "motion")+")"
    playCue(match.name)
    playSpellPayoff(match.name)
    if(hardwareEffects&&!match.firmware)playHardware(match.name,secondTransport)
@@ -500,35 +931,44 @@ class MainActivity : ComponentActivity() {
    if(newlyMastered)queueCelebration()
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.TWO,match.name)
   }
-  secondGesture.onUnrecognized={secondTransport.stopCastingGlow();failedCastLight(secondTransport);playEvent(MagicEvent.MISHAP);if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
+  secondGesture.onUnrecognized=onUnrecognized@{if(rehearsalVisible)return@onUnrecognized;secondTransport.stopCastingGlow();failedCastLight(secondTransport);playEvent(MagicEvent.MISHAP);if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.TWO,null)}
   gesture=CastingSession(DirectionalMatcher(library)){match->
+   if(rehearsalVisible)return@CastingSession
+    if(match.firmware)recordFirmwareSpell(match.name)
    recognitionDetail=if(match.firmware)"Firmware recognition" else "Motion similarity: "+(match.similarity*100).toInt()+" / 100 (not probability)"
-   lastSpell=match.name+" ("+(if(match.firmware)"firmware" else "motion")+")"
+   if(lessonActive && ceremonyStage == CeremonyStage.LUMOS) lessonResult=lessonResult.onCast(displaySpellName(match.name))
+    lastSpell=displaySpellName(match.name)+" ("+(if(match.firmware)"firmware" else "motion")+")"
+   showCastResult(CastVisualOutcome.MATCHED, displaySpellName(match.name))
    stopMovement()
    playCue(match.name)
    previewLighting(match.name)
-   if(gatewayEnabled&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))LightingRules.defaults(true).action(match.name)?.let{gatewayRequest(it)}
-   playSpellPayoff(match.name)
+   val wasWifiRound = wifiDuel.underway
+   routeCastLighting(match.name,wasWifiRound)
+   val duelCredit = match.firmware && wifiDuel.castFromWand(match.name)
+   if(!wasWifiRound){castTV(match.name);playSpellPayoff(match.name)}
    if(hardwareEffects&&!match.firmware)playHardware(match.name)
    else if(boxEffects)effectStatus="Box: "+playBoxEffect(match.name)
    if(quickPhysical)quickCast(match.name)
    if(challengePhysical)submitChallenge(match.name)
    if(localPhysical&&(match.firmware||primaryMotion&&secondMotion))localCast(WandPlayer.ONE,match.name)
-   finishPractice(match)
+   if(!wasWifiRound||duelCredit)finishPractice(match)
   }
   gesture.onCalibration={quality,count->calibrationQuality=quality;calibrationSamples=count}
   gesture.onRecognitionReport={recognitionReport=it}
   gesture.onLiveTrace={liveTrace=it}
   gesture.onTrace={points->if(traceArmed){traceArmed=false;traceStatus=runCatching{traceStore.save(PersonalTrace(traceLabel,points.toList()));traceCount=traceStore.files().size;"Recorded "+traceLabel}.getOrElse{"Recording failed or limit reached"}};capturedTrace=runCatching{GestureNormalization.normalize(points)}.getOrDefault(emptyList());capturedTarget=practiceTarget}
-  gesture.onInvalidCapture={if(traceArmed){traceArmed=false;traceStatus="Invalid capture; arm again"};recognitionDetail="Insufficient or interrupted motion; no penalty"}
-  gesture.onUnrecognized={
+  gesture.onInvalidCapture={showCastResult(CastVisualOutcome.INCOMPLETE);if(traceArmed){traceArmed=false;traceStatus="Invalid capture; arm again"};recognitionDetail="Insufficient or interrupted motion; no penalty"}
+  gesture.onUnrecognized=onUnrecognized@{
+   if(rehearsalVisible)return@onUnrecognized
+   if(lessonActive && ceremonyStage == CeremonyStage.LUMOS) lessonResult=lessonResult.onCast(null)
    recognitionDetail="Valid motion; no matching spell"
+   showCastResult(CastVisualOutcome.UNMATCHED)
    if(wandReady)failedCastLight(transport)
    if(localPhysical&&primaryMotion&&secondMotion)localCast(WandPlayer.ONE,null)
    if(quickPhysical)quickCast(null)
    if(challengePhysical)submitChallenge(null)
-   if(practiceTarget!=null&&practiceTarget in importedNames)finishPractice(null)
-   else {practiceStatus="No target reference available; attempt not scored";playEvent(MagicEvent.MISHAP)}
+    if(practiceTarget!=null){finishPractice(null);playEvent(MagicEvent.MISHAP)}
+    else {practiceStatus="No matching spell event";playEvent(MagicEvent.MISHAP)}
   }
  }
  private var archiveStatus by mutableStateOf("")
@@ -607,21 +1047,28 @@ class MainActivity : ComponentActivity() {
    }catch(e:Exception){importStatus="Import failed: invalid or unreadable reference"}
   }
  }
- private fun resetMotion(){handler.removeCallbacks(castTimeout);primaryHeld=false;recognitionReport=null;traceArmed=false;touchMask=0;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
+ private fun resetMotion(){handler.removeCallbacks(castTimeout);primaryHeld=false;castVisualPending=false;castVisualResult=null;recognitionReport=null;traceArmed=false;touchMask=0;badgeGrip=PrimaryGripBadge.IDLE;liveTrace=emptyList();if(localPhysical){localDuel=null;localPhysical=false};if(quickPhysical){quickDraw=null;quickPhysical=false};if(challengePhysical){challenge=null;challengePhysical=false};cancelCalibrationPractice();stopMovement();motionPackets=0;motionSamples=0;missingPackets=0;lastSequence.reset();handler.removeCallbacks(flushCast);gesture.reset()}
  private fun receiveEvent(event:WandEvent){
-  if(event is WandEvent.Touch){touchMask=event.mask;if(event.mask==15&&!primaryHeld){primaryHeld=true;startMovement();handler.postDelayed(castTimeout,8000)}else if(event.mask!=15){primaryHeld=false;handler.removeCallbacks(castTimeout);stopMovement()}}
+  if(rehearsalVisible)return
+  val started=event is WandEvent.Touch && event.mask==15 && !primaryHeld
+  val released=event is WandEvent.Touch && event.mask!=15 && primaryHeld
+  if(event is WandEvent.Touch){touchMask=event.mask;badgeGrip=badgeGrip.onTouch(wandReady,event.mask);if(event.mask==15&&!primaryHeld){primaryHeld=true;startMovement();handler.postDelayed(castTimeout,8000)}else if(event.mask!=15){primaryHeld=false;handler.removeCallbacks(castTimeout);stopMovement()}}
   if(event is WandEvent.Motion){
    val missing=lastSequence.accept(event.sequence)?:return
    missingPackets+=missing.toLong()
    motionPackets++
    motionSamples+=event.samples.size.toLong()
   }
+  if(released && castVisualResult == null && liveTrace.isNotEmpty()) castVisualPending=true
   gesture.accept(event)
+  if(started){castVisualResult=null;castVisualPending=false}
   if(event is WandEvent.Touch){handler.removeCallbacks(flushCast);if(event.mask!=15)handler.postDelayed(flushCast,350)}
  }
  private val rememberedConnections by lazy { getSharedPreferences("remembered_connections",MODE_PRIVATE) }
  private fun rememberConnection(slot:String,device:DiscoveredDevice){
   rememberedConnections.edit().putString(slot+"_address",device.address).putString(slot+"_name",device.name).apply()
+   if(slot=="primary"&&::firmwareSpellStore.isInitialized&&firmwareSpellStore.bindTo(device.address))observedFirmwareSpellNames=firmwareSpellStore.names()
+   if(slot=="secondary"&&::secondFirmwareSpellStore.isInitialized&&secondFirmwareSpellStore.bindTo(device.address))observedSecondFirmwareSpellNames=secondFirmwareSpellStore.names()
  }
  private fun forgetConnection(slot:String){
   rememberedConnections.edit().remove(slot+"_address").remove(slot+"_name").apply()
@@ -631,7 +1078,11 @@ class MainActivity : ComponentActivity() {
  private val discoveryTick=object:Runnable{
   override fun run(){
    if(!::transport.isInitialized||!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))return
-   if(!transport.hasPermissions())return
+   if(rehearsalVisible){handler.postDelayed(this,10000);return}
+   val allowed=transport.hasPermissions()
+   val radio=allowed&&transport.discoveryRadioReady()
+   if(allowed&&!radio){markDiscoveryBluetoothBlocked();return}
+   if(!discoveryRecovery.canAutoDiscover(allowed,radio))return
    if((autoDiscoverPrimary&&playerWands.address(WandPlayer.ONE)==null)||(autoDiscoverBox&&rememberedConnections.getString("box_address",null)==null)){
     transport.startScan()
     handler.postDelayed(this,10000)
@@ -639,10 +1090,8 @@ class MainActivity : ComponentActivity() {
   }
  }
  private fun resumeDiscovery(){handler.removeCallbacks(discoveryTick);handler.post(discoveryTick)}
- private var connectionsRestored=false
  private fun restoreConnections(){
-  if(connectionsRestored||!transport.hasPermissions())return
-  connectionsRestored=true
+  if(!discoveryRecovery.claimRestore(transport.hasPermissions(),transport.discoveryRadioReady()))return
   fun read(slot:String,kind:DeviceKind):DiscoveredDevice?{
    val address=rememberedConnections.getString(slot+"_address",null)
    val name=rememberedConnections.getString(slot+"_name",null)
@@ -657,11 +1106,65 @@ class MainActivity : ComponentActivity() {
   read("secondary",DeviceKind.WAND)?.let{if(playerWands.assign(WandPlayer.TWO,it)){applyWandColor(wandColor);secondTransport.connect(it)}}
   read("box",DeviceKind.BOX)?.let{autoDiscoverBox=false;boxTransport.connect(it)}
  }
+ private fun markDiscoveryBluetoothBlocked(){
+  discoveryRecovery.requireExplicitScan()
+  discoveryBluetoothWaiting=true
+  discoveryBluetoothReady=false
+ }
+ private fun requestWandScan(){
+  devices.clear()
+  if(transport.hasPermissions()) startUserDiscovery()
+  else {
+   discoveryRecovery.requireExplicitScan()
+   permissionRequest.launch(transport.requiredPermissions())
+  }
+ }
+ private fun startUserDiscovery(){
+  val radio=transport.discoveryRadioReady()
+  if(!discoveryRecovery.beginExplicitScan(transport.hasPermissions(),radio)){
+   if(transport.hasPermissions()){discoveryPermissionDenied=false;markDiscoveryBluetoothBlocked()}
+   return
+  }
+  discoveryPermissionDenied=false
+  discoveryBluetoothWaiting=false
+  discoveryBluetoothReady=true
+  discoveryStatus="Scanning for wand and box"
+  restoreConnections()
+  transport.startScan()
+  // The tick consults the existing Stop and per-slot filters before doing any work.
+  resumeDiscovery()
+ }
  private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-  if(transport.hasPermissions()){restoreConnections();transport.startScan();resumeDiscovery()} else status="Bluetooth permissions denied"
+  if(transport.hasPermissions()) startUserDiscovery()
+  else {
+   discoveryRecovery.requireExplicitScan()
+   discoveryPermissionDenied=true
+   discoveryStatus=""
+  }
+ }
+ private fun openDiscoveryPermissionSettings(){
+  val details=Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+   android.net.Uri.fromParts("package",packageName,null))
+  runCatching{startActivity(details)}.onFailure{
+   discoveryStatus="Open Android Settings, then Apps → ReCaster → Permissions."
+  }
+ }
+ private fun openDiscoveryBluetoothSettings(){
+  runCatching{startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))}.onFailure{
+   discoveryStatus="Use Android Settings or Quick Settings to turn on Bluetooth."
+  }
  }
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  showLauncherOpening = savedInstanceState?.getBoolean("launcher_opening_visible", true) ?: true
+  privateGiftEdition=PrivateGiftEdition.load(java.io.File(applicationInfo.sourceDir))
+  val packagedGift=localDedication.loadBundled(privateGiftEdition?.dedication)
+  packagedDedication=packagedGift!=null
+  dedication=packagedGift ?: localDedication.load()
+  dedicationSeen=localDedication.seenIds
+  discoveryRecovery=DiscoveryRecovery(savedInstanceState?.getBoolean("discovery_explicit_scan_required") ?: false)
+  discoveryBluetoothWaiting=savedInstanceState?.getBoolean("discovery_bluetooth_waiting") ?: false
+  discoveryPermissionDenied=discoveryRecovery.explicitScanRequired&&!discoveryBluetoothWaiting
   calibrationSavePending=calibrationSaveRecovery.hasPending
   if(calibrationSavePending) retryCalibrationSave()
   if(!calibrationSavePending){
@@ -676,6 +1179,10 @@ class MainActivity : ComponentActivity() {
    if(activeCheckpointBlocked) calibrationHistoryStatus="Active checkpoint unavailable; explicit discard required"
   }
   settings=LocalSettings(this);autoVideo=settings.autoVideo;wandColor=settings.wandColor
+  hueStore=HueStore(this)
+  runCatching{hueStore.load()}.onSuccess{saved->
+   if(saved!=null){hueSaved=saved;hueHasPairing=true;hueHost=saved.address}
+  }.onFailure{hueHasPairing=true;hueStatus="Saved Hue pairing unavailable. Forget it to pair again."}
   secureLighting=SecureLightingStore(this)
   runCatching{secureLighting.load()}.onSuccess{saved->if(saved!=null){gatewayEndpoint=saved.endpoint;gatewayEntity=saved.entity;gatewayToken=saved.token;savedLightingStatus="Encrypted configuration loaded; verification required"}}.onFailure{savedLightingStatus="Saved configuration unavailable; clear and re-enter credentials"}
   traceStore=LocalTraceStore(this);traceCount=traceStore.files().size
@@ -683,6 +1190,10 @@ class MainActivity : ComponentActivity() {
   physicalPractice=PhysicalPractice(training)
   activityStats=LocalActivityStats(this);wizardStore=LocalWizardStore(this);wizard=wizardStore.load()
   macroStore=LocalMacroStore(this)
+  firmwareSpellStore=LocalFirmwareSpellStore(this)
+  observedFirmwareSpellNames=firmwareSpellStore.names()
+  secondFirmwareSpellStore=LocalFirmwareSpellStore(this,"firmware_spell_book_second_v1")
+  observedSecondFirmwareSpellNames=secondFirmwareSpellStore.names()
   mediaStore=LocalMediaStore(this)
   macroFingerprint=macroStore.fingerprint()
   references=LocalReferenceStore(this)
@@ -690,6 +1201,7 @@ class MainActivity : ComponentActivity() {
   transport=AndroidBleTransport(this,{ device ->
    val index=devices.indexOfFirst { it.address==device.address }
    if(index<0) devices.add(device) else devices[index]=device
+   if(rehearsalVisible)return@AndroidBleTransport
    if(autoDiscoverPrimary&&device.kind==DeviceKind.WAND&&playerWands.address(WandPlayer.ONE)==null&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)&&playerWands.assign(WandPlayer.ONE,device)){
     autoDiscoverPrimary=false;wandReady=false;battery=null;resetMotion();rememberConnection("primary",device);applyWandColor(wandColor);transport.connect(device);resumeDiscovery()
    }else if(autoDiscoverBox&&device.kind==DeviceKind.BOX&&rememberedConnections.getString("box_address",null)==null&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)){
@@ -700,52 +1212,163 @@ class MainActivity : ComponentActivity() {
   secondTransport=AndroidBleTransport(this,{}, {secondStatus=it;if(it=="Live notifications enabled"&&!secondReady){secondReady=true;if(hardwareEffects&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))secondTransport.playWelcome();secondMotion=secondTransport.startMotion()};if(it.startsWith("Motion interrupted")){resetSecond();if(localPhysical){localDuel=null;localPhysical=false}};if(it.startsWith("Disconnected")||it.startsWith("BLE write")||it=="BLE command rejected"||it.startsWith("Connection failed")||it=="Connection unavailable"||it=="Connection rejected"){secondReady=false;if(localPhysical){localDuel=null;localPhysical=false};secondMotion=false;resetSecond();secondBattery=null}},{secondBattery=it},{playerWands.route(WandPlayer.TWO,it)})
   applyWandColor(wandColor)
   restoreConnections()
+  enableEdgeToEdge(
+   statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+   navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+  )
   setContent {
-   MaterialTheme(colorScheme=darkColorScheme(primary=Color(0xFFE9C77B),background=Color(0xFF090910),surface=Color(0xFF191622),secondary=Color(0xFFB9A1D0),onSurface=Color(0xFFF1E8D8))) {
+   ReCasterVisualTheme {
     Surface(Modifier.fillMaxSize()) {
-     Box(Modifier.fillMaxSize()){
-     ArcaneBackdrop()
-     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-      val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
-      var onboarding by rememberSaveable{mutableStateOf(if(welcomePrefs.getBoolean("complete",false)) -1 else 0)}
-      var page by rememberSaveable { mutableStateOf("Home") }
-      if(onboarding>=0){
-       LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        item{
-         Spacer(Modifier.height(20.dp))
-         ArcaneSigil(Modifier.size(200.dp))
-         Text("R E C A S T E R",style=MaterialTheme.typography.headlineLarge,fontFamily=FontFamily.Serif,color=ArcaneGold)
-         Spacer(Modifier.height(12.dp))
-         Text("CHAPTER "+(onboarding+1)+" OF 3",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.secondary)
+     val welcomePrefs=remember{getSharedPreferences("welcome_v1",MODE_PRIVATE)}
+     var onboarding by rememberSaveable{mutableStateOf(when {
+      packagedDedication&&welcomePrefs.getBoolean("gift_ceremonies_pending",false) -> 1
+      welcomePrefs.getBoolean("complete",false) -> -1
+      else -> 0
+     })}
+     var page by rememberSaveable { mutableStateOf("Spells") }
+     val finishOnboarding: (String)->Unit = { destination ->
+      welcomePrefs.edit().putBoolean("complete",true).remove("gift_ceremonies_pending").apply()
+      onboarding=-1
+      page=destination
+     }
+     // Keep saveable screen state while the opening temporarily replaces its composition.
+     // Remembered effects (e.g. exercise timers) still stop when the screen leaves.
+     val routeStates = rememberSaveableStateHolder()
+     var replayDedication by rememberSaveable { mutableStateOf(false) }
+     var replayWrapping by rememberSaveable { mutableStateOf(false) }
+     val activeDedication=dedication
+     val pendingDedication=shouldOpenDedication(showLauncherOpening,activeDedication?.id,dedicationSeen)
+     var unwrappedDedication by rememberSaveable { mutableStateOf("") }
+     if(activeDedication!=null && (replayDedication || replayWrapping || pendingDedication)) {
+      BackHandler {
+       when {
+        replayWrapping -> replayWrapping=false
+        replayDedication -> replayDedication=false
+        else -> finish()
+       }
+      }
+      val tag=activeDedication.wrap
+      if(tag!=null && (replayWrapping || (!replayDedication && unwrappedDedication!=activeDedication.id)))
+       GiftWrappingScreen(tag) {
+        if(replayWrapping) {
+         replayWrapping=false
+         replayDedication=true
+        } else unwrappedDedication=activeDedication.id
+       }
+      else GiftDedicationScreen(activeDedication,onContinue={
+       if(replayDedication) replayDedication=false else {
+        localDedication.markSeen(activeDedication.id)
+        dedicationSeen=dedicationSeen+activeDedication.id
+        if(packagedDedication) {
+         welcomePrefs.edit().putBoolean("gift_ceremonies_pending",true).apply()
+         onboarding=1
         }
-        item{
-         Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
-          Text(listOf("Magic awaits","Find your magic","Awaken your wand")[onboarding],style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=ArcaneGold)
-          Text(listOf("Enter a world of spells, enchantments and discovery.","Create your wizard identity and explore your spellbook at your own pace.","Connect your Magic Caster Wand when it is ready, or explore the spellbook without it.")[onboarding])
+       }
+      })
+     } else if(showLauncherOpening || onboarding==0) GrimoireOpening(onEnter={
+      showLauncherOpening=false
+      if(onboarding==0) onboarding=1
+     })
+     else routeStates.SaveableStateProvider(if(onboarding>=0) "welcome" else "app") {
+     Box(Modifier.fillMaxSize()){
+     when(onboarding){
+      1 -> SortingHallBackdrop(Modifier.matchParentSize())
+      2 -> CeremonyBackdrop(rememberCeremonyImage(privateGiftEdition,"ceremony_shop"),PaintedScene.SHOP.asset, Modifier.matchParentSize())
+      3 -> PatronusCeremonyBackdrop(Modifier.matchParentSize())
+      else -> ArcaneBackdrop()
+     }
+     Column(Modifier.align(Alignment.TopCenter).widthIn(max=620.dp).fillMaxWidth().fillMaxHeight().safeDrawingPadding().padding(horizontal=16.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+      if(onboarding>=0){
+       val welcomeList = key(onboarding) { rememberLazyListState() }
+       val inCeremony=onboarding in 1..3
+       val ceremonyConfiguration=androidx.compose.ui.platform.LocalConfiguration.current
+       val screenHeight=ceremonyConfiguration.screenHeightDp
+       val chapterName=when(onboarding){
+        1 -> "The Sorting Ceremony"
+        2 -> "Ollivanders"
+        else -> "Choose your Patronus"
+       }
+       val subtitle=when(onboarding){
+        1 -> "Choose your Hogwarts House"
+        2 -> "Choose your Magic Caster Wand"
+        else -> null
+       }
+       val advanceWelcome:()->Unit={
+        if(inCeremony&&!wizardStore.save(wizard)) wizardStatus="Could not save profile"
+        else if(onboarding<4){wizardStatus="";onboarding++}
+        else finishOnboarding("Devices")
+       }
+       if(inCeremony){
+        Column(Modifier.weight(1f).fillMaxWidth().imePadding(),
+         verticalArrangement=Arrangement.spacedBy(6.dp),horizontalAlignment=Alignment.CenterHorizontally){
+         CeremonyHeader(onboarding,chapterName,subtitle,compact=screenHeight<720)
+         key(onboarding){
           if(onboarding==1){
-           OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
-           WizardHouse.entries.forEach{house->
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-             RadioButton(selected=wizard.house==house,onClick={wizard=wizard.copy(house=house)})
-             Text(house.name.lowercase().replaceFirstChar{it.uppercase()})
+           val houses=WizardHouse.entries.filter{it!=WizardHouse.NONE}
+           CeremonyCarousel(houses.map{CeremonyOption(it.name,ceremonyTitle(it.name))},wizard.house.name,
+            "Choose this house",stageHeight=null,compactNavigation=true,modifier=Modifier.weight(1f),
+            paletteFor={sortingPlate(WizardHouse.valueOf(it))},
+            onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
+            val house=WizardHouse.valueOf(it.id)
+            BoxWithConstraints(Modifier.fillMaxSize().padding(bottom=3.dp),contentAlignment=Alignment.BottomCenter){
+             val crest=minOf(maxWidth*.52f,228.dp,maxHeight)
+             if(crest>0.dp) Box(Modifier.semantics { contentDescription=ceremonyTitle(house.name)+" house emblem" }) {
+              HouseShield(house,crest)
+             }
             }
            }
+           CeremonyNameField(wizard.name){wizard=wizard.copy(name=it.filterNot(Char::isISOControl).take(40))}
+          }else if(onboarding==2){
+           CeremonyCarousel(WandDesign.entries.map{
+            CeremonyOption(it.name,ceremonyTitle(it.name),if(it==WandDesign.HEROIC) "Limited edition" else it.description)
+           },wizard.wandDesign?.name,"Choose this wand",stageHeight=null,compactNavigation=true,modifier=Modifier.weight(1f),
+            onChoose={wizard=wizard.copy(wandDesign=WandDesign.valueOf(it))}){
+            val design=WandDesign.valueOf(it.id)
+            val artifact=rememberCeremonyImage(privateGiftEdition,onboardingWandKey(design))
+            if(artifact!=null) FloatingCeremonyWand(artifact,design,it.label+" upright Magic Caster Wand")
+            else Text(it.label,color=ArcaneGold,style=MaterialTheme.typography.headlineLarge,fontFamily=ArcaneDisplay)
+           }
+          }else PatronusCeremonyControls(wizard.patronus,{wizard=wizard.copy(patronus=it)},Modifier.weight(1f))
+         }
+         if(wizardStatus.isNotEmpty())Text(wizardStatus,Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
+         CeremonyFooter(onBack={onboarding--},onContinue=advanceWelcome)
+        }
+       }else{
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=welcomeList,verticalArrangement=Arrangement.spacedBy(16.dp),
+         horizontalAlignment=Alignment.CenterHorizontally){
+         item {
+          if(onboarding==0) PaintedTitle(PaintedScene.WELCOME,"CHAPTER 1","ReCaster",height=185.dp)
+          else PaintedTitle(PaintedScene.DEVICES,"FINAL STEP","Bring It to Life",height=185.dp)
+         }
+         item {
+          Surface(Modifier.fillMaxWidth(),color=NightInk.copy(alpha=.72f),shape=MaterialTheme.shapes.medium){
+           Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Text(if(onboarding==0) "Enter the wand shop" else "Ready when you are",Modifier.fillMaxWidth(),
+             style=MaterialTheme.typography.headlineSmall,fontFamily=ArcaneDisplay,color=ArcaneGold,textAlign=TextAlign.Center)
+            Text(if(onboarding==0) "A wand, a spellbook, and a little magic await."
+             else "Connect your Magic Caster Wand when you’re ready, or begin exploring the spellbook now.",
+             Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
+            Button(modifier=Modifier.fillMaxWidth(),onClick=advanceWelcome){Text(if(onboarding==0) "Enter" else "Connect my wand")}
+            if(onboarding==4)OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={finishOnboarding("Spells")}){
+             Text("Explore without a wand")
+            }
+            if(wizardStatus.isNotEmpty())Text(wizardStatus,Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
+            if(onboarding>0)TextButton(onClick={onboarding--}){Text("Back")}
+           }
           }
-          Button(modifier=Modifier.fillMaxWidth(),onClick={
-           if(onboarding==1&&!wizardStore.save(wizard)){wizardStatus="Could not save profile"}
-           else if(onboarding<2){wizardStatus="";onboarding++}
-           else{welcomePrefs.edit().putBoolean("complete",true).apply();onboarding=-1;page="Devices"}
-          }){Text(listOf("Enter","Continue","Connect my wand")[onboarding])}
-          if(onboarding==1&&wizardStatus.isNotEmpty())Text(wizardStatus)
-          if(onboarding==2)OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={welcomePrefs.edit().putBoolean("complete",true).apply();onboarding=-1;page="Spells"}){Text("Explore without a wand")}
-          if(onboarding>0)TextButton(onClick={onboarding--}){Text("Back")}
          }
         }
        }
       }else{
-      Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-       Text("RECASTER",modifier=Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
-       TextButton(onClick={page="Profile"}){Text("Wizard")}
+      val wandBadgeState = WandBadgeState.from(wandReady, status, badgeGrip)
+      var lessonOriginSpell by rememberSaveable { mutableStateOf("") }
+      var devicesFromLesson by rememberSaveable { mutableStateOf(false) }
+      fun leaveLessonNavigation() { lessonOriginSpell=""; devicesFromLesson=false }
+      if(page!="Spells" && page!="Profile") BrassMasthead(wandBadgeState,onHome={leaveLessonNavigation();page="Home"},onProfile={leaveLessonNavigation();page="Profile"})
+      else Box(Modifier.fillMaxWidth().padding(top=3.dp, bottom=2.dp),contentAlignment=Alignment.CenterEnd) {
+       WandStatusBadge(wandBadgeState)
+       ReCasterBrandMark(Modifier.align(Alignment.CenterStart).size(24.dp))
       }
       var difficulty by remember { mutableStateOf(DuelDifficulty.NORMAL) }
       val duel=remember(difficulty){Duel(difficulty)}
@@ -766,58 +1389,159 @@ class MainActivity : ComponentActivity() {
         }
        }
       }
-      if(page=="Home") {
-       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        item {
-         Card(Modifier.fillMaxWidth().border(1.dp,Brush.linearGradient(listOf(ArcaneGold.copy(alpha=0.8f),Color(0xFF58406E),ArcaneGold.copy(alpha=0.25f))),RoundedCornerShape(24.dp)),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xD91C1428))) {
-          Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
-           ArcaneSigil(Modifier.size(156.dp))
-           Text("Magic awaits",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-           Text(if(wandReady)"Your wand is ready. Explore spells and begin casting." else "Connect your wand or explore offline.")
-           Button(onClick={page=if(wandReady)"Spells" else "Devices"},modifier=Modifier.fillMaxWidth()){Text(if(wandReady)"Explore spells" else "Connect a device")}
-          }
+      roomPayoff?.let { scene -> key(playbackRevision) { SpellSceneDialog(scene,wizard.patronus,onClose={roomPayoff=null}) } }
+      builtInPayoffEvent?.let{event->
+       androidx.compose.ui.window.Dialog(onDismissRequest={closePayoff()}){
+        Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xF11C1428))){
+         Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+          Text(when(event){MagicEvent.MISHAP->"Cast feedback";MagicEvent.CELEBRATION->"Practice milestone";MagicEvent.DUEL_INTRO->"Duel begins";else->"Wand effect"},style=MaterialTheme.typography.headlineSmall,fontFamily=ArcaneDisplay,color=ArcaneGold)
+          SpellIllustration(event.name,Modifier.fillMaxWidth().height(188.dp))
+          Text(when(event){MagicEvent.MISHAP->"That movement was not recognized. Try again when ready.";MagicEvent.CELEBRATION->"A ReCaster practice milestone. Original level and badge rules remain unverified.";MagicEvent.DUEL_INTRO->"Prepare for a three-round ReCaster duel.";else->"An original ReCaster visual effect."})
+          Text("Original ReCaster animation • no copied or licensed clip",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+          Button(onClick={closePayoff()}){Text("Continue")}
          }
-        }
-        items(listOf("Casting" to "Live wand motion and spell feedback","Spells" to "Explore spells and practice casting","Duel" to "Challenge a virtual opponent","Restore" to "Install local gesture, effect and media libraries","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Local Duel" to "Two-player quick draw","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
-         OutlinedCard(onClick={page=destination},modifier=Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(20.dp)){Text(destination,style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary);Text(description)}
-         }
-        }
-        item {
-         OutlinedCard(onClick={page="Profile"},modifier=Modifier.fillMaxWidth()){
-          Column(Modifier.padding(20.dp)){Text(wizard.name.ifBlank{"Wizard profile"},style=MaterialTheme.typography.titleLarge);Text("House: "+wizard.house.name);Text("Personalize your wand and magic")}
-         }
-         Text("Offline companion • Personal use",style=MaterialTheme.typography.bodySmall)
         }
        }
-      } else if(page=="Casting") {
+      }
+       var atlasDeviceTab by rememberSaveable { mutableStateOf(AtlasDeviceTab.WAND) }
+       var duelJoinFirst by rememberSaveable { mutableStateOf(false) }
+       var selectedSpell by rememberSaveable{mutableStateOf("")}
+       var showProgress by rememberSaveable { mutableStateOf(false) }
+       var spellToResumeFromDevices by rememberSaveable { mutableStateOf("") }
+       var resumeAtMovement by rememberSaveable { mutableStateOf(false) }
+       fun returnToSpellMovement() {
+        val origin = spellToResumeFromDevices
+        spellToResumeFromDevices = ""
+        if (SpellCatalog.find(origin) != null) {
+         selectedSpell = origin
+         resumeAtMovement = true
+         page = "Spells"
+        }
+       }
+       val activeSpell = if (page == "Spells") SpellCatalog.find(selectedSpell) else null
+       fun returnToLessonSpell() {
+        val origin=lessonOriginSpell
+        leaveLessonNavigation()
+        selectedSpell=origin
+        page="Spells"
+       }
+       fun returnFromLessonDevices() { devicesFromLesson=false; page="Tutorial" }
+       val up=polishUpDestination(page)
+       BackHandler(enabled=activeSpell==null&&up!=null) { up?.let{page=it} }
+       BackHandler(enabled=activeSpell!=null) { selectedSpell="" }
+       BackHandler(enabled=page=="Spells" && activeSpell==null && showProgress) { showProgress=false }
+       BackHandler(enabled=page=="Tutorial" && lessonOriginSpell.isNotBlank()) { returnToLessonSpell() }
+       BackHandler(enabled=page=="Devices" && devicesFromLesson) { returnFromLessonDevices() }
+       BackHandler(enabled=page=="Devices" && spellToResumeFromDevices.isNotBlank()) { returnToSpellMovement() }
+       DisposableEffect(page) {
+        lessonActive = page == "Tutorial"
+        onDispose { lessonActive = false }
+       }
+       BackHandler(enabled=page=="First Cast Demo") { page="First Cast" }
+       DisposableEffect(page=="First Cast Demo"){
+        rehearsalVisible=page=="First Cast Demo"
+        onDispose { rehearsalVisible=false }
+       }
+       fun openFirstCast(){
+        leaveLessonNavigation()
+        castVisualResult=null;castEffect=null;castVisualPending=false
+        page="First Cast"
+       }
+       if(page=="Home") {
+       var showMoreHome by rememberSaveable{mutableStateOf(false)}
+        val homeProgression=remember(progressRevision){spellJourney()}
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        item {
+         RitualAction("First Cast","Find your wand and cast Lumos, or try the no-wand rehearsal.",onClick={openFirstCast()})
+        }
+        item {
+          val featuredSpell=SpellCatalog.find(lastSpell.substringBefore(" ("))?.name?: "Lumos"
+          HomeStudySpread(
+           spell = featuredSpell,
+           firstLesson = lastSpell == "None",
+           ready = wandReady,
+           profileLabel = wizard.name.ifBlank { "Wizard profile" } + " · Level ${homeProgression.level}",
+           onStudy = {
+            if(lastSpell=="None"){ceremonyStage=CeremonyStage.SHOP;lessonResult=LessonResult.WAITING;page="Tutorial"}
+            else{page="Spells";selectedSpell=featuredSpell}
+           },
+           onWand = { page = if(wandReady) "Casting" else "Devices" },
+           onProfile = { page = "Profile" }
+          )
+        }
+        item {
+         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+          Text("Choose your chapter", Modifier.semantics { heading() },
+           style = MaterialTheme.typography.titleLarge, color = Ivory)
+          HomeChapterStrip { destination -> page = destination }
+         }
+        }
+        item{
+         TextButton(onClick={showMoreHome=!showMoreHome},modifier=Modifier.fillMaxWidth()){
+          Text(if(showMoreHome)"Hide more tools" else "More tools")
+         }
+        }
+         if(showMoreHome)items(listOf("Tutorial" to "Set up your profile and learn a first spell","Casting" to "Cast spells with your connected wand","Restore" to "Optional local templates, effects and media","Challenge" to "Timed spell casting trials","Quick Draw" to "Reaction duel against a virtual rival","Achievements" to "Review personal casting records","Practice Duel" to "ReCaster single-player duel mode","Lighting" to "Environmental spell effects","Settings" to "Playback and privacy preferences")) { (destination,description) ->
+         RitualAction(if(destination=="Restore")"Optional resources" else destination,description,onClick={page=destination})
+        }
+        item {
+          Text("Your House is your home. Your wand is ready when you are.",modifier=Modifier.fillMaxWidth().padding(vertical=12.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+        }
+       }
+       } else if(page=="First Cast"){
+        val permission=transport.hasPermissions()
+        val discovery=FirstCastConnection.from(permission,permission&&discoveryBluetoothReady,wandBadgeState,discoveryStatus,status)
+        FirstCastExperience(
+         Modifier.weight(1f),discovery,wandBadgeState==WandBadgeState.GRIP,castVisualPending,
+         castVisualResult,castEffect,discoveryPermissionDenied,onScan={autoDiscoverPrimary=true;requestWandScan()},
+         onBluetooth={openDiscoveryBluetoothSettings()},onPermissions={openDiscoveryPermissionSettings()},
+         onRehearse={page="First Cast Demo"},onReset={castVisualResult=null;castEffect=null;castVisualPending=false},
+         onSpellbook={leaveLessonNavigation();selectedSpell="Lumos";page="Spells"}
+        )
+       } else if(page=="First Cast Demo"){
+        FirstCastRehearsal(Modifier.weight(1f),onExit={page="First Cast"})
+       } else if(page=="Tutorial") {
+        FirstCastLesson(
+         modifier=Modifier.weight(1f), stage=ceremonyStage, wandReady=wandReady,
+         boxReady=boxStatus=="Live notifications enabled", liveMotion=wandReady&&primaryMotion,
+         gripReady=wandBadgeState==WandBadgeState.GRIP, trace=liveTrace, result=lessonResult,
+         originSpell=lessonOriginSpell,
+         onReturnToSpell={returnToLessonSpell()},
+         onConnect={devicesFromLesson=true;atlasDeviceTab=AtlasDeviceTab.WAND;page="Devices"},
+         onNext={
+          when(ceremonyStage){
+           CeremonyStage.SHOP->ceremonyStage=CeremonyStage.WAVE
+           CeremonyStage.WAVE->ceremonyStage=CeremonyStage.WIGGLE
+           CeremonyStage.WIGGLE->{liveTrace=emptyList();lessonResult=LessonResult.WAITING;ceremonyStage=CeremonyStage.LUMOS}
+           CeremonyStage.LUMOS->Unit
+          }
+         },
+         onBack={
+          when(ceremonyStage){
+           CeremonyStage.SHOP->if(lessonOriginSpell.isNotBlank()) returnToLessonSpell() else page="Home"
+           CeremonyStage.WAVE->ceremonyStage=CeremonyStage.SHOP
+           CeremonyStage.WIGGLE->ceremonyStage=CeremonyStage.WAVE
+           CeremonyStage.LUMOS->ceremonyStage=CeremonyStage.WIGGLE
+          }
+         },
+         onStudy={leaveLessonNavigation();selectedSpell="Lumos";page="Spells"},
+         onReplay={ceremonyStage=CeremonyStage.SHOP;lessonResult=LessonResult.WAITING}
+        )
+       } else if(page=="Casting") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Live casting",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-         Text(if(wandReady)"Release the pads and hold the wand still, pointed away from vertical." else "Connect your wand to begin.")
-         Text(when(calibrationQuality){
-          CalibrationQuality.WAITING->"Waiting for stationary motion samples"
-          CalibrationQuality.MOVING->"Hold still: rotation detected"
-          CalibrationQuality.ACCELERATION->"Hold steady: acceleration outside calibration range"
-          CalibrationQuality.ORIENTATION->"Tilt the wand away from vertical"
-          CalibrationQuality.READY->"Ready: hold all four pads to cast"
-          CalibrationQuality.CAPTURING->"Capturing gesture"
-         })
-         LinearProgressIndicator(progress={calibrationSamples.coerceAtMost(44)/44f},modifier=Modifier.fillMaxWidth())
-         Text("Stationary sample window: $calibrationSamples / 100")
-         Text(if(primaryMotion)"Motion recognition enabled" else "Motion recognition unavailable or stopped. Firmware spells may still be received.")
-         Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-          repeat(4){i->Text(if(touchMask and (1 shl i)!=0)"●" else "○",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.headlineMedium)}
-         }
-         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(300.dp).background(Color(0xFF100D19),RoundedCornerShape(20.dp))){
-          val trace=liveTrace
-          val scale=minOf(size.width,size.height)/180f
-          fun point(p:ReferencePoint)=androidx.compose.ui.geometry.Offset(size.width/2+(p.x*scale).toFloat(),size.height/2+(p.y*scale).toFloat())
-          trace.zipWithNext().forEach{(a,b)->drawLine(Color(0x44E9C77B),point(a),point(b),strokeWidth=9.dp.toPx());drawLine(Color(0xFFE9C77B),point(a),point(b),strokeWidth=2.dp.toPx())}
-          trace.lastOrNull()?.let{drawCircle(Color(0xFFFDF1CF),5.dp.toPx(),point(it))}
-         }
-         Text("Last spell: "+lastSpell)
+         var castingTools by rememberSaveable{mutableStateOf(false)}
+         CastingStage(
+          liveTrace, wandReady, primaryMotion, wandBadgeState==WandBadgeState.GRIP,
+          calibrationQuality==CalibrationQuality.READY, touchMask, castVisualPending,
+          castVisualResult, lastSpell
+         )
+         if(wandReady)CastEffectPanel(castVisualResult,castEffect)
+         if(!wandReady)Button(onClick={page="Devices"},modifier=Modifier.fillMaxWidth()){Text("Connect my wand")}
+         TextButton(onClick={castingTools=!castingTools}){Text(if(castingTools)"Hide casting diagnostics" else "Casting diagnostics")}
+         if(castingTools||traceArmed){
          Text(recognitionDetail)
+         Text("Stationary samples: $calibrationSamples")
          recognitionReport?.let{report->
           Text("Motion decision: "+report.decision.name.replace('_',' '))
           Text("Recognition computation: "+String.format(java.util.Locale.US,"%.2f",report.elapsedNanos/1000000.0)+" ms • "+report.candidates.size+" references")
@@ -843,31 +1567,39 @@ class MainActivity : ComponentActivity() {
          var confirmClear by remember{mutableStateOf(false)}
          TextButton(enabled=traceCount>0,onClick={confirmClear=true}){Text("Delete recordings")}
          if(confirmClear)AlertDialog(onDismissRequest={confirmClear=false},title={Text("Delete all personal recordings?")},confirmButton={TextButton(onClick={confirmClear=false;traceArmed=false;traceStatus=runCatching{traceStore.clear();"Recordings deleted"}.getOrElse{"Deletion incomplete"};traceCount=traceStore.files().size}){Text("Delete")}},dismissButton={TextButton(onClick={confirmClear=false}){Text("Cancel")}})
+         }
          Button(onClick={page="Devices"}){Text("Connection and motion controls")}
         }
        }
       } else if(page=="Restore") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Your magic library",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-         Text("Restore your spell effects, movements, sounds and videos in one step. No wand connection required.")
-         Text("Use a ZIP of resources you are authorized to use. Everything stays on this phone.")
-         OutlinedButton(onClick={
-          val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/Blues-Hailfire/OpenCaster/blob/main/docs/media.md"))
-          runCatching{startActivity(intent)}.onFailure{archiveStatus="Could not open resource guide"}
-         }){Text("Where to find your magic library")}
-         Text("Already have a library ZIP? Select it below.",style=MaterialTheme.typography.bodyMedium)
+         PaintedTitle(PaintedScene.SHOP,"OPTIONAL RESOURCES","Your magic library",height=176.dp)
+          Text("All 61 movement guides and community wand-light patterns are bundled. Wand-native spell events need no imports.")
+          Text("Local motion templates, personal media and custom effect libraries are optional. Only restore files you are authorized to use; everything stays on this phone.")
+          Text("Already have an optional local library ZIP? Select it below.",style=MaterialTheme.typography.bodyMedium)
          Button(enabled=!mediaBusy&&!referenceBusy,onClick={archivePicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))}){Text("Restore magic library")}
          Text(archiveStatus)
          Text("Imports incrementally; earlier entries remain if an archive fails.")
         }
-        item{ Text("Individual files (optional)",style=MaterialTheme.typography.titleMedium) }
+         item{
+          OutlinedCard(Modifier.fillMaxWidth()){
+           Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text("Movement guides",style=MaterialTheme.typography.titleLarge)
+            Text("Visual guides available for all 61 spells")
+            Text("53 licensed diagrams • 8 original, unverified suggestions")
+            MovementGuideLicenseDetails()
+             BundledEffectLicenseDetails()
+           }
+          }
+         }
+         item{ Text("Individual files (optional)",style=MaterialTheme.typography.titleMedium) }
         item{
          OutlinedCard(Modifier.fillMaxWidth()){
           Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-           Text("1. Gesture references",style=MaterialTheme.typography.titleLarge)
-           Text("${importedNames.size} of 61 spell references installed")
-           Text("Preservation library: 52 documented shapes; nine spells lack a reference in that source.")
+             Text("Optional: local motion templates",style=MaterialTheme.typography.titleLarge)
+             Text("${importedNames.size} local matching templates installed")
+             Text("Templates enable ReCaster's local motion matching. They are separate from firmware spell events, which are handled without imports.")
            Text("Media stored: ${mediaStore.usedBytes()/1048576} MiB • available: ${mediaStore.availableBytes()/1048576} MiB")
            LinearProgressIndicator(progress={importedNames.size/61f},modifier=Modifier.fillMaxWidth())
            Button(enabled=!referenceBusy&&!mediaBusy,onClick={bulkReferencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Select gesture SVG files")}
@@ -879,7 +1611,8 @@ class MainActivity : ComponentActivity() {
          OutlinedCard(Modifier.fillMaxWidth()){
           Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
            Text("2. Wand and box effects",style=MaterialTheme.typography.titleLarge)
-           Text(if(macroFingerprint==null)"No imported effect library" else "Library fingerprint: "+macroFingerprint!!.take(12))
+            Text("${macroStore.bundledEffectCount()} community wand-light patterns included; haptic commands are not sent.")
+            Text(if(macroFingerprint==null)"Custom effect library not imported" else "Custom library fingerprint: "+macroFingerprint!!.take(12))
            Button(enabled=!referenceBusy&&!mediaBusy,onClick={macroPicker.launch(arrayOf("application/json","text/plain","application/octet-stream"))}){Text("Select spellbook JSON")}
            Text(macroStatus)
           }
@@ -909,27 +1642,90 @@ class MainActivity : ComponentActivity() {
         }
        }
       } else if(page=="Profile") {
+        var showProgressDetails by rememberSaveable{mutableStateOf(false)}
+        var confirmProfileReset by rememberSaveable{mutableStateOf(false)}
+        var showHousePicker by rememberSaveable{mutableStateOf(false)}
+        var animalPickerOpen by rememberSaveable{mutableStateOf(false)}
+        var animalSearch by rememberSaveable{mutableStateOf("")}
+        var patronusCandidate by rememberSaveable{mutableStateOf("")}
+        fun setHouse(house:WizardHouse){
+         wizard=wizard.copy(house=house)
+         MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}
+        }
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Wizard profile",style=MaterialTheme.typography.headlineMedium)
          val totals=remember(progressRevision){SpellCatalog.entries.map{training.stats(it.name,PracticeSource.PHYSICAL)}}
-         Text("Physical casts: "+totals.sumOf{it.successes.toLong()}+" / "+totals.sumOf{it.attempts.toLong()})
-         Text("Mastered spells: "+totals.count{it.mastered}+" / "+totals.size)
-         OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},label={Text("Wizard name")},singleLine=true)
-         Text("Choose your house")
+         val progression=remember(progressRevision){spellJourney()}
+         val patronusArt = remember(wizard.patronus, mediaStatus, playbackRevision) {
+          WizardPatronusArtwork.select(wizard.patronus,mediaStore.patronusNames())
+         }
+         val patronusVideo = remember(patronusArt, playbackRevision) {
+          (patronusArt as? WizardPatronusArtwork.Imported)?.let { mediaStore.patronusVideo(it.name) }
+         }
+         WizardPortrait(
+          name=wizard.name, house=wizard.house, patronus=wizard.patronus,
+          wand=wizard.wandName.ifBlank{wizard.wandDesign?.name?.lowercase()?.replaceFirstChar{it.uppercase()} ?: "Your Wand"},
+          level=progression.level, points=progression.learningXp, pointsInLevel=progression.learningXp % SpellbookJourney.ESTIMATED_XP_PER_LEVEL,
+          levelSize=SpellbookJourney.ESTIMATED_XP_PER_LEVEL, badges=progression.masteryCount,
+          onSettings={page="Settings"}, onHome={leaveLessonNavigation();page="Home"},
+          onHouse={showHousePicker=true}, onPatronus={animalPickerOpen=true},
+          patronusThumbnail={WizardPatronusThumbnail(patronusArt, patronusVideo, it)}
+         )
+         Column(Modifier.padding(top=12.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+         Text("CASTING RECORD",color=EmberGold,style=MaterialTheme.typography.labelMedium)
+         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(15.dp)){
+          JournalMetric("Successful casts",totals.sumOf{it.successes.toLong()}.toString(),Modifier.weight(1f))
+          JournalMetric("Mastered","${progression.masteryCount} / ${totals.size}",Modifier.weight(1f))
+         }
+         TextButton(onClick={showProgressDetails=true}){Text("How progress works")}
+         OutlinedButton(onClick={selectedSpell="";showProgress=true;page="Spells"},modifier=Modifier.fillMaxWidth()){
+          Text("Review spell mastery")
+         }
+         AtlasPrimary("Explore my spellbook",onClick={selectedSpell="";showProgress=false;page="Spells"},modifier=Modifier.fillMaxWidth())
+         }
         }
-        items(WizardHouse.entries){house->
-         OutlinedCard(onClick={wizard=wizard.copy(house=house);MagicEvent.entries.firstOrNull{it.name=="HOUSE_"+house.name}?.let{playEvent(it)}},modifier=Modifier.fillMaxWidth()){
-          Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-           Box(Modifier.size(24.dp).background(Color(android.graphics.Color.parseColor("#"+house.color)),CircleShape))
-           Text(house.name.lowercase().replaceFirstChar{it.uppercase()},Modifier.padding(start=12.dp))
-           Spacer(Modifier.weight(1f));if(wizard.house==house)Text("Selected")
+        item {
+         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+          HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+          RitualHeading("YOUR PROFILE","Customize your identity","Your name and choices are saved only on this phone.")
+          OutlinedTextField(value=wizard.name,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(name=v)},
+           label={Text("Wizard name")},singleLine=true,modifier=Modifier.fillMaxWidth())
+          Text("Choose your House",style=MaterialTheme.typography.titleMedium)
+         }
+        }
+        item {
+         HouseChoices(wizard.house) { house -> setHouse(house) }
+        }
+        item{
+         Text("Wand design",style=MaterialTheme.typography.titleLarge,fontFamily=ArcaneDisplay)
+         if(wandReady) rememberedConnections.getString("primary_name",null)?.takeIf{it.isNotBlank()}?.let{
+          Text("Connected wand: $it")
+         }
+         Text("The selected design is a profile preference, not a hardware setting.")
+         WandDesign.entries.forEach{design->
+          Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+           RadioButton(selected=wizard.wandDesign==design,onClick={wizard=wizard.copy(wandDesign=design)})
+           Column{
+            Text(design.name.lowercase().replaceFirstChar{it.uppercase()})
+            Text(design.description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.secondary)
+           }
           }
          }
         }
         item{
+         PaintedTitle(PaintedScene.PATRONUS,"CHOOSE YOUR GUARDIAN","Your Patronus",height=214.dp)
+         var previewSpirit by rememberSaveable{mutableStateOf(false)}
+          var showSpiritDetails by rememberSaveable{mutableStateOf(false)}
+         val selectedSpirit=SpiritFormCatalog.find(wizard.patronus)
+          TextButton(onClick={animalPickerOpen=true}){Text("Choose your Patronus")}
          OutlinedTextField(value=wizard.patronus,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(patronus=v)},label={Text("Patronus preference")},singleLine=true)
-         Text("Imported guardians: "+mediaStore.patronusNames().size)
+          Text(if(mediaStore.patronusNames().isEmpty())"Choose an animal form, or add a personal video later." else "Choose an animal form or preview a personal video.")
+         selectedSpirit?.let{form->
+          SpiritFormArtwork(form)
+           Text(form.name,style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
+          TextButton(onClick={previewSpirit=true}){Text("Preview spirit form")}
+         }
+          TextButton(onClick={showSpiritDetails=true}){Text("About spirit forms")}
          Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wizard.patronus.isBlank()||PatronusMedia.key(wizard.patronus)=="random",onClick={wizard=wizard.copy(patronus="Random")});Text("Random")}
          mediaStore.patronusNames().forEach{guardian->
           Row(verticalAlignment=Alignment.CenterVertically){
@@ -938,20 +1734,95 @@ class MainActivity : ComponentActivity() {
            TextButton(onClick={closePayoff();showPayoff(mediaStore.patronusVideo(guardian)?.absolutePath)}){Text("Preview")}
           }
          }
-         OutlinedButton(enabled=!mediaBusy,onClick={bulkMediaPicker.launch(arrayOf("video/*"))}){Text("Import guardian videos")}
-         Text(mediaStatus)
+          if(showSpiritDetails)AlertDialog(
+           onDismissRequest={showSpiritDetails=false},
+           title={Text("About spirit forms")},
+           text={Text("ReCaster includes 75 original animal illustrations as a personal-use alternative. They are not the original app’s Patronus catalog or videos; personal media can be added from your magic library.")},
+           confirmButton={TextButton(onClick={showSpiritDetails=false}){Text("Got it")}}
+          )
+         if(previewSpirit&&selectedSpirit!=null)androidx.compose.ui.window.Dialog(onDismissRequest={previewSpirit=false}){
+          Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFF1C1428))){
+           Column(Modifier.padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+            Text(selectedSpirit.name,style=MaterialTheme.typography.headlineSmall,fontFamily=ArcaneDisplay,color=ArcaneGold)
+            SpiritFormArtwork(selectedSpirit,Modifier.fillMaxWidth().height(230.dp))
+             Text("An original ReCaster illustration.")
+            Button(onClick={previewSpirit=false}){Text("Close")}
+           }
+          }
+         }
+         TextButton(onClick={page="Restore"}){Text("Manage magic library")}
          OutlinedTextField(value=wizard.wandName,onValueChange={v->if(v.length<=60&&v.none{it.isISOControl()})wizard=wizard.copy(wandName=v)},label={Text("Wand nickname")},singleLine=true)
-         Button(onClick={wizardStatus=if(wizardStore.save(wizard))"Profile saved" else "Save failed"}){Text("Save profile")}
-         TextButton(onClick={if(wizardStore.reset()){wizard=WizardProfile();wizardStatus="Profile reset"}}){Text("Reset profile")}
+         Button(modifier=Modifier.fillMaxWidth(),onClick={wizardStatus=if(wizardStore.save(wizard))"Profile saved" else "Save failed"}){Text("Save profile")}
+         TextButton(onClick={confirmProfileReset=true}){Text("Reset profile")}
          Text(wizardStatus)
         }
        }
+        if(showHousePicker)AlertDialog(
+         onDismissRequest={showHousePicker=false},
+         title={Text("Choose your Hogwarts House",fontFamily=ArcaneDisplay)},
+         text={HouseChoices(wizard.house){house->
+          setHouse(house);wizardStatus=if(wizardStore.save(wizard))"House saved" else "Could not save House"
+          showHousePicker=false
+         }},
+         confirmButton={TextButton(onClick={showHousePicker=false}){Text("Close")}}
+        )
+        if(animalPickerOpen){
+         AtlasPatronusPicker(
+          search=animalSearch,onQuery={animalSearch=it.take(60)},candidate=SpiritFormCatalog.find(patronusCandidate),
+          onPick={patronusCandidate=it.name},onBack={patronusCandidate=""},
+          onDismiss={animalPickerOpen=false;patronusCandidate=""},
+          onConfirm={form->
+           wizard=wizard.copy(patronus=form.name)
+           wizardStatus=if(wizardStore.save(wizard))"Patronus saved" else "Could not save Patronus"
+           animalPickerOpen=false;patronusCandidate=""
+          }
+         )
+        }
+        if(confirmProfileReset) AlertDialog(
+         onDismissRequest={confirmProfileReset=false},
+         title={Text("Reset your wizard profile?")},
+         text={Text("This clears your name, House, wand nickname and Patronus on this phone. Spell progress and imported media stay.")},
+         confirmButton={TextButton(onClick={
+          confirmProfileReset=false
+          if(wizardStore.reset()){wizard=WizardProfile();wizardStatus="Profile reset"}
+          else wizardStatus="Could not reset your profile"
+         }){Text("Reset profile",color=MaterialTheme.colorScheme.error)}},
+         dismissButton={TextButton(onClick={confirmProfileReset=false}){Text("Keep profile")}}
+        )
+        if(showProgressDetails)AlertDialog(
+         onDismissRequest={showProgressDetails=false},
+         title={Text("Your practice progress")},
+         text={Text("Earn 10 XP per successful learning cast, up to each spell’s 5, 10, or 20 cast mastery goal. The eight starter spells and spell tiers use a community reference. Level thresholds are estimated and unverified mastery bonuses are not included. Existing practice is preserved.")},
+         confirmButton={TextButton(onClick={showProgressDetails=false}){Text("Got it")}}
+        )
       } else if(page=="Settings") {
-       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        item{
-         Text("Settings",style=MaterialTheme.typography.headlineMedium)
-         TextButton(onClick={onboarding=0}){Text("Replay welcome journey")}
-         Text("Default wand color")
+       var confirmPreferencesReset by rememberSaveable{mutableStateOf(false)}
+       val appVersion=remember {
+        runCatching{packageManager.getPackageInfo(packageName,0).versionName}.getOrNull()
+       }
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(15.dp)){
+        item(key="preferences-title") {
+         Text("Settings", Modifier.semantics { heading() },
+          color=Ivory,style=MaterialTheme.typography.headlineLarge)
+        }
+        item(key="preferences-effects") {
+         ReferencePreferencesGroup("Spell effects", "Choose what happens after you cast.") {
+         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+          Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+           Text("Automatic payoff videos",style=MaterialTheme.typography.titleMedium)
+           Text("Play a built-in or imported scene after a matching spell.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+          }
+          Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it},modifier=Modifier.semantics{
+           contentDescription="Play spell scenes automatically"
+          })
+         }
+         Text("Wand and room effects need to be enabled each session.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+         RitualAction("Manage lighting configuration","Manage encrypted Home Assistant credentials or test a room scene.",onClick={page="Lighting"})
+         Text(savedLightingStatus,style=MaterialTheme.typography.bodySmall,color=LilacMist)
+         }
+        }
+        item(key="preferences-wand") {
+         ReferencePreferencesGroup("Wand appearance", "Default wand color") {
          wandColors.forEach{(name,rgb)->
           Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=wandColor==rgb,onClick={settings.wandColor=rgb;changeWandColor(rgb)});Box(Modifier.size(24.dp).background(Color(0xFF000000.toInt() or rgb),CircleShape));Text(name,Modifier.padding(start=8.dp))}
          }
@@ -966,19 +1837,150 @@ class MainActivity : ComponentActivity() {
            }
           }
          }
-         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=autoVideo,onCheckedChange={autoVideo=it;settings.autoVideo=it});Text("Automatic payoff videos")}
-         Text("Hardware effects and physical lighting require activation each session.")
-         Text("Gateway credentials are encrypted using Android Keystore when explicitly saved.")
-         Button(onClick={page="Lighting"}){Text("Manage lighting configuration")}
-         OutlinedButton(enabled=!gatewayBusy,onClick={settings.reset();applyWandColor(settings.wandColor);transport.stopCastingGlow();secondTransport.stopCastingGlow();transport.interruptWelcome();secondTransport.interruptWelcome();autoVideo=false;hardwareEffects=false;boxEffects=false;lightingEnabled=false;clearLighting()}){Text("Reset preferences and gateway")}
-         Text(savedLightingStatus)
-         Text("Reset preserves wizard profile, spell progress and imported media.")
+         }
+        }
+        item(key="preferences-library") {
+         ReferencePreferencesGroup("Journey & magic library") {
+          if(dedication!=null) RitualAction("View dedication","Read the dedication again.",onClick={replayDedication=true})
+          if(dedication?.wrap!=null) RitualAction("Replay gift wrapping","Open the Christmas gift again without resetting your journey.",onClick={replayWrapping=true})
+          if(!packagedDedication) RitualAction(if(dedication==null) "Import dedication" else "Replace dedication",
+           "Choose a private dedication pack from this phone.",onClick={
+            if(!dedicationBusy) runCatching{dedicationPicker.launch(arrayOf("*/*"))}
+             .onFailure{dedicationStatus="Couldn’t open this phone’s file picker."}
+           })
+          if(dedicationStatus.isNotBlank()) Text(dedicationStatus,style=MaterialTheme.typography.bodySmall,color=LilacMist)
+          RitualAction("Replay welcome journey","Open the grimoire and replay the wand shop introduction.",onClick={onboarding=0})
+          RitualAction("Manage magic library","Open optional sounds, scenes, and gesture references.",onClick={page="Restore"})
+         }
+        }
+        item(key="preferences-about") {
+         ReferencePreferencesGroup("About ReCaster",appVersion?.let { "Version " + it }) {
+         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+          ReCasterBrandMark(Modifier.size(48.dp))
+          Text("An unofficial companion for the Magic Caster Wand. Wizard profiles and spell progress stay on this phone.",modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=LilacMist)
+         }
+         OutlinedButton(enabled=!gatewayBusy&&!hueBusy,onClick={confirmPreferencesReset=true}){Text("Reset preferences and gateway")}
+         }
+        }
+       }
+       if(confirmPreferencesReset)AlertDialog(
+        onDismissRequest={confirmPreferencesReset=false},
+        title={Text("Reset app preferences?")},
+        text={Text("This restores default wand colors and playback, turns off hardware effects, and removes saved lighting credentials. It keeps your wizard profile, spell progress, and imported media.")},
+        confirmButton={TextButton(enabled=!gatewayBusy&&!hueBusy,onClick={
+         confirmPreferencesReset=false
+         settings.reset();applyWandColor(settings.wandColor);transport.stopCastingGlow();secondTransport.stopCastingGlow()
+         transport.interruptWelcome();secondTransport.interruptWelcome();autoVideo=false;hardwareEffects=false
+         boxEffects=false;lightingEnabled=false;clearLighting();if(hueHasPairing)forgetHue() else stopHue(true)
+        }){Text("Reset preferences",color=MaterialTheme.colorScheme.error)}},
+        dismissButton={TextButton(onClick={confirmPreferencesReset=false}){Text("Keep preferences")}}
+       )
+      } else if(page=="Hue") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         AtlasHeading("Philips Hue","MUGGLE DEVICES / LIGHTS")
+         Text("Set up your lights on a Hue Bridge. Put the phone and Bridge on the same home network.",color=LilacMist)
+         Text("Find the Bridge IP in Hue settings or your router. Bluetooth-only setup isn’t supported.",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+         OutlinedTextField(value=hueHost,onValueChange={value->
+          if(value.length<=15&&value.all{it in '0'..'9'||it=='.'}){
+           stopHue(true);hueHost=value;hueStatus=""
+          }
+         },enabled=!hueBusy,label={Text("Bridge IP address")},singleLine=true,modifier=Modifier.fillMaxWidth())
+         if(!hueReadyToPair){
+          AtlasPrimary(if(hueHasPairing)"Reconnect to Hue Bridge" else "Verify Hue Bridge",
+           onClick={connectHue()},enabled=hueHost.isNotBlank()&&!hueBusy,modifier=Modifier.fillMaxWidth())
+         }
+         if(hueReadyToPair)AlertDialog(
+          onDismissRequest={stopHue(true)},
+          title={Text("Connect Hue Devices",fontFamily=ArcaneDisplay)},
+          text={Column{
+           Text("Press the center button on your Hue Bridge, then choose Connect.")
+           AtlasBridgeGlyph()
+           if(hueStatus.isNotBlank())Text(hueStatus,color=LilacMist)
+          }},
+          confirmButton={AtlasPrimary("Connect",onClick={connectHue(pair=true)},enabled=!hueBusy)},
+          dismissButton={OutlinedButton(onClick={stopHue(true);hueStatus=""}){Text("Cancel")}}
+         )
+         if(hueStatus.isNotEmpty())Text(hueStatus)
+        }
+        items(hueLights,key={it.id}){light->
+         val checked=light.id in hueChosen
+         Row(verticalAlignment=Alignment.CenterVertically){
+          Text(light.name + if(light.color) "" else " · White only",Modifier.weight(1f))
+          Switch(checked=checked,enabled=!hueBusy&&(checked||hueChosen.size<6),onCheckedChange={
+           stopHue()
+           hueChosen=if(it)hueChosen+light.id else hueChosen-light.id
+          },modifier=Modifier.semantics{contentDescription="Use ${light.name} for spells"})
+         }
+        }
+        item{
+         if(hueLights.isNotEmpty()){
+          Row(verticalAlignment=Alignment.CenterVertically){
+           Switch(checked=hueEnabled,enabled=hueChosen.isNotEmpty()&&(!hueBusy||hueEnabled),onCheckedChange={
+            if(it){invalidateGateway();stopLifx();hueEnabled=true}else stopHue()
+           })
+           Text("Enable selected lights for this session")
+          }
+          OutlinedButton(enabled=hueEnabled&&!hueBusy,onClick={castHue("Lumos")}){Text("Test Hue with Lumos")}
+         }
+         if(hueHasPairing)TextButton(enabled=!hueBusy,onClick={forgetHue()}){Text("Forget Hue pairing")}
+         TextButton(onClick={page="Devices"}){Text("Back to Devices")}
+        }
+       }
+      } else if(page=="LIFX") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         AtlasHeading("LIFX color bulbs","MUGGLE DEVICES / LIGHTS")
+         Text("Use a private home network you trust. ReCaster only sends light effects to bulbs you select. Bulbs and selections are cleared when you leave the app.")
+         Text("LIFX LAN does not require an account here. Supported color models only; this does not include LIFX switches or multi-zone fixtures.")
+         Button(enabled=!lifxBusy,onClick={scanLifx()}){Text("Find LIFX bulbs")}
+         if(lifxStatus.isNotEmpty())Text(lifxStatus)
+        }
+        items(lifxBulbs,key={it.id}){bulb->
+         val checked=bulb.id in lifxChosen
+         Row(verticalAlignment=Alignment.CenterVertically){
+          val label=bulb.label.ifBlank{"LIFX "+bulb.id.takeLast(4)}
+          Text(label,Modifier.weight(1f))
+          Switch(checked=checked,enabled=!lifxBusy&&(checked||lifxChosen.size<6),onCheckedChange={
+           stopLifx()
+           lifxChosen=if(it)lifxChosen+bulb.id else lifxChosen-bulb.id
+          },modifier=Modifier.semantics{contentDescription="Use $label for spells"})
+         }
+        }
+        item{
+         Row(verticalAlignment=Alignment.CenterVertically){
+          Switch(checked=lifxEnabled,enabled=lifxChosen.isNotEmpty()&&!lifxBusy,onCheckedChange={
+           if(it){invalidateGateway();stopHue();lifxEnabled=true}else stopLifx()
+          })
+          Text("Enable selected lights for this session")
+         }
+         OutlinedButton(enabled=lifxEnabled&&!lifxBusy,onClick={castLifx("Lumos")}){Text("Test LIFX with Lumos")}
+         TextButton(onClick={page="Devices"}){Text("Back to Devices")}
+        }
+       }
+      } else if(page=="TV") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         PaintedTitle(PaintedScene.DEVICES,"THE BIG SCREEN","ReCaster TV",height=182.dp)
+         Text("Cast Incendio, Meteolojinx, or Expecto Patronum to play an original scene on your TV.")
+         Text("Use a TV or streaming device with a web browser on the same trusted private Wi-Fi. The private link opens the receiver; it is not an internet link.")
+         if(tvLink.isBlank()) Button(onClick={startTV()}){Text("Start TV session")}
+         else {
+          androidx.compose.foundation.text.selection.SelectionContainer { Text(tvLink,color=ArcaneGold) }
+          Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+           OutlinedButton(onClick={copyTVLink()}){Text("Copy private link")}
+           OutlinedButton(onClick={stopTV()}){Text("End TV session")}
+          }
+          Text("Leave ReCaster open to keep the session running. The link expires after one hour.",style=MaterialTheme.typography.bodySmall)
+         }
+         if(tvStatus.isNotBlank())Text(tvStatus)
+         TextButton(onClick={page="Devices"}){Text("Back to Devices")}
         }
        }
       } else if(page=="Lighting") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Environmental lighting",style=MaterialTheme.typography.headlineMedium)
+         PaintedTitle(PaintedScene.DEVICES,"MAGIC DEVICES","Environmental lighting",height=166.dp)
          Text("Preview and optional Home Assistant HTTPS gateway.")
          Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=lightingEnabled,onCheckedChange={lightingEnabled=it;if(!it){lightingPreview=false;lightingStatus="Preview disabled"}});Text("Enable spell lighting preview")}
          Box(Modifier.fillMaxWidth().height(120.dp).background(if(lightingPreview)Color(0xFFE9C77B) else Color(0xFF191622),RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){Text(if(lightingPreview)"LIGHTS ON" else "LIGHTS OFF",color=if(lightingPreview)Color.Black else Color.White)}
@@ -992,7 +1994,7 @@ class MainActivity : ComponentActivity() {
          }
          Text(savedLightingStatus)
          Button(enabled=!gatewayBusy,onClick={gatewayRequest()}){Text("Test gateway")}
-         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=gatewayEnabled,enabled=gatewayVerified&&!gatewayBusy,onCheckedChange={gatewayEnabled=it});Text("Enable physical lighting")}
+         Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=gatewayEnabled,enabled=gatewayVerified&&!gatewayBusy,onCheckedChange={gatewayEnabled=it;if(it){stopLifx();stopHue()} else stopRoom()});Text("Enable physical lighting")}
          if(gatewayBusy)CircularProgressIndicator()
          Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
           OutlinedButton(enabled=gatewayEnabled&&!gatewayBusy,onClick={gatewayRequest(LightingRule("Lumos",true))}){Text("Physical on")}
@@ -1000,6 +2002,24 @@ class MainActivity : ComponentActivity() {
          }
          Text("Lumos → Lights on")
          Text("Nox → Lights off")
+         HorizontalDivider(Modifier.padding(vertical=8.dp))
+         Text("Room spells via Home Assistant",style=MaterialTheme.typography.titleLarge)
+         Text("Add explicit color-capable lights or light groups. Changes apply when this session is enabled. No vendor discovery.")
+         OutlinedTextField(roomLights,{if(it.length<=1300){roomLights=it;stopRoom()}},
+          label={Text("Additional light IDs, separated by commas")},singleLine=true,modifier=Modifier.fillMaxWidth())
+         OutlinedTextField(roomPlugs,{if(it.length<=1300){roomPlugs=it;stopRoom()}},
+          label={Text("Optional lamp plug IDs, separated by commas")},singleLine=true,modifier=Modifier.fillMaxWidth())
+         Row(verticalAlignment=Alignment.CenterVertically){
+          Switch(checked=roomEnabled,enabled=gatewayEnabled&&gatewayVerified&&!gatewayBusy,
+           onCheckedChange={if(it)roomEnabled=true else stopRoom()})
+          Text("Enable room spell scenes for this session")
+         }
+         Row(verticalAlignment=Alignment.CenterVertically){
+          Switch(checked=roomPlugsEnabled,enabled=roomEnabled&&!gatewayBusy,onCheckedChange={roomPlugsEnabled=it})
+          Text("Enable plugs for lamps only")
+         }
+         Text("Lumos, Maxima and Nox change the lights. Colovaria, Orchideous, Scourgify and Ventus use color. Lamp plugs respond to Locomotor and Finite only when enabled.")
+         OutlinedButton(enabled=roomEnabled&&!gatewayBusy,onClick={roomCast("Lumos")}){Text("Test room with Lumos")}
          Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
           Button(enabled=lightingEnabled,onClick={previewLighting("Lumos")}){Text("Test Lumos")}
           Button(enabled=lightingEnabled,onClick={previewLighting("Nox")}){Text("Test Nox")}
@@ -1008,7 +2028,7 @@ class MainActivity : ComponentActivity() {
        }
       } else if(page=="Achievements") {
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        item{Text("Wizard achievements",style=MaterialTheme.typography.headlineMedium);Text("Completed challenges and Quick Draw rounds")}
+        item{PaintedTitle(PaintedScene.WAND,"WIZARD ACHIEVEMENTS","Your Records",height=168.dp);Text("Completed challenges and Quick Draw rounds")}
         items(listOf(false,true)){physical->
          val s=remember(physical,statsRevision){activityStats.load(physical)}
          Card(Modifier.fillMaxWidth()){
@@ -1022,35 +2042,72 @@ class MainActivity : ComponentActivity() {
          }
         }
        }
+      } else if(page=="Wi-Fi Duel") {
+       WifiDuelScreen(
+        wifiDuel, wandReady, observedFirmwareSpellNames.toSet(),
+        onDevices={atlasDeviceTab=AtlasDeviceTab.WAND;page="Devices"}, onBack={page="Local Duel"}, modifier=Modifier.weight(1f),
+        startJoining=duelJoinFirst,
+        hostSpellbook=remember(progressRevision){spellJourney().spells.filter{it.unlocked}.map{it.name}.toSet()}
+       )
       } else if(page=="Local Duel") {
+       var showOfflineDuel by rememberSaveable{mutableStateOf(false)}
+       var showDuelRules by rememberSaveable{mutableStateOf(false)}
        var now by remember{mutableStateOf(challengeNow())}
-       LaunchedEffect(Unit){while(true){now=challengeNow();val before=localDuel;val after=before?.tick(now);if(before?.finished==false&&after?.finished==true)localRounds++;localDuel=after;delay(50)}}
-       DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;localOne=0;localTwo=0;localRounds=0}}
+       LaunchedEffect(Unit){while(true){now=challengeNow();val before=localDuel;val after=before?.tick(now);if(before?.finished==false&&after?.finished==true)duelingClubMatch=duelingClubMatch.recordRound(after.winner);localDuel=after;delay(50)}}
+       DisposableEffect(Unit){onDispose{localDuel=null;localPhysical=false;duelingClubMatch=DuelingClubMatch()}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Local Duel",style=MaterialTheme.typography.headlineMedium)
-         Text("Player 1: $localOne • Player 2: $localTwo • Rounds: $localRounds/9")
-         if(localMatchFinished)Text(if(localOne==localTwo)"Match drawn" else if(localOne>localTwo)"Player 1 wins match" else "Player 2 wins match")
+         if(localDuel?.finished!=false) {
+          AtlasDuelHero()
+          Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=17.dp),
+           verticalArrangement=Arrangement.spacedBy(10.dp)) {
+           Text("TWO PHONES  /  SAME WI-FI",color=EmberGold,style=MaterialTheme.typography.labelMedium)
+           Text("Challenge a friend to a duel.",color=Ivory,style=MaterialTheme.typography.bodyLarge)
+           Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            AtlasPrimary("Host Duel",onClick={duelJoinFirst=false;page="Wi-Fi Duel"},modifier=Modifier.weight(1f))
+            OutlinedButton(onClick={duelJoinFirst=true;page="Wi-Fi Duel"},modifier=Modifier.weight(1f).heightIn(min=48.dp),
+             shape=RoundedCornerShape(8.dp)){Text("Join Duel",textAlign=androidx.compose.ui.text.style.TextAlign.Center)}
+           }
+           HorizontalDivider(Modifier.padding(top=7.dp),color=MaterialTheme.colorScheme.outlineVariant)
+           DuelLobbyAction("Play on this phone","Local duel",showOfflineDuel){showOfflineDuel=!showOfflineDuel}
+           DuelLobbyAction("How to play","Rules and controls"){showDuelRules=true}
+          }
+         }
+         if(showOfflineDuel||localDuel?.finished==false){
+         EditionDivider("PLAY ON THIS PHONE")
+         Text("Win the most of three rounds to claim the trophy.",style=MaterialTheme.typography.bodyMedium,color=LilacMist)
+         DuoScoreboard(duelingClubMatch.playerOneWins, duelingClubMatch.playerTwoWins,
+          duelingClubMatch.roundsPlayed, DuelingClubMatch.ROUNDS)
+         if(localMatchFinished)Text(when(duelingClubMatch.trophyWinner){WandPlayer.ONE->"Player 1 wins the Duelling Club trophy";WandPlayer.TWO->"Player 2 wins the Duelling Club trophy";null->"Three rounds complete • Match drawn"})
          val round=localDuel
          if(round==null||round.finished){
-          if(round!=null)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins";WandPlayer.TWO->"Player 2 wins";null->"No winner"})
+          if(round!=null&&!localMatchFinished)Text(when(round.winner){WandPlayer.ONE->"Player 1 wins this round";WandPlayer.TWO->"Player 2 wins this round";null->"Round ended without a winner"})
+          val physicalPool=localDuelSpellPool()
           Button(enabled=!localMatchFinished,onClick={localPhysical=false;localDuel=LocalDuel.start(listOf("Lumos","Nox"),challengeNow())}){Text("Simulated round")}
-          Button(enabled=!localMatchFinished&&wandReady&&secondReady,onClick={cancelCalibrationPractice();localPhysical=true;localDuel=LocalDuel.start(if(primaryMotion&&secondMotion&&importedNames.isNotEmpty())importedNames.sorted() else listOf("Lumos"),challengeNow())}){Text("Two-wand round")}
-          Text("Motion starts automatically on supported wands. Without motion on both wands, rounds use Lumos firmware recognition.")
-          TextButton(onClick={localOne=0;localTwo=0;localRounds=0;localDuel=null;localPhysical=false}){Text("New match / rematch")}
+          Button(enabled=!localMatchFinished&&wandReady&&secondReady&&physicalPool.isNotEmpty(),onClick={cancelCalibrationPractice();localPhysical=true;localDuel=LocalDuel.start(physicalPool,challengeNow())}){Text("Two-wand round")}
+          if(wandReady&&secondReady&&physicalPool.isEmpty())Text("Cast at least one wand-native spell with each wand to start a no-import round.")
+          Text("Targets are limited to spell names observed from both wand firmwares.")
+          TextButton(onClick={duelingClubMatch=DuelingClubMatch();localDuel=null;localPhysical=false}){Text("New match / rematch")}
          }else{
-          Text(round.spell,style=MaterialTheme.typography.headlineLarge)
-          Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium)
+          Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium,color=EmberGold)
+          SpellIllustration(round.spell,Modifier.fillMaxWidth().height(124.dp),animate=false)
+          Text(round.spell,style=MaterialTheme.typography.headlineMedium)
           Text("Incorrect casts may be retried. First correct cast wins.")
           if(now>=round.readyAt)Text("Seconds remaining: "+((round.deadline-now).coerceAtLeast(0)+999)/1000)
           if(!localPhysical){
            Button(enabled=WandPlayer.ONE !in round.eliminated,onClick={localCast(WandPlayer.ONE,round.spell)}){Text("Player 1 cast")}
            Button(enabled=WandPlayer.TWO !in round.eliminated,onClick={localCast(WandPlayer.TWO,round.spell)}){Text("Player 2 cast")}
           }
-          TextButton(onClick={localDuel=round.copy(finished=true);localRounds++}){Text("Skip spell / void round")}
+          TextButton(onClick={localDuel=round.copy(finished=true);duelingClubMatch=duelingClubMatch.recordRound(null)}){Text("Skip spell / void round")}
+         }
          }
         }
        }
+       if(showDuelRules)AlertDialog(onDismissRequest={showDuelRules=false},
+        title={Text("How to play",fontFamily=ArcaneDisplay)},
+        text={Text("Connect both phones to the same home Wi-Fi, then pair a wand on each phone. One player hosts and the other joins. The first correct cast wins the round; three wins take the duel, with up to five rounds.")},
+        confirmButton={TextButton(onClick={showDuelRules=false}){Text("Got it")}})
       } else if(page=="Quick Draw") {
        var now by remember{mutableStateOf(challengeNow())}
        var difficulty by remember{mutableStateOf(4000L)}
@@ -1058,7 +2115,7 @@ class MainActivity : ComponentActivity() {
        DisposableEffect(Unit){onDispose{quickDraw=null;quickPhysical=false}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Quick Draw",style=MaterialTheme.typography.headlineMedium)
+         PaintedTitle(PaintedScene.DUEL,"DUELLING CLUB","Quick Draw",height=184.dp)
          Text("Wait for CAST, then complete the requested spell before your rival.")
          val round=quickDraw
          if(round==null||round.result!=null){
@@ -1066,8 +2123,10 @@ class MainActivity : ComponentActivity() {
           Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
            listOf("Easy" to 6000L,"Normal" to 4000L,"Hard" to 2500L).forEach{(label,ms)->FilterChip(selected=difficulty==ms,onClick={difficulty=ms},label={Text(label)})}
           }
+          val wandPool=physicalSpellPool()
+          if(wandReady&&wandPool.isEmpty())Text("Cast one wand-native spell to discover this wand's target list. No template import is needed.")
           Button(onClick={quickPhysical=false;quickDraw=QuickDraw.start(SpellCatalog.entries.map{it.name},challengeNow(),difficulty)}){Text("Simulated duel")}
-          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={cancelCalibrationPractice();quickPhysical=true;quickDraw=QuickDraw.start(importedNames.sorted(),challengeNow(),difficulty)}){Text("Wand duel")}
+          Button(enabled=wandReady&&wandPool.isNotEmpty(),onClick={cancelCalibrationPractice();quickPhysical=true;quickDraw=QuickDraw.start(wandPool,challengeNow(),difficulty)}){Text("Wand duel")}
          }else{
           Text(round.spell,style=MaterialTheme.typography.headlineLarge)
           Text(if(now<round.readyAt)"WAIT" else "CAST!",style=MaterialTheme.typography.displayMedium,color=if(now<round.readyAt)Color(0xFFD96577) else Color(0xFF72B8A4))
@@ -1083,13 +2142,15 @@ class MainActivity : ComponentActivity() {
        DisposableEffect(Unit){onDispose{challenge=null;challengePhysical=false}}
        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{
-         Text("Casting challenge",style=MaterialTheme.typography.headlineMedium)
+         PaintedTitle(PaintedScene.DUEL,"SPELL TRIALS","Casting challenge",height=156.dp)
          Text("Ten targets • 60 seconds • session scores only")
          val current=challenge
          if(current==null||current.finished(now)){
           if(current!=null){Text("Result: ${current.correct} / ${current.targets.size}");Text("Attempted: ${current.index} • Best streak: ${current.bestStreak}")}
+          val wandPool=physicalSpellPool()
+          if(wandReady&&wandPool.isEmpty())Text("Cast one wand-native spell to discover this wand's target list. No template import is needed.")
           Button(onClick={challengePhysical=false;challengeRecorded=false;challenge=CastingChallenge.start(SpellCatalog.entries.map{it.name},challengeNow())}){Text("Start simulated challenge")}
-          Button(enabled=wandReady&&importedNames.isNotEmpty(),onClick={cancelCalibrationPractice();challengePhysical=true;challengeRecorded=false;challenge=CastingChallenge.start(importedNames.sorted(),challengeNow())}){Text("Start wand challenge")}
+          Button(enabled=wandReady&&wandPool.isNotEmpty(),onClick={cancelCalibrationPractice();challengePhysical=true;challengeRecorded=false;challenge=CastingChallenge.start(wandPool,challengeNow())}){Text("Start wand challenge")}
          }else{
           Text(if(challengePhysical)"Physical wand" else "Simulation")
           Text("Time remaining: "+((current.remaining(now)+999)/1000)+" s")
@@ -1102,40 +2163,165 @@ class MainActivity : ComponentActivity() {
          }
         }
        }
-      } else if(page=="Duel") {
-       Text("Practice duel",style=MaterialTheme.typography.titleLarge)
-       Text("Simulated opponent • turn-based")
-       Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        DuelDifficulty.entries.forEach { d -> TextButton(onClick={difficulty=d}) { Text(if(d==difficulty) "[${d.name}]" else d.name) } }
-       }
-       Text("Your health: ${duelState.health}")
-       LinearProgressIndicator(progress={duelState.health/100f},modifier=Modifier.fillMaxWidth())
-       Text("Opponent health: ${duelState.opponent}")
-       LinearProgressIndicator(progress={duelState.opponent/100f},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD96577))
-       Text("Turn ${duelState.turn} • ${duelState.outcome}")
-       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        items(listOf("Incendio","Wingardium Leviosa","Protego")) { name ->
-         Button(onClick={duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()) { Text(name) }
+      } else if(page=="Practice Duel") {
+       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+         PaintedTitle(PaintedScene.DUEL,"THE DUELLING CLUB","Practice duel",height=157.dp)
+         Text("Simulated opponent • turn-based",color=MaterialTheme.colorScheme.secondary)
+         Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+          DuelDifficulty.entries.forEach{d->FilterChip(selected=d==difficulty,onClick={difficulty=d},label={Text(d.name.lowercase().replaceFirstChar{it.uppercase()})})}
+         }
+         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF35243F),ArcaneInk)),RoundedCornerShape(24.dp)).border(1.dp,ArcaneGold.copy(alpha=0.5f),RoundedCornerShape(24.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+           Text("YOU",color=ArcaneGold);Text("OPPONENT",color=Color(0xFFD96577))
+          }
+          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp)){
+           Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+            Text(duelState.health.toString(),style=MaterialTheme.typography.headlineMedium,color=ArcaneGold)
+            LinearProgressIndicator(progress={duelState.health.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold)
+           }
+           Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+            Text(duelState.opponent.toString(),style=MaterialTheme.typography.headlineMedium,color=Color(0xFFD96577))
+            LinearProgressIndicator(progress={duelState.opponent.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth(),color=Color(0xFFD96577))
+           }
+          }
+          Box(Modifier.fillMaxWidth().height(160.dp),contentAlignment=Alignment.Center){
+           ArcaneSigil(Modifier.size(160.dp))
+           Text(if(duelState.outcome==DuelOutcome.ACTIVE)"VS" else if(duelState.opponent<=0)"VICTORY" else "DUEL ENDED",fontFamily=ArcaneDisplay,color=ArcaneGold,style=MaterialTheme.typography.titleLarge)
+          }
+          Text("Turn ${duelState.turn} • ${duelState.outcome}",modifier=Modifier.align(Alignment.CenterHorizontally))
+         }
+         Text("Choose your spell",style=MaterialTheme.typography.titleLarge,fontFamily=ArcaneDisplay)
+        }
+        items(listOf("Incendio","Wingardium Leviosa","Protego")){name->
+         OutlinedCard(onClick={duelState=duel.cast(name);if(duelState.opponent<=0)playEvent(MagicEvent.CELEBRATION)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))){
+          Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
+           Text("✧",color=ArcaneGold,style=MaterialTheme.typography.headlineMedium)
+           Spacer(Modifier.width(12.dp))
+           Text(name,fontFamily=ArcaneDisplay,style=MaterialTheme.typography.titleLarge,color=ArcaneGold)
+          }
+         }
+        }
+        item{
+         OutlinedButton(onClick={duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE,modifier=Modifier.fillMaxWidth()){Text("Miss cast")}
+         Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)},modifier=Modifier.fillMaxWidth()){Text("New duel")}
         }
        }
-       OutlinedButton(onClick={duelState=duel.cast(null);playEvent(MagicEvent.MISHAP)},enabled=duelState.outcome==DuelOutcome.ACTIVE) { Text("Miss cast") }
-       Button(onClick={duel.reset();duelState=duel.state;playEvent(MagicEvent.DUEL_INTRO)}) { Text("New duel") }
       } else if(page=="Spells") {
-       var spellSearch by rememberSaveable{mutableStateOf("")}
-       var selectedSpell by rememberSaveable{mutableStateOf("")}
-       LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        item {
-         Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-       Text("THE SPELLBOOK",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-       Text("Discover your magic",style=MaterialTheme.typography.headlineMedium,fontFamily=FontFamily.Serif)
-       Text("Learn the incantations. Practice the movements. Master your spells.",color=MaterialTheme.colorScheme.secondary)
-       OutlinedTextField(value=spellSearch,onValueChange={spellSearch=it},label={Text("Find a spell")},singleLine=true,modifier=Modifier.fillMaxWidth())
-       if(importedNames.isEmpty()) TextButton(onClick={page="Restore"}){Text("Set up your magic library")}
-       Text(practiceStatus)
-       practiceTarget?.let{Text("Physical target: "+it);Row{TextButton(onClick={finishPractice(null)}){Text("Record miss")};TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel practice")}}}
-       var advanced by rememberSaveable{mutableStateOf(false)}
-       TextButton(onClick={advanced=!advanced}){Text(if(advanced)"Hide practice tools" else "Practice tools")}
-       if(advanced){
+       var spellSearch by rememberSaveable { mutableStateOf("") }
+       var showSearch by rememberSaveable { mutableStateOf(false) }
+       var spellOrder by rememberSaveable { mutableStateOf("Level") }
+       var advanced by rememberSaveable { mutableStateOf(false) }
+       val galleryState = rememberLazyListState()
+       val sortScope = rememberCoroutineScope()
+       val masteryListState = rememberLazyListState()
+       val progression = remember(progressRevision) { spellJourney() }
+       val practiceControls: @Composable () -> Unit = {
+        practiceTarget?.let { target ->
+         Text(practiceStatus.ifBlank { "Practice with your wand" })
+         Text("Physical target: $target")
+         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          TextButton(onClick = { finishPractice(null) }) { Text("Record miss") }
+          TextButton(onClick = { cancelCalibrationPractice() }) { Text("Cancel practice") }
+         }
+        }
+       }
+       if (activeSpell == null) {
+        val orderedSpells = when(spellOrder){
+         "A–Z" -> SpellCatalog.entries.sortedBy{it.name}
+         "Z–A" -> SpellCatalog.entries.sortedByDescending{it.name}
+         else -> progression.spells.mapNotNull{SpellCatalog.find(it.name)}
+        }
+        val visibleSpells = orderedSpells.filter {
+         val query = spellSearch.trim()
+         query.isEmpty() || it.name.contains(query, ignoreCase = true) ||
+          it.category.contains(query, ignoreCase = true)
+        }
+        val columns = if (LocalDensity.current.fontScale >= 1.55f) 1 else 2
+        LazyColumn(
+         modifier = Modifier.weight(1f).fillMaxWidth(),
+         state = if (showProgress) masteryListState else galleryState,
+         verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+         item(key = "gallery-heading") {
+          Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+           SpellbookMasthead(
+            level = progression.level,
+            showProgress = showProgress,
+            showSearch = showSearch,
+            onHome = { page = "Home" },
+            onSearch = { showSearch = !showSearch; if (!showSearch) spellSearch = "" },
+            onProgress = { showProgress = !showProgress }
+           )
+           if (showSearch && !showProgress) {
+            OutlinedTextField(spellSearch, { spellSearch = it }, label = { Text("Find a spell") },
+             singleLine = true, modifier = Modifier.fillMaxWidth())
+           }
+           if (showProgress) {
+            EditionSurface {
+             Row(Modifier.fillMaxWidth()){
+              EditionStat("UNLOCKED",progression.unlockedCount.toString(),EmberGold,Modifier.weight(1f))
+              EditionStat("MASTERED",progression.masteryCount.toString(),EmberGold,Modifier.weight(1f))
+              EditionStat("LEVEL*",progression.level.toString(),LilacMist,Modifier.weight(1f))
+             }
+             Text("*Estimated level · ${progression.learningXp} XP",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+             progression.nextUnlocks.takeIf{it.isNotEmpty()}?.let {
+              Text("Next reference unlock: "+it.joinToString{entry->entry.name},style=MaterialTheme.typography.bodySmall,color=LilacMist)
+             }
+             Text(progression.xpToNextLevel?.let { "$it XP to the next estimated level" }
+              ?: "Local level cap reached",style=MaterialTheme.typography.bodySmall,color=LilacMist)
+            }
+           }
+          }
+         }
+         if (practiceTarget != null) item(key = "active-practice") { Column { practiceControls() } }
+         if (showProgress) {
+          item(key="mastery-heading") {
+           RitualHeading("SPELL MASTERY","Available to master","Counts use successful wand casts and the reference difficulty tiers.")
+          }
+          val pending = progression.pendingMastery
+          if(pending.isEmpty()) item(key="mastery-empty") { Text("No unfinished unlocked spells.") }
+          items(pending,key={"mastery:${it.name}"}) { task ->
+           OutlinedCard(onClick={selectedSpell=task.name},modifier=Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp),
+                horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+             Text(task.name,modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+             Text("${task.masteryCasts}/${task.goal}",style=MaterialTheme.typography.labelLarge,color=ArcaneGold,
+              modifier=Modifier.semantics { contentDescription="${task.masteryCasts} of ${task.goal} successful casts" })
+            }
+           }
+          }
+         } else {
+         if (visibleSpells.isEmpty()) item(key = "no-results") {
+          Column(Modifier.padding(vertical=12.dp)){
+           RitualHeading("SPELLBOOK","No spells match","Try a shorter name or clear your search.")
+           OutlinedButton(onClick={spellSearch=""}){Text("Clear search")}
+          }
+         }
+         items(visibleSpells.chunked(columns), key = { "row:${it.first().name}" }) { row ->
+          BoxWithConstraints(Modifier.fillMaxWidth()) {
+           val gap = 8.dp
+           val cardWidth = (maxWidth - gap * (columns - 1)) / columns
+           val footer = measureSpellGalleryFooter(row.map { it.name }, cardWidth)
+           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            row.forEach { spell ->
+             val journey = progression.status(spell.name)
+             SpellGalleryTile(spell.name, modifier=Modifier.weight(1f), onOpen={selectedSpell=spell.name},
+              footer=footer, journey=journey)
+            }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+           }
+          }
+         }
+         item(key = "practice-tools") {
+          Column {
+           if (practiceTarget == null && practiceStatus.isNotBlank()) Text(practiceStatus)
+           TextButton(onClick = { page = "Restore" }) { Text("More practice tools") }
+           TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide practice tools" else "Practice tools") }
+          }
+         }
+         if (advanced || activeCheckpointBlocked || interruptedCalibration || calibrationSavePending) item(key = "checkpoint-tools") {
+          Column {
        if(activeCheckpointBlocked){
         Text("Active checkpoint blocked")
         TextButton(onClick={cancelCalibrationPractice(true)}){Text("Discard blocked checkpoint")}
@@ -1152,33 +2338,126 @@ class MainActivity : ComponentActivity() {
        }
        OutlinedButton(onClick={calibrationExporter.launch("recaster-calibration.json")}){Text("Export calibration evidence")}
        if(calibrationExportStatus.isNotEmpty()) Text(calibrationExportStatus)
-       }
+
+          }
+         }
          }
         }
-        val orderedSpells=SpellCatalog.entries.sortedWith(compareBy({macroStore.information(it.name)["required_level"]?.toIntOrNull()?.takeIf{level->level>0}?:it.referenceLevel},{it.name}))
-        items(orderedSpells.filter{spellSearch.isBlank()||it.name.contains(spellSearch.trim(),true)||it.category.toString().contains(spellSearch.trim(),true)},key={it.name}) { entry ->
-         val expanded=selectedSpell==entry.name
-         var spellTools by rememberSaveable(entry.name){mutableStateOf(false)}
-         val mastery=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL).successes.coerceIn(0,10)}
-         OutlinedCard(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),colors=CardDefaults.outlinedCardColors(containerColor=Color(0xFF211B2D))) { Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-          Row(verticalAlignment=Alignment.CenterVertically){
-           Text("✧",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
-           Spacer(Modifier.width(12.dp))
-           Text(entry.name,style=MaterialTheme.typography.headlineSmall,fontFamily=FontFamily.Serif,color=MaterialTheme.colorScheme.primary)
+        if(!showProgress) {
+         Row(Modifier.fillMaxWidth().padding(top=2.dp),horizontalArrangement=Arrangement.Center,
+          verticalAlignment=Alignment.CenterVertically) {
+          Text("Sort by",color=LilacMist,style=MaterialTheme.typography.labelSmall)
+          listOf("A–Z","Z–A","Level").forEach{order->
+           TextButton(onClick={spellOrder=order;sortScope.launch{galleryState.scrollToItem(0)}}) {
+            Text(order,color=if(order==spellOrder)AtlasBlue else LilacMist,
+             style=MaterialTheme.typography.labelSmall)
+           }
           }
-          val originalInfo=remember(entry.name,macroFingerprint){macroStore.information(entry.name)}
-          Text(originalInfo["description"]?:entry.description)
-          Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(entry.category.toString(),color=MaterialTheme.colorScheme.secondary,style=MaterialTheme.typography.labelMedium);Text(if(mastery==10)"Mastered" else "$mastery / 10 casts",color=ArcaneGold,style=MaterialTheme.typography.labelMedium)}
-          LinearProgressIndicator(progress={mastery/10f},modifier=Modifier.fillMaxWidth(),color=ArcaneGold,trackColor=Color(0xFF3A2B49))
-          TextButton(onClick={selectedSpell=if(expanded)"" else entry.name}) { Text(if(expanded) "Close spell" else "Explore spell") }
-          if(expanded) {
-           Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
-           originalInfo["incantation_name"]?.let{Text(it)}
-           originalInfo["pronunciation"]?.let{Text("Pronunciation: "+it)}
-           originalInfo["difficulty"]?.let{Text("Difficulty: "+it)}
-           originalInfo["notable_uses"]?.let{Text(it)}
-           originalInfo["spell_active"]?.let{Text("Manifest availability: "+if(it=="true")"Active" else "Inactive")}
-           originalInfo["compatible_devices"]?.takeIf{it!="[]"}?.let{Text("Documented devices: "+it)}
+         }
+        }
+       } else {
+        val entry = activeSpell
+        val originalInfo = remember(entry.name, macroFingerprint) { macroStore.information(entry.name) }
+        val journey = requireNotNull(progression.status(entry.name))
+        val notes=remember(entry.name){SpellFieldNotes.find(entry.name)}
+        key(entry.name) {
+         val detailList = rememberLazyListState()
+         var seenCast by remember { mutableLongStateOf(castVisualRevision) }
+         val scope = rememberCoroutineScope()
+         val movementIndex = SpellStudyChapter.MOVEMENT.ordinal
+         LaunchedEffect(entry.name, resumeAtMovement) {
+          if (resumeAtMovement) {
+           detailList.scrollToItem(movementIndex)
+           resumeAtMovement = false
+          }
+         }
+         LazyColumn(
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+          state = detailList,
+          verticalArrangement = Arrangement.spacedBy(12.dp)
+         ) {
+          item(key = "spell-hero") {
+           SpellDetailHero(entry.name, originalInfo["pronunciation"]?.takeIf { it.isNotBlank() } ?: notes?.pronunciation,
+            journey = journey, onBack = { selectedSpell = "" })
+          }
+          item(key = "spell-mastery") {
+           SpellMastery(journey, onStudyMovement = {
+            scope.launch {
+             if (android.animation.ValueAnimator.areAnimatorsEnabled()) detailList.animateScrollToItem(movementIndex)
+             else detailList.scrollToItem(movementIndex)
+            }
+           })
+          }
+          item(key = "spell-guide") {
+           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Movement study", style = MaterialTheme.typography.titleLarge, fontFamily = ArcaneDisplay, color = ArcaneGold)
+            MovementGuidePanel(entry.name)
+            SpellStudyCasting(
+             unlocked = journey.unlocked,
+             connected = wandReady,
+             gripReady = badgeGrip == PrimaryGripBadge.HELD,
+             awaitingResult = castVisualPending,
+             armed = practiceTarget == entry.name,
+             onConnect = {
+              leaveLessonNavigation()
+              spellToResumeFromDevices = entry.name
+              atlasDeviceTab = AtlasDeviceTab.WAND
+              page = "Devices"
+             },
+             onPractice = {
+              cancelCalibrationPractice()
+              capturedTrace = emptyList()
+              capturedTarget = null
+              recognitionDetail = "Awaiting cast"
+              physicalPractice.arm(entry.name)
+              practiceTarget = entry.name
+              practiceStatus = "Cast the selected spell with your wand"
+             }
+            )
+            practiceControls()
+            if (practiceTarget == null && practiceStatus.isNotBlank()) Text(practiceStatus)
+            if(wandReady) LiveLessonTrace(liveTrace, primaryMotion)
+            Text("Overview", style = MaterialTheme.typography.titleLarge, fontFamily = ArcaneDisplay, color = ArcaneGold)
+            Text(originalInfo["description"] ?: notes?.overview ?: entry.description)
+            (originalInfo["notable_uses"] ?: notes?.notableUse)?.let { note ->
+             Text("Notable uses",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
+             Text(note)
+            }
+            notes?.originalDeviceUse?.let { detail ->
+             Text("In the original Magic Caster Wand app",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
+             Text(detail)
+            }
+            if(SpellFieldNotes.isCommunityDuelTagged(entry.name))
+             Text("Marked for duelling in the community reference",style=MaterialTheme.typography.bodySmall)
+           }
+          }
+          item(key = "spell-casting-help") {
+           EditionSurface {
+            RitualHeading("CASTING HELP", "Having trouble casting spells?",
+             "Replay the first-cast lesson and learn Lumos. You can study the motion without a wand.")
+            OutlinedButton(
+             modifier=Modifier.fillMaxWidth(),
+             onClick={
+              leaveLessonNavigation()
+              lessonOriginSpell=entry.name
+              ceremonyStage=CeremonyStage.SHOP
+              lessonResult=LessonResult.WAITING
+              page="Tutorial"
+             }
+            ) { Text("Replay wand tutorial") }
+           }
+          }
+          if (journey.unlocked) item(key = "spell-practice") {
+           Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            var spellTools by rememberSaveable { mutableStateOf(false) }
+             TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide spell notes" else "Spell notes & source details")}
+            if(spellTools){
+             Text("Category: ${originalInfo["spell_type"]?:entry.category} • Reference level: ${originalInfo["required_level"]?:entry.referenceLevel}")
+             originalInfo["incantation_name"]?.let{Text(it)}
+             originalInfo["difficulty"]?.let{Text("Difficulty: "+it)}
+             originalInfo["spell_active"]?.let{Text("Manifest availability: "+if(it=="true")"Active" else "Inactive")}
+             originalInfo["compatible_devices"]?.takeIf{it!="[]"}?.let{Text("Documented devices: "+it)}
+            }
            if(entry.name.equals("Colovaria",true)){
             Text("Choose your house")
             WizardHouse.entries.forEach{house->
@@ -1211,10 +2490,15 @@ class MainActivity : ComponentActivity() {
             if(mediaStore.patronusNames().isEmpty())Text("No guardian videos imported")
             Text(wizardStatus)
            }
-           Text("Casting movement",style=MaterialTheme.typography.titleMedium,color=ArcaneGold)
-           if(entry.name !in importedNames)Text("Movement guide not installed. You can restore your magic library in Settings or Home.")
+             Text(
+              if(entry.name in importedNames)"Optional local motion matching is available for this spell."
+              else "Wand-native spell recognition works without importing a template.",
+              style=MaterialTheme.typography.bodySmall,
+              color=MaterialTheme.colorScheme.secondary
+             )
            val trace=remember(entry.name,importedNames,importStatus){references.records().firstOrNull{it.name==entry.name}?.let{GestureNormalization.normalize(GestureReferenceParser.parse(it.name,it.path).points)}}
            if(trace!=null){
+             Text("Local matching template",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.secondary)
             var demoSpeed by remember(entry.name){mutableStateOf(1f)}
             var demoRun by remember(entry.name){mutableStateOf(0)}
             var demoPlaying by remember(entry.name){mutableStateOf(false)}
@@ -1257,21 +2541,24 @@ class MainActivity : ComponentActivity() {
             }
             if(capturedTarget==entry.name)Text(recognitionDetail)
            }
-           TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide resource tools" else "Resource tools")}
+           TextButton(onClick={spellTools=!spellTools}){Text(if(spellTools)"Hide optional tools" else "Optional tools")}
            if(spellTools){
            OutlinedButton(enabled=!referenceBusy,onClick={importTarget=entry.name;referencePicker.launch(arrayOf("image/svg+xml","text/xml","application/xml","application/octet-stream"))}){Text("Import gesture SVG")}
            if(entry.name in importedNames)TextButton(enabled=!referenceBusy,onClick={if(references.remove(entry.name)){reloadReferences();importStatus="Removed "+entry.name}}){Text("Remove local reference")}
            }
-           Text("Reconstructed lighting • hardware unverified")
-           OutlinedButton(enabled=hardwareEffects&&(entry.effects.isNotEmpty()||(macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.WAND)!=null)||(boxEffects&&macroFingerprint!=null&&macroStore.effect(entry.name,DeviceKind.BOX)!=null)),onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play on wand")}
+           val hasWandLightPattern=entry.effects.isNotEmpty()||macroStore.effect(entry.name,DeviceKind.WAND)!=null
+           Text(if(hasWandLightPattern)"Light pattern available • hardware response unverified; haptics are not sent." else "No spell-specific light pattern is bundled.")
+           OutlinedButton(enabled=hardwareEffects&&(hasWandLightPattern||(boxEffects&&macroStore.effect(entry.name,DeviceKind.BOX)!=null)),onClick={playHardware(entry.name);playCue(entry.name)}){Text("Play light pattern on wand")}
            var preview by remember { mutableStateOf(0) }
            var glowing by remember { mutableStateOf(false) }
            if(spellTools){
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.AUDIO;mediaPicker.launch(arrayOf("audio/*"))}){Text("Import spell audio")}
            OutlinedButton(enabled=!mediaBusy,onClick={mediaTarget=entry.name;mediaKind=SpellMediaKind.VIDEO;mediaPicker.launch(arrayOf("video/*"))}){Text("Import payoff video")}
            }
-           TextButton(onClick={if(mediaStore.files(entry.name,SpellMediaKind.AUDIO).isNotEmpty())playCue(entry.name) else mediaStatus="No local spell sound imported"}){Text("Play spell sound")}
-           TextButton(onClick={closePayoff();showPayoff(mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath);if(videoFile==null)mediaStatus="No local video"}){Text("Play local video")}
+           if(spellTools){
+            TextButton(onClick={if(mediaStore.files(entry.name,SpellMediaKind.AUDIO).isNotEmpty())playCue(entry.name) else mediaStatus="No local spell sound imported"}){Text("Play imported sound")}
+            TextButton(onClick={closePayoff();showPayoff(mediaStore.files(entry.name,SpellMediaKind.VIDEO).firstOrNull()?.absolutePath);if(videoFile==null)mediaStatus="No local video"}){Text("Play imported video")}
+           }
            if(spellTools)TextButton(enabled=!mediaBusy,onClick={mediaStore.clear(entry.name,SpellMediaKind.AUDIO);mediaStore.clear(entry.name,SpellMediaKind.VIDEO);mediaStatus="Local media removed"}){Text("Remove local media")}
            if(mediaStatus.isNotEmpty())Text(mediaStatus)
            val cue=SpellFeedback.cue(entry.name)
@@ -1280,20 +2567,20 @@ class MainActivity : ComponentActivity() {
             if(preview>0) { glowing=true; delay(cue.durationMs.toLong()); glowing=false }
            }
            Box(Modifier.size(44.dp).alpha(glow).background(Color(cue.color),CircleShape))
-           OutlinedButton(enabled=entry.effects.isNotEmpty(),onClick={playCue(entry.name);preview++}) { Text("Preview sound and light") }
+           OutlinedButton(onClick={playCue(entry.name);preview++}) { Text("Preview spell cue") }
            var stats by remember { mutableStateOf(training.stats(entry.name,PracticeSource.SIMULATED)) }
            val physical=remember(progressRevision,entry.name){training.stats(entry.name,PracticeSource.PHYSICAL)}
-           Text("Physical practice: ${physical.successes}/${physical.attempts} • mastery ${physical.successes.coerceAtMost(10)}/10")
+           Text("Wand practice: ${physical.successes} successes in ${physical.attempts} scored attempts")
            val calibration=remember(progressRevision,entry.name){PhysicalCalibrationSummary.read(training,entry.name)}
            val observedRate=calibration.observedSuccessRate
            Text(if(observedRate==null) "Physical success rate: no scored attempts" else "Physical success rate: ${kotlin.math.round(observedRate*100).toInt()}% • ${calibration.misses} misses")
-           Text(when {
-            entry.name !in importedNames -> "Recognition readiness: gesture reference missing"
+            Text(when {
+             entry.name !in importedNames -> "Local motion matching: optional template not installed. Any spell event sent by the wand is handled independently."
             !calibration.hasMinimumSamples() -> "Recognition readiness: preliminary evidence • ${calibration.attempts}/10 scored physical attempts"
             else -> "Recognition readiness: practice sample target reached • not an accuracy guarantee"
            })
            Text(when {
-            entry.name !in importedNames -> "Next step: import a gesture reference before scored wand practice."
+             entry.name !in importedNames -> "Next step: none required for wand-native casting. Add a local template only if you want ReCaster to match this motion."
             !calibration.hasMinimumSamples() -> "Next step: complete ${10-calibration.attempts} more scored wand attempts."
             calibration.misses > 0 -> "Next step: review missed casts and compare your trace with the reference before adjusting your technique."
             else -> "Next step: repeat practice at varied casting speeds to check consistency."
@@ -1332,11 +2619,9 @@ class MainActivity : ComponentActivity() {
             Text("Observed practice outcomes, not guaranteed recognition accuracy.")
             if(session.state==CalibrationSessionState.ACTIVE) TextButton(onClick={cancelCalibrationPractice()}){Text("Cancel calibration")}
            }
-           OutlinedButton(enabled=!activeCheckpointBlocked&&!interruptedCalibration&&!calibrationSavePending&&wandReady&&entry.name in importedNames&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Start guided calibration")}
-           OutlinedButton(enabled=wandReady,onClick={cancelCalibrationPractice();capturedTrace=emptyList();capturedTarget=null;recognitionDetail="Awaiting cast";physicalPractice.arm(entry.name);practiceTarget=entry.name;practiceStatus="Cast the selected spell with your wand"}){Text("Practice with wand")}
-           Text("Simulated practice: ${stats.successes}/${stats.attempts}")
-           Text("Simulated mastery: ${stats.successes.coerceAtMost(10)}/10")
-           LinearProgressIndicator(progress={physical.successes.coerceAtMost(10)/10f},modifier=Modifier.fillMaxWidth())
+            if(entry.name in importedNames)OutlinedButton(enabled=!activeCheckpointBlocked&&!interruptedCalibration&&!calibrationSavePending&&wandReady&&!localPhysical&&!quickPhysical&&!challengePhysical,onClick={startGuidedCalibration(entry.name)}){Text("Calibrate local motion matching")}
+            else Text("Optional local motion calibration needs a template; wand-native casting and practice do not.")
+           Text("Simulator: ${stats.successes} successes in ${stats.attempts} attempts • no learning credit")
            Button(onClick={
             val simulator=VirtualWand({ event ->
              if(event is WandEvent.Spell) stats=training.record(entry.name,SpellMatch(event.name,1.0,true),PracticeSource.SIMULATED)
@@ -1344,25 +2629,111 @@ class MainActivity : ComponentActivity() {
             simulator.connect(); simulator.cast(entry.name); simulator.disconnect()
            }) { Text("Simulate successful cast") }
            OutlinedButton(onClick={stats=training.record(entry.name,null,PracticeSource.SIMULATED);playEvent(MagicEvent.MISHAP)}) { Text("Simulate missed cast") }
+
+           }
           }
-         } }
+         }
+         castVisualResult?.takeIf{
+          it.revision>seenCast&&it.outcome==CastVisualOutcome.MATCHED&&it.spell==entry.name&&
+           !wifiDuel.underway&&videoFile==null&&roomPayoff==null&&builtInPayoffEvent==null
+         }?.let{result->
+          AtlasCard {
+           Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){
+             Text("Excellent Cast!",fontFamily=ArcaneDisplay,style=MaterialTheme.typography.titleLarge,color=Ivory)
+             Text("${entry.name} recognized",color=LilacMist,style=MaterialTheme.typography.labelMedium)
+             castEffect?.takeIf{it.revision==result.revision}?.let{Text(it.label(),color=LilacMist,style=MaterialTheme.typography.bodySmall)}
+            }
+            TextButton(onClick={seenCast=result.revision}){Text("Dismiss")}
+           }
+          }
+         }
         }
        }
       } else {
       var showDiagnostics by rememberSaveable { mutableStateOf(false) }
-      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-       item {
-      Text("Wands & presentation box",style=MaterialTheme.typography.titleMedium)
-      Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
-       Text(if(wandReady)"Primary wand connected" else status)
-       if(discoveryStatus.isNotEmpty())Text(discoveryStatus)
-       Text(battery?.let { "Wand battery: $it%" } ?: "Wand battery: not available")
-       Text(boxStatus)
-       Text(boxBattery?.let { "Box battery: $it%" } ?: "Box battery: not available")
-      } }
-      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-       Button(onClick={ devices.clear(); if(transport.hasPermissions()) transport.startScan() else permissionRequest.launch(transport.requiredPermissions()) }) { Text("Scan") }
-       OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()}) { Text("Stop") }
+      val deviceScroll=rememberLazyListState()
+      LaunchedEffect(atlasDeviceTab){deviceScroll.scrollToItem(0)}
+      Column(Modifier.weight(1f)) {
+       AtlasHeading("Muggle Devices","ABOUT COMPATIBLE DEVICES & SPELLS")
+       AtlasDeviceTabs(atlasDeviceTab){atlasDeviceTab=it}
+       LazyColumn(Modifier.weight(1f),state=deviceScroll,verticalArrangement=Arrangement.spacedBy(10.dp),
+        contentPadding=PaddingValues(top=10.dp,bottom=4.dp)) {
+       if(spellToResumeFromDevices.isNotBlank()) item(key="return-to-spell-movement") {
+        OutlinedButton(onClick={returnToSpellMovement()},modifier=Modifier.fillMaxWidth()) {
+         Text("Back to ${spellToResumeFromDevices} movement")
+        }
+       }
+       if(devicesFromLesson) item(key="return-to-wand-lesson") {
+        OutlinedButton(onClick={returnFromLessonDevices()},modifier=Modifier.fillMaxWidth()) { Text("Back to wand tutorial") }
+       }
+       when(atlasDeviceTab) {
+        AtlasDeviceTab.LIGHTS -> item(key="lights") {
+         Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+          AtlasProvider("Connect Philips Hue",
+           if(hueHasPairing)"Bridge saved · choose or reconnect lights" else "Pair a Hue Bridge",
+           hueLights.size) { page="Hue" }
+          AtlasProvider("Find LIFX color bulbs","Discover and choose lights on your home Wi-Fi.",lifxBulbs.size) { page="LIFX" }
+          AtlasCard {
+           Text("Choose the lights that react to spells.",color=Ivory,style=MaterialTheme.typography.titleMedium)
+           Text("Hue and LIFX can both be set up. Only one lighting system is armed at a time.",color=LilacMist)
+          }
+          RitualAction("Connect room lights","Optional Home Assistant setup.",onClick={page="Lighting"})
+         }
+        }
+        AtlasDeviceTab.SPEAKERS -> item(key="speakers") {
+         AtlasCard {
+          Text("Bluetooth speakers",fontFamily=ArcaneDisplay,style=MaterialTheme.typography.titleLarge,color=Ivory)
+          Text("Use your phone’s selected Bluetooth speaker for wand and spell audio.",color=LilacMist)
+          AtlasPrimary("Connect Bluetooth speaker",onClick={openSpeakerSettings()},modifier=Modifier.fillMaxWidth())
+         }
+        }
+        AtlasDeviceTab.TV -> item(key="tv") {
+         AtlasCard {
+          Text("TV casting",fontFamily=ArcaneDisplay,style=MaterialTheme.typography.titleLarge,color=Ivory)
+          Text("Play Patronus, fire and storm scenes on a TV browser on the same home network.",color=LilacMist)
+          AtlasPrimary("Open TV companion",onClick={page="TV"},modifier=Modifier.fillMaxWidth())
+          TextButton(onClick={
+           runCatching{startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS))}
+            .onFailure{status="Open your phone’s screen mirroring settings, if supported"}
+          }){Text("Open screen mirroring settings")}
+         }
+        }
+        AtlasDeviceTab.WAND -> {
+       item(key="wand") {
+      WandSetupPanel {
+       RitualHeading("WAND & PRESENTATION BOX",if(wandReady)"Your wand is connected" else "Add a Wand",
+        if(wandReady)"Manage your wand and box below." else "Wake your wand and open the box before scanning.")
+       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        AtlasPrimary("Scan",onClick={requestWandScan()},modifier=Modifier.weight(1f))
+        OutlinedButton(onClick={autoDiscoverPrimary=false;autoDiscoverBox=false;handler.removeCallbacks(discoveryTick);transport.stopScan()},
+         modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(8.dp)) { Text("Stop") }
+       }
+       DiscoveryPresentation.permissionHelp(discoveryPermissionDenied,android.os.Build.VERSION.SDK_INT)?.let { help ->
+        Text(help)
+        TextButton(onClick={openDiscoveryPermissionSettings()}){Text("Open app permissions")}
+       }
+       if(discoveryBluetoothWaiting&&!discoveryPermissionDenied){
+        if(discoveryBluetoothReady) Text("Bluetooth is on. Tap Scan to find your wand and box.")
+        else{
+         Text("Bluetooth is off or unavailable. Turn it on, then tap Scan.")
+         TextButton(onClick={openDiscoveryBluetoothSettings()}){Text("Open Bluetooth settings")}
+        }
+       }else if(discoveryStatus.isNotBlank()) Text(discoveryStatus)
+      }
+      RitualAction("First Cast","Get to Lumos with live connection guidance.",onClick={openFirstCast()})
+      EditionDivider("YOUR EQUIPMENT")
+      Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+       DeviceSummary("Primary wand", wandReady, battery, status)
+       DeviceSummary("Presentation box", boxStatus=="Live notifications enabled", boxBattery, boxStatus)
+      }
+      Spacer(Modifier.height(9.dp))
+      RitualAction("Open the wand ceremony","Replay Ollivanders and cast your first Lumos.",onClick={page="Tutorial"})
+      RitualHeading("DEVICE CONTROLS","Wand, box & diagnostics")
+      if(showDiagnostics){
+       Text("Wand notifications: "+if(wandReady)"enabled" else "not enabled")
+       Text("Box notifications: "+if(boxStatus=="Live notifications enabled")"enabled" else "not enabled")
+       Text("Native spells observed from primary wand: "+observedFirmwareSpellNames.joinToString().ifEmpty{"none"})
       }
       OutlinedButton(onClick={autoDiscoverPrimary=false;forgetConnection("primary");transport.disconnect();playerWands.remove(WandPlayer.ONE);applyWandColor(wandColor);wandStatus("Disconnected")},modifier=Modifier.fillMaxWidth()) { Text("Disconnect") }
       Row(verticalAlignment=Alignment.CenterVertically){
@@ -1373,7 +2744,8 @@ class MainActivity : ComponentActivity() {
       Text(effectStatus)
       OutlinedButton(onClick={effectStatus=if(transport.clearLights())"Clear lights queued" else "Wand unavailable"}){Text("Clear wand lights")}
       OutlinedButton(onClick={autoDiscoverBox=false;forgetConnection("box");boxTransport.disconnect();boxBattery=null;boxStatus="Box disconnected"},modifier=Modifier.fillMaxWidth()){Text("Disconnect box")}
-      Text("Player 2: $secondStatus • Battery: "+(secondBattery?.let{"$it%"}?:"Unknown"))
+      Text("Player 2: $secondStatus • Notifications: "+(if(secondReady)"enabled" else "not enabled")+" • Battery: "+(secondBattery?.let{"$it%"}?:"not available"))
+      Text("Native spells observed from player 2: "+(observedSecondFirmwareSpellNames.joinToString().ifEmpty{"none"}))
       OutlinedButton(onClick={showDiagnostics=!showDiagnostics}){Text(if(showDiagnostics)"Hide diagnostics" else "Show diagnostics")}
       if(showDiagnostics){
       Text("Player 2 last spell: $secondSpell • Motion packets: $secondPackets")
@@ -1394,7 +2766,8 @@ class MainActivity : ComponentActivity() {
       }
       }
       Text("Nearby Magic Caster devices",style=MaterialTheme.typography.titleMedium)
-      if(devices.isEmpty()) Text("No matching devices discovered.")
+      if(devices.isEmpty()) Text("No matching devices discovered. Wake your wand or box and scan again.",
+       style=MaterialTheme.typography.bodyMedium,color=LilacMist)
        }
        items(devices,key={it.address}) { device ->
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp)) {
@@ -1405,21 +2778,49 @@ class MainActivity : ComponentActivity() {
         } }
        }
        item { Text("No firmware changes.",style=MaterialTheme.typography.bodySmall) }
-      }
-      }
-      NavigationBar(containerColor=Color(0xF2110D1A),tonalElevation=0.dp) {
-       listOf("Home","Devices","Spells","Duel").forEach { destination ->
-        NavigationBarItem(selected=page==destination,onClick={page=destination},icon={Text(when(destination){"Home"->"⌂";"Devices"->"◇";"Spells"->"✦";else->"⚔"},style=MaterialTheme.typography.titleLarge)},label={Text(destination)},colors=NavigationBarItemDefaults.colors(selectedIconColor=ArcaneGold,selectedTextColor=ArcaneGold,indicatorColor=Color(0xFF3C294C),unselectedIconColor=Color(0xFFB4A6C5),unselectedTextColor=Color(0xFFB4A6C5)))
+        }
        }
       }
       }
+      }
+      if(activeSpell == null) ArcaneDock(page) { destination ->
+       leaveLessonNavigation()
+       spellToResumeFromDevices = ""
+       resumeAtMovement = false
+       selectedSpell = ""
+       page = destination
+      }
+      }
+     }
      }
      }
     }
    }
   }
  }
- override fun onStart(){super.onStart();resumeDiscovery()}
- override fun onStop(){handler.removeCallbacks(discoveryTick);if(::transport.isInitialized)transport.stopScan();handler.removeCallbacks(castTimeout);handler.removeCallbacks(secondTimeout);resetMotion();resetSecond();gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
- override fun onDestroy() { handler.removeCallbacks(discoveryTick);handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
+ override fun onStart(){super.onStart();handler.removeCallbacks(closeBackgroundDuel);resumeDiscovery()}
+ override fun onResume(){
+  super.onResume()
+  if(::transport.isInitialized && transport.hasPermissions()){
+   if(discoveryPermissionDenied){
+    discoveryPermissionDenied=false
+    discoveryStatus="Permission granted. Tap Scan to find your wand and box."
+   }
+   discoveryBluetoothReady=transport.discoveryRadioReady()
+   if(!discoveryBluetoothReady)markDiscoveryBluetoothBlocked()
+  }else if(discoveryBluetoothWaiting){
+   discoveryBluetoothReady=false
+  }
+ }
+ override fun onStop(){
+  stopTV("TV session closed when ReCaster left the foreground")
+  stopLifx(true)
+  if(hueEnabled||hueLights.isNotEmpty()||hueBusy||hueReadyToPair)hueStatus="Hue session ended. Reconnect when ready."
+  stopHue(true)
+  handler.removeCallbacks(closeBackgroundDuel)
+  if(wifiDuel.view.phase==WifiPhase.WAITING && wifiDuel.view.invite.isNotBlank())
+   handler.postDelayed(closeBackgroundDuel,45_000)
+  else wifiDuel.close()
+  handler.removeCallbacks(discoveryTick);if(::transport.isInitialized)transport.stopScan();handler.removeCallbacks(castTimeout);handler.removeCallbacks(secondTimeout);resetMotion();resetSecond();stopRoom();gatewayEnabled=false;stopMovement();closePayoff();mediaPlayer?.release();mediaPlayer=null;audio?.release();audio=null;super.onStop()}
+ override fun onDestroy() { stopTV();stopHue(true);hueWorker.shutdownNow();stopLifx(true);lifxWorker.shutdownNow();handler.removeCallbacks(closeBackgroundDuel); wifiDuel.close(); handler.removeCallbacks(discoveryTick);handler.removeCallbacks(castTimeout); gatewayEnabled=false;gatewayToken="";gatewayWorker.shutdownNow();resetSecond();stopMovement();mediaWorker.shutdown(); mediaPlayer?.release();mediaPlayer=null; handler.removeCallbacks(flushCast); audio?.release(); audio=null; if(::transport.isInitialized) transport.close(); if(::boxTransport.isInitialized)boxTransport.close(); if(::secondTransport.isInitialized)secondTransport.close(); super.onDestroy() }
 }

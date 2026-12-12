@@ -5,6 +5,7 @@ import org.junit.Test
 class LocalDuelTest{
  private fun round()=LocalDuel("Lumos",3000,11000)
  @Test fun winner(){assertEquals(WandPlayer.TWO,round().cast(WandPlayer.TWO,"Lumos",3500).winner)}
+ @Test fun firmwareUnderscoreNameMatchesCatalogSpell(){assertEquals(WandPlayer.TWO,LocalDuel("Wingardium Leviosa",3000,11000).cast(WandPlayer.TWO,"wingardium_leviosa",3100).winner)}
  @Test fun terminal(){val r=round().cast(WandPlayer.ONE,"Lumos",3500);assertEquals(r,r.cast(WandPlayer.TWO,"Lumos",3501))}
  @Test fun early(){val r=round().cast(WandPlayer.ONE,"Lumos",2999);assertTrue(r.eliminated.isEmpty());assertFalse(r.finished)}
  @Test fun wrong(){val r=round().cast(WandPlayer.ONE,"Nox",3500);assertEquals(WandPlayer.TWO,r.cast(WandPlayer.TWO,"Lumos",3600).winner)}

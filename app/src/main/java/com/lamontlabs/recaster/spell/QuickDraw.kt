@@ -9,7 +9,7 @@ data class QuickDraw(val spell:String,val readyAt:Long,val opponentMs:Long,val r
   val elapsed=now-readyAt
   if(elapsed<0)return this
   if(elapsed>=opponentMs)return tick(now)
-  if(!spell.equals(name,true))return this
+  if(SpellNames.key(spell)!=SpellNames.key(name))return this
   val outcome=QuickDrawOutcome.WIN
   return copy(result=QuickDrawResult(outcome,elapsed.takeIf{it>=0&&it<opponentMs}))
  }

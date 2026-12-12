@@ -6,7 +6,12 @@ import java.security.MessageDigest
 
 data class MacroImportReport(val spells:Int,val variants:Int,val rejected:Int,val sha256:String)
 class LocalMacroStore(context:Context){
+ private val appContext=context.applicationContext
  private val prefs=context.applicationContext.getSharedPreferences("local_macros_v1",Context.MODE_PRIVATE)
+ private val bundledBook by lazy {
+  val json=appContext.assets.open("effects/eigger-default-effects.json").bufferedReader(Charsets.UTF_8).use{it.readText()}
+  JSONObject(json)
+ }
  fun importBook(json:String):MacroImportReport {
   require(json.length in 1..2097152)
   val spells=JSONObject(json).getJSONArray("spells")
@@ -47,10 +52,14 @@ class LocalMacroStore(context:Context){
  }
  fun effect(name:String,kind:DeviceKind,variables:Map<String,String> = mapOf("house_color" to "D4AF37")):List<EffectStep>? {
   val canonical=SpellCatalog.find(name)?.name?:return null
-  val book=JSONObject(prefs.getString("book","{}")?:"{}")
-  val raw=book.optJSONArray(canonical+"|"+kind.name)?.optString(0)?.takeIf{it.isNotEmpty()}?:return null
+  val key=canonical+"|"+kind.name
+  val customBook=JSONObject(prefs.getString("book","{}")?:"{}")
+  val raw=customBook.optJSONArray(key)?.optString(0)?.takeIf{it.isNotEmpty()}
+   ?:bundledBook.optJSONArray(key)?.optString(0)?.takeIf{it.isNotEmpty()}
+   ?:return null
   return MacroJsonImport.parse(raw,kind,variables).steps
  }
+ fun bundledEffectCount():Int=bundledBook.keys().asSequence().count{it.endsWith("|WAND")}
  fun information(name:String):Map<String,String> {
   val canonical=SpellCatalog.find(name)?.name?:return emptyMap()
   return runCatching {

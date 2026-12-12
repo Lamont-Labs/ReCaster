@@ -185,6 +185,12 @@ class AndroidBleTransport(context: Context, private val onDevice: (DiscoveredDev
  private fun status(s: String) { handler.post { onStatus(s) } }
  fun requiredPermissions(): Array<String> = if(Build.VERSION.SDK_INT >=31) arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT) else arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
  fun hasPermissions() = requiredPermissions().all { app.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED }
+ /** Passive availability check. Callers must not treat this as a successful scan or connection. */
+ @SuppressLint("MissingPermission")
+ fun discoveryRadioReady():Boolean {
+  if(!hasPermissions())return false
+  return try { adapter?.bluetoothLeScanner!=null } catch(_:SecurityException){false}
+ }
  private val stopTask = Runnable { stopScan() }
  private val scanCallback = object: ScanCallback() {
   @SuppressLint("MissingPermission")
