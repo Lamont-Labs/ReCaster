@@ -434,8 +434,22 @@ def smoke(apk, update_apk, output, evidence):
                 for label in (heading, title, counter, 'Continue'):
                     require_centered_label(current, label)
             if bundled_public_gift and title.endswith('Hogwarts House'):
-                require_screen('The complete Sorting Hat')
+                require_screen('Great Hall with the Sorting Hat on its stool')
                 require_screen('Gryffindor house emblem')
+                tree, _ = ui()
+                backdrop = next(n for n in tree.iter('node')
+                    if n.get('content-desc') == 'Great Hall with the Sorting Hat on its stool')
+                crest = next(n for n in tree.iter('node') if n.get('content-desc') == 'Gryffindor house emblem')
+                frame, emblem = bounds(backdrop), bounds(crest)
+                require(frame and emblem and emblem[2] > emblem[0], 'Great Hall scene or crest has invalid bounds')
+                drawn_width = max(frame[2] - frame[0], (frame[3] - frame[1]) * 899 / 1749)
+                require(emblem[2] < frame[2] - .42 * drawn_width, 'House crest obstructs the Sorting Hat')
+                click_text('Next', scroll=True)
+                require_screen('Hufflepuff house emblem')
+                require_screen('2 of 4')
+                click_text('Previous', scroll=True)
+                require_screen('Gryffindor house emblem')
+                require_screen('1 of 4')
             if bundled_public_gift and title.endswith('Magic Caster Wand'):
                 seen = set()
                 for page in range(4):

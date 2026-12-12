@@ -5,12 +5,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CeremonyStageTest {
-    @Test fun fullSortingHatIncludesTipBrimAndBothTies() {
-        assertTrue(sortingHatContour.any { (x,y) -> x > 300 && y < 12 })
-        assertTrue(sortingHatContour.any { (x,y) -> x > 320 && y in 195..215 })
-        assertTrue(sortingHatContour.any { (x,y) -> x < 65 && y > 320 })
-        assertTrue(sortingHatContour.any { (x,y) -> x > 285 && y > 405 })
-        assertTrue(sortingHatContour.all { (x,y) -> x in 0..403 && y in 0..425 })
+    @Test fun crestRailLeavesClearSpaceBeforeTheEmbeddedHatInPortrait() {
+        for ((width, height) in listOf(360 to 640, 384 to 832, 360 to 900, 320 to 880, 432 to 768)) {
+            val rail = sortingHallCrestRail(width, height)
+            val paintedWidth = maxOf(width.toFloat(), (height + 36) * 899f/1749f)
+            val paintedHatEdge = width - paintedWidth * (1f - 0.58f)
+            assertTrue("The crest could cover the hat on ${width}×$height", 26 + rail + 7 <= paintedHatEdge)
+            assertTrue("The crest has no usable space", rail >= 80)
+        }
     }
 
     @Test fun eachWandUsesAnIndividualLongCaptionFreeCutout() {

@@ -1272,7 +1272,7 @@ class MainActivity : ComponentActivity() {
      else routeStates.SaveableStateProvider(if(onboarding>=0) "welcome" else "app") {
      Box(Modifier.fillMaxSize()){
      when(onboarding){
-      1 -> CeremonyBackdrop(null,R.drawable.ceremony_sorting_hall_v49,Modifier.matchParentSize())
+      1 -> SortingHallBackdrop(Modifier.matchParentSize())
       2 -> CeremonyBackdrop(rememberCeremonyImage(privateGiftEdition,"ceremony_shop"),PaintedScene.SHOP.asset, Modifier.matchParentSize())
       3 -> CeremonyBackdrop(rememberCeremonyImage(privateGiftEdition,"ceremony_moonlit_lake"),PaintedScene.PATRONUS.asset, Modifier.matchParentSize(),quiet=true)
       else -> ArcaneBackdrop()
@@ -1281,7 +1281,8 @@ class MainActivity : ComponentActivity() {
       if(onboarding>=0){
        val welcomeList = key(onboarding) { rememberLazyListState() }
        val inCeremony=onboarding in 1..3
-       val screenHeight=androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+       val ceremonyConfiguration=androidx.compose.ui.platform.LocalConfiguration.current
+       val screenHeight=ceremonyConfiguration.screenHeightDp
        val pinCeremonyHeader=inCeremony && screenHeight>=465
        val metrics=ceremonyStageMetrics(screenHeight)
        val chapterName=when(onboarding){
@@ -1318,13 +1319,18 @@ class MainActivity : ComponentActivity() {
             when(onboarding) {
              0 -> Text("A wand, a spellbook, and a little magic await.",Modifier.fillMaxWidth(),textAlign=TextAlign.Center)
              1 -> {
-              CompleteSortingHat(Modifier.fillMaxWidth().height(metrics.hatHeight.dp))
               val houses=WizardHouse.entries.filter{it!=WizardHouse.NONE}
+              val rail=sortingHallCrestRail(ceremonyConfiguration.screenWidthDp,screenHeight)
+              val crest=minOf(metrics.crestHeight,(rail-4).coerceAtLeast(1))
+              val stageHeight=(screenHeight*.42f).coerceIn(120f,370f).dp
               CeremonyCarousel(houses.map{CeremonyOption(it.name,ceremonyTitle(it.name))},wizard.house.name,
-               "Choose this house",stageHeight=(metrics.crestHeight+8).dp,onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
+               "Choose this house",stageHeight=stageHeight,compactNavigation=true,onChoose={wizard=wizard.copy(house=WizardHouse.valueOf(it))}){
                val house=WizardHouse.valueOf(it.id)
-               Box(Modifier.semantics { contentDescription=ceremonyTitle(house.name)+" house emblem" }) {
-                HouseShield(house,metrics.crestHeight.dp)
+               Box(Modifier.fillMaxSize(),contentAlignment=Alignment.CenterStart){
+                Box(Modifier.width(rail.dp).semantics { contentDescription=ceremonyTitle(house.name)+" house emblem" },
+                 contentAlignment=Alignment.Center) {
+                 HouseShield(house,crest.dp)
+                }
                }
               }
               OutlinedTextField(value=wizard.name,onValueChange={wizard=wizard.copy(name=it.take(40))},

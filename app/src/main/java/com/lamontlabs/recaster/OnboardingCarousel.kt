@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -27,7 +28,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -38,16 +38,36 @@ import kotlinx.coroutines.launch
 
 private val CeremonyGold=Color(0xFFECC683)
 internal data class CeremonyOption(val id:String,val label:String,val caption:String = "")
-internal data class CeremonyStageMetrics(val wandHeight:Int,val crestHeight:Int,val hatHeight:Int,val spiritHeight:Int)
+internal data class CeremonyStageMetrics(val wandHeight:Int,val crestHeight:Int,val spiritHeight:Int)
 internal fun ceremonyStageMetrics(heightDp:Int):CeremonyStageMetrics =
-    if(heightDp<650) CeremonyStageMetrics(306,156,112,204) else CeremonyStageMetrics(348,176,126,224)
+    if(heightDp<650) CeremonyStageMetrics(306,156,204) else CeremonyStageMetrics(348,176,224)
+
+/**
+ * The approved portrait has the entire hat and stool painted into its right side.
+ * Right-anchored Crop keeps the brim on narrow phones. Leave a gutter before the
+ * hat's leftmost edge, including the scene body's 26 dp side inset and system bars.
+ */
+internal fun sortingHallCrestRail(widthDp: Int, heightDp: Int): Int {
+    val paintedWidth = maxOf(widthDp.toFloat(), (heightDp + 36) * 899f / 1749f)
+    val hatEdge = widthDp - paintedWidth * .42f
+    val centeredColumnInset = ((widthDp - 620) / 2).coerceAtLeast(0)
+    return (hatEdge - centeredColumnInset - 34).toInt().coerceAtLeast(0)
+}
 
 @Composable
-internal fun CeremonyBackdrop(art:ImageBitmap?, @DrawableRes fallback:Int, modifier:Modifier = Modifier, quiet:Boolean=false) {
+internal fun SortingHallBackdrop(modifier: Modifier) {
+    CeremonyBackdrop(null, R.drawable.ceremony_sorting_great_hall, modifier,
+        alignment = Alignment.CenterEnd,
+        description = "Great Hall with the Sorting Hat on its stool")
+}
+
+@Composable
+internal fun CeremonyBackdrop(art:ImageBitmap?, @DrawableRes fallback:Int, modifier:Modifier = Modifier, quiet:Boolean=false,
+    alignment:Alignment=Alignment.Center, description:String?=null) {
     Box(modifier) {
         val backdrop=Modifier.matchParentSize().then(if(quiet) Modifier.blur(5.dp,BlurredEdgeTreatment.Rectangle) else Modifier)
-        if(art==null) Image(painterResource(fallback),null,backdrop,contentScale=ContentScale.Crop)
-        else Image(art,null,backdrop,contentScale=ContentScale.Crop)
+        if(art==null) Image(painterResource(fallback),description,backdrop,alignment=alignment,contentScale=ContentScale.Crop)
+        else Image(art,description,backdrop,alignment=alignment,contentScale=ContentScale.Crop)
         val wash=if(quiet) Brush.verticalGradient(
             0f to Color(0xC006101A), .28f to Color(0xA507111C), .57f to Color(0x90070F1A), .79f to Color(0xDF06101A), 1f to Color(0xF8061019))
         else Brush.verticalGradient(
@@ -92,6 +112,7 @@ internal fun CeremonyCarousel(
     action: String,
     stageHeight: Dp,
     onChoose: (String) -> Unit,
+    compactNavigation: Boolean = false,
     portrait: @Composable (CeremonyOption) -> Unit
 ) {
     if(options.isEmpty())return
@@ -110,7 +131,8 @@ internal fun CeremonyCarousel(
             verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick={scope.launch{pager.animateScrollToPage(page-1)}},enabled=page>0,
                 modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=0.dp,vertical=8.dp)) {
-                Text("Previous",textAlign=TextAlign.Center)
+                if (compactNavigation) CeremonyArrow(previous=true, enabled=page>0)
+                else Text("Previous",textAlign=TextAlign.Center)
             }
             Column(Modifier.weight(2f),horizontalAlignment=Alignment.CenterHorizontally) {
                 Text(options[page].label,color=Color(0xFFF9EEE1),style=MaterialTheme.typography.titleLarge,
@@ -119,7 +141,8 @@ internal fun CeremonyCarousel(
             }
             TextButton(onClick={scope.launch{pager.animateScrollToPage(page+1)}},enabled=page<options.lastIndex,
                 modifier=Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(horizontal=0.dp,vertical=8.dp)) {
-                Text("Next",textAlign=TextAlign.Center)
+                if (compactNavigation) CeremonyArrow(previous=false, enabled=page<options.lastIndex)
+                else Text("Next",textAlign=TextAlign.Center)
             }
         }
         if(options[page].caption.isNotBlank()) Text(options[page].caption,Modifier.fillMaxWidth(),color=Color(0xFFE8DDEB),textAlign=TextAlign.Center)
@@ -127,6 +150,18 @@ internal fun CeremonyCarousel(
         OutlinedButton(onClick={onChoose(options[page].id)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
             Text(if(chosen) "Selected: ${options[page].label}" else action, textAlign=TextAlign.Center)
         }
+    }
+}
+
+@Composable
+private fun CeremonyArrow(previous: Boolean, enabled: Boolean) {
+    Canvas(Modifier.size(22.dp).semantics { contentDescription=if(previous) "Previous" else "Next" }) {
+        val direction=if(previous) -1f else 1f
+        val tip=Offset(center.x+direction*size.width*.15f, center.y)
+        val back=center.x-direction*size.width*.17f
+        val color=CeremonyGold.copy(alpha=if(enabled) 1f else .35f)
+        for (y in listOf(size.height*.22f,size.height*.78f))
+            drawLine(color, Offset(back,y), tip, 2.dp.toPx(), StrokeCap.Round)
     }
 }
 
@@ -190,52 +225,6 @@ internal fun FloatingCeremonyWand(art: ImageBitmap, design: WandDesign, descript
             rotate(-90f,pivot=Offset.Zero)
             scale(factor,factor,pivot=Offset.Zero)
             translate(-art.width*.5f,-art.height*(239f/720f))
-        }) {
-            clipPath(contour) { drawImage(art) }
-        }
-    }
-}
-
-/** Original licensed prop photo. The display mask excludes the photographed stairs,
- * retaining the weathered tip, entire brim, and both fabric ties. */
-internal val sortingHatContour = listOf(
-    349 to 5,338 to 18,320 to 35,299 to 58,288 to 72,283 to 95,294 to 107,299 to 135,
-    302 to 171,309 to 179,322 to 183,328 to 193,325 to 204,350 to 203,345 to 222,
-    337 to 236,329 to 247,318 to 256,318 to 268,327 to 275,330 to 296,312 to 322,
-    300 to 342,306 to 366,315 to 383,336 to 399,343 to 406,318 to 410,300 to 420,
-    287 to 424,263 to 424,251 to 415,254 to 399,255 to 374,261 to 343,275 to 320,
-    278 to 295,289 to 270,281 to 261,267 to 271,243 to 280,209 to 289,191 to 292,
-    166 to 286,153 to 272,147 to 263,140 to 267,129 to 281,119 to 309,113 to 319,
-    103 to 331,77 to 344,58 to 351,43 to 341,37 to 337,56 to 328,71 to 314,85 to 294,
-    94 to 278,109 to 263,127 to 255,133 to 244,123 to 226,128 to 211,145 to 211,154 to 197,
-    173 to 188,192 to 184,194 to 175,190 to 165,189 to 152,196 to 140,202 to 138,
-    203 to 117,207 to 97,215 to 78,222 to 63,232 to 51,244 to 40,261 to 29,275 to 21,
-    295 to 14,321 to 9
-)
-
-@Composable
-internal fun CompleteSortingHat(modifier:Modifier) {
-    val art=ImageBitmap.imageResource(R.drawable.ceremony_sorting_hat_photo)
-    val contour=remember(art.width,art.height) {
-        Path().apply {
-            sortingHatContour.forEachIndexed { index,(x,y) ->
-                val px=x*art.width/403f
-                val py=y*art.height/425f
-                if(index==0) moveTo(px,py) else lineTo(px,py)
-            }
-            close()
-        }
-    }
-    Canvas(modifier.semantics { contentDescription="The complete Sorting Hat"; role=Role.Image }) {
-        val center=Offset(this.size.width*.5f,this.size.height*.5f)
-        val radius=this.size.height*.74f
-        drawCircle(Brush.radialGradient(listOf(Color(0x40F6A054),Color.Transparent),
-            center=center,radius=radius),radius=radius,center=center)
-        val factor=(this.size.height/art.height)*.965f
-        withTransform({
-            translate(center.x,center.y)
-            scale(factor,factor,pivot=Offset.Zero)
-            translate(-art.width*(193f/403f),-art.height*.5f)
         }) {
             clipPath(contour) { drawImage(art) }
         }
